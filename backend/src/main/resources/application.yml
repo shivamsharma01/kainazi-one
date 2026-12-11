@@ -34,3 +34,8 @@ kainazi:
     refresh-token-ttl: 7d
   cors:
     allowed-origin: http://localhost:4200
+  secrets:
+    # AES key material for courier credentials at rest. Override in every non-local environment.
+    encryption-key: ${KAINAZI_SECRETS_KEY:local-dev-only-shipping-secret-key!!}
+  shipping:
+    storage-dir: ${KAINAZI_SHIPPING_STORAGE:./.data/shipping-labels}

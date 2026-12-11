@@ -5,6 +5,10 @@ kainazi:
     refresh-token-ttl: 7d
   cors:
     allowed-origin: http://localhost:4200
+  secrets:
+    encryption-key: test-shipping-secret-key-32b!!
+  shipping:
+    storage-dir: ${java.io.tmpdir}/kainazi-shipping-test
 spring:
   jpa:
     hibernate:

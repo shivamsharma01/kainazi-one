@@ -96,8 +96,15 @@ public final class FulfillmentDtos {
             String carrierName,
             String trackingNumber,
             String status,
+            String bookingStatus,
+            UUID courierConfigId,
+            String providerCode,
+            String providerBookingReference,
+            Instant bookedAt,
+            String bookingError,
             Instant dispatchedAt,
-            Instant createdAt) {
+            Instant createdAt,
+            Instant updatedAt) {
     }
 
     public record FulfillmentResponse(

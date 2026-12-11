@@ -36,11 +36,32 @@ public class Shipment {
     @Column(nullable = false, length = 32)
     private String status;
 
+    @Column(name = "booking_status", nullable = false, length = 32)
+    private String bookingStatus;
+
+    @Column(name = "courier_config_id", length = 36)
+    private UUID courierConfigId;
+
+    @Column(name = "provider_code", length = 32)
+    private String providerCode;
+
+    @Column(name = "provider_booking_reference", length = 120)
+    private String providerBookingReference;
+
+    @Column(name = "booked_at")
+    private Instant bookedAt;
+
+    @Column(name = "booking_error", length = 500)
+    private String bookingError;
+
     @Column(name = "dispatched_at", nullable = false)
     private Instant dispatchedAt;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
     protected Shipment() {
     }
@@ -62,8 +83,10 @@ public class Shipment {
         this.carrierName = carrierName;
         this.trackingNumber = trackingNumber;
         this.status = "DISPATCHED";
+        this.bookingStatus = "NOT_BOOKED";
         this.dispatchedAt = dispatchedAt;
         this.createdAt = dispatchedAt;
+        this.updatedAt = dispatchedAt;
     }
 
     public UUID getId() {
@@ -98,11 +121,97 @@ public class Shipment {
         return status;
     }
 
+    public String getBookingStatus() {
+        return bookingStatus;
+    }
+
+    public UUID getCourierConfigId() {
+        return courierConfigId;
+    }
+
+    public String getProviderCode() {
+        return providerCode;
+    }
+
+    public String getProviderBookingReference() {
+        return providerBookingReference;
+    }
+
+    public Instant getBookedAt() {
+        return bookedAt;
+    }
+
+    public String getBookingError() {
+        return bookingError;
+    }
+
     public Instant getDispatchedAt() {
         return dispatchedAt;
     }
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void markBookingPending(UUID courierConfigId, String providerCode, Instant at) {
+        this.bookingStatus = "PENDING";
+        this.courierConfigId = courierConfigId;
+        this.providerCode = providerCode;
+        this.bookingError = null;
+        this.updatedAt = at;
+    }
+
+    public void applyBookingSuccess(
+            UUID courierConfigId,
+            String providerCode,
+            String providerBookingReference,
+            String trackingNumber,
+            String carrierName,
+            Instant at) {
+        this.bookingStatus = "BOOKED";
+        this.courierConfigId = courierConfigId;
+        this.providerCode = providerCode;
+        this.providerBookingReference = providerBookingReference;
+        this.trackingNumber = trackingNumber;
+        if (carrierName != null && !carrierName.isBlank()) {
+            this.carrierName = carrierName;
+        }
+        this.bookedAt = at;
+        this.bookingError = null;
+        this.status = "BOOKED";
+        this.updatedAt = at;
+    }
+
+    public void applyBookingFailure(String error, Instant at) {
+        this.bookingStatus = "FAILED";
+        this.bookingError = error;
+        this.updatedAt = at;
+    }
+
+    public void cancelBooking(Instant at) {
+        this.bookingStatus = "CANCELLED";
+        this.status = "CANCELLED";
+        this.updatedAt = at;
+    }
+
+    public void applyLogisticsStatus(String status, Instant at) {
+        this.status = status;
+        this.updatedAt = at;
+    }
+
+    public void applyManualBooking(String trackingNumber, String carrierName, Instant at) {
+        this.bookingStatus = "BOOKED";
+        this.providerCode = "MANUAL";
+        this.providerBookingReference = "MANUAL-" + this.shipmentReference;
+        this.trackingNumber = trackingNumber;
+        this.carrierName = carrierName;
+        this.bookedAt = at;
+        this.bookingError = null;
+        this.status = "BOOKED";
+        this.updatedAt = at;
     }
 }

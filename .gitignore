@@ -11,6 +11,9 @@ evidence/
 .env.local
 *.pem
 
+# Local shipping label storage
+.data/
+
 # Backend
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar

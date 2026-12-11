@@ -693,8 +693,15 @@ public class FulfillmentService {
                 shipment.getCarrierName(),
                 shipment.getTrackingNumber(),
                 shipment.getStatus(),
+                shipment.getBookingStatus(),
+                shipment.getCourierConfigId(),
+                shipment.getProviderCode(),
+                shipment.getProviderBookingReference(),
+                shipment.getBookedAt(),
+                shipment.getBookingError(),
                 shipment.getDispatchedAt(),
-                shipment.getCreatedAt());
+                shipment.getCreatedAt(),
+                shipment.getUpdatedAt());
     }
 
     private void requirePage(int page, int size) {
