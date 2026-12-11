@@ -1,22 +1,87 @@
-# OSM Guru competitive research & MVP planning
+# Kainazi One
 
-Research and planning for a Myntra-first seller operations product (inspired by OMSGuru capabilities—**not** a copy of their UI or assets).
+Seller operations application. This repository is a Spring Boot and Angular monorepo with a MySQL development database.
 
-## Contents
+Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). Product research and Phase 1 scope stay in `docs/`:
 
 | Path | What |
 | --- | --- |
-| `docs/product-features-plain-language.md` | Non-technical feature brief |
-| `docs/omsguru-capabilities.md` | Evidence-tagged capability dossier |
-| `docs/omsguru-public-baseline.md` | Public-site taxonomy |
-| `docs/mvp-documentation-scope.md` | **Phase 1 docs = Myntra MVP only** |
-| `docs/architecture-modular-monolith.md` | **Modular monolith + Cursor principles** |
-| `docs/omsguru_competitive_product_assessment.docx` | External assessment (reference) |
-| `videos/` | Source demo recordings |
+| [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
+| [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
+| [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |
+| [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md) | Phase 1 documentation scope |
+| [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md) | Modular monolith principles |
 
-## Phase 1 stance
+## Prerequisites
 
-1. Document and build **Myntra order flow** first.  
-2. Architecture: **modular monolith**, marketplace **adapter** for Myntra, canonical order model.  
-3. Do **not** start with microservices; extract later only if needed.  
-4. Tell Cursor: extensible boundaries, **no** Amazon/Flipkart code until scoped.
+- JDK 21. Maven must run on Java 21. If `java -version` reports 17, point `JAVA_HOME` at a JDK 21 installation before building the backend.
+- Maven 3.9+ (the backend also includes the Maven wrapper).
+- Node.js 22.22.3 or newer, and npm.
+- Docker with Compose, for MySQL and for backend integration tests.
+
+## Local configuration
+
+```bash
+cp .env.example .env
+```
+
+`.env` is for local values only. Do not commit it. The example file lists the Compose database settings, the datasource variables, and the JWT secret placeholder.
+
+## Database
+
+From the repository root:
+
+```bash
+docker compose up -d
+```
+
+MySQL 8.4 listens on port 3306. The database name, user, and password default to `kainazi`.
+
+## Backend
+
+```bash
+cd backend
+export JAVA_HOME=/path/to/jdk-21
+./mvnw test
+./mvnw spring-boot:run
+```
+
+The API listens on `http://localhost:8081` by default (`SERVER_PORT` overrides it). Flyway applies migrations on startup. Health is at `/actuator/health`.
+
+Useful environment variables, matching `.env.example`:
+
+- `SPRING_DATASOURCE_URL`
+- `SPRING_DATASOURCE_USERNAME`
+- `SPRING_DATASOURCE_PASSWORD`
+- `KAINAZI_JWT_SECRET` (at least 32 bytes)
+
+## Frontend
+
+```bash
+cd frontend
+npm ci
+npm test -- --watch=false
+npx ng serve
+```
+
+The dev server listens on `http://localhost:4200` and proxies `/api` to `http://localhost:8081`.
+
+Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Channels to manage marketplace connection records. Channel endpoints and status rules are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Tests
+
+Backend unit and integration tests:
+
+```bash
+cd backend
+./mvnw test
+```
+
+The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration, including channel connections, on a clean database.
+
+Frontend tests:
+
+```bash
+cd frontend
+npm test -- --watch=false
+```
