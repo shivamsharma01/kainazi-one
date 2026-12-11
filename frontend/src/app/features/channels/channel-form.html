@@ -10,6 +10,7 @@
     <a routerLink="/shipping">Shipping</a>
     <a routerLink="/returns">Returns</a>
     <a routerLink="/channels">Channels</a>
+    <a routerLink="/marketplace">Marketplace</a>
     <button type="button" (click)="logout()">Sign out</button>
   </nav>
 </header>
@@ -29,6 +30,7 @@
           Channel type
           <select name="channelType" [(ngModel)]="channelType" [disabled]="!!editingId()">
             <option value="">Select a channel</option>
+            <option value="MOCK">Mock (dev)</option>
             <option value="MYNTRA">Myntra</option>
             <option value="AMAZON">Amazon</option>
             <option value="FLIPKART">Flipkart</option>

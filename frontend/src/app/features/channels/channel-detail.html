@@ -10,6 +10,7 @@
     <a routerLink="/shipping">Shipping</a>
     <a routerLink="/returns">Returns</a>
     <a routerLink="/channels">Channels</a>
+    <a routerLink="/marketplace">Marketplace</a>
     <button type="button" (click)="logout()">Sign out</button>
   </nav>
 </header>
@@ -25,9 +26,14 @@
       <p>Channel: {{ item.channelType }}</p>
       <p>External account: {{ item.externalAccountId || '—' }}</p>
       <p>Status: {{ item.status }}</p>
+      <p>
+        Auth {{ item.authStatus }} · Credentials {{ item.credentialsConfigured ? 'configured' : 'none' }} · Sync
+        {{ item.syncHealth }}
+      </p>
       <p class="muted">Created {{ item.createdAt | date: 'medium' }} · Updated {{ item.updatedAt | date: 'medium' }}</p>
       <div class="actions">
         <a class="button secondary" routerLink="/channels">Back to list</a>
+        <a class="button secondary" routerLink="/marketplace">Marketplace ops</a>
         @if (isOwner) {
           <a class="button" [routerLink]="['/channels', item.id, 'edit']">Edit</a>
           @if (item.status !== 'ACTIVE') {
@@ -38,6 +44,40 @@
           }
         }
       </div>
+    </section>
+
+    @if (isOwner) {
+      <section class="card">
+        <h2>Marketplace credentials</h2>
+        <p class="muted">Secrets are encrypted with KAINAZI_SECRETS_KEY and never returned by the API.</p>
+        <label>
+          Auth type
+          <select name="authType" [(ngModel)]="authType">
+            <option value="API_KEY">API_KEY</option>
+            <option value="TOKEN">TOKEN</option>
+            <option value="OAUTH2">OAUTH2</option>
+            <option value="BASIC">BASIC</option>
+          </select>
+        </label>
+        <label>
+          Credentials JSON (write-only)
+          <textarea name="credentialsJson" rows="4" [(ngModel)]="credentialsJson"></textarea>
+        </label>
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="saveCredentials()">Save credentials</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="authenticate()">Authenticate</button>
+        </div>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Import marketplace order</h2>
+      <p class="muted">Uses channel SKU/warehouse mappings. Does not confirm or reserve stock.</p>
+      <label>
+        External order id
+        <input name="externalOrderId" [(ngModel)]="externalOrderId" />
+      </label>
+      <button type="button" [disabled]="busy()" (click)="importOrder()">Import order</button>
     </section>
   }
 

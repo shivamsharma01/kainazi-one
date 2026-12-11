@@ -178,6 +178,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/returns/return-detail').then((m) => m.ReturnDetailPage),
   },
   {
+    path: 'marketplace',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/marketplace/marketplace-ops').then((m) => m.MarketplaceOpsPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),
