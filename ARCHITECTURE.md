@@ -1,6 +1,6 @@
 # Kainazi One architecture
 
-This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, warehouses, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
+This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, warehouses, inventory, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
 
 ## Versions
 
@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, and warehouses live in their own packages. Order, marketplace adapters, batch, fulfilment, document, inventory, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, and inventory live in their own packages. Order, marketplace adapters, batch, fulfilment, document, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -44,6 +44,7 @@ Base package: `com.kainazi.one`.
 | `channel` | Tenant-owned marketplace channel connection metadata. It does not call marketplace APIs or store credentials. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
+| `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation foundation for future orders. Does not synchronize marketplace inventory. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -59,13 +60,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/channels` | Channel connection list, create and edit form, details, and activate or deactivate actions |
 | `src/app/features/products` | Product list and search, product form, product details with SKUs, and SKU details with channel mappings |
 | `src/app/features/warehouses` | Warehouse list with search and status filter, create and edit form, details, and channel warehouse mappings |
+| `src/app/features/inventory` | Inventory balances, receive/issue/adjust forms, reservations, and movement history |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__channel_connections.sql`, `V3__products.sql`, and `V4__warehouses.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__channel_connections.sql`, `V3__products.sql`, `V4__warehouses.sql`, and `V5__inventory.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -78,6 +80,9 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__cha
 | `channel_sku_mappings` | UUID id, tenant id, SKU id, channel connection id, optional external product id, external SKU id unique within the connection, status (`ACTIVE` or `INACTIVE`), timestamps |
 | `warehouses` | UUID id, tenant id, name, code unique within the tenant, optional description, address fields, optional contact fields, status (`ACTIVE` or `INACTIVE`), timestamps |
 | `channel_warehouse_mappings` | UUID id, tenant id, warehouse id, channel connection id, external warehouse id unique within the connection, optional external warehouse name, status (`ACTIVE` or `INACTIVE`), timestamps |
+| `inventory_balances` | UUID id, tenant id, SKU id, warehouse id, on-hand quantity, reserved quantity, optimistic lock version, timestamps. Unique per tenant + SKU + warehouse. Available quantity is derived as on-hand minus reserved. |
+| `inventory_movements` | Immutable stock history: UUID id, tenant id, SKU id, warehouse id, balance id, movement type, quantity, on-hand and reserved before/after, optional reason and reference id, performing user id, created-at. No update or delete API. |
+| `inventory_reservations` | Reservation rows keyed by tenant, SKU, warehouse, and reference id. Active reservations are unique via a generated `active_ref` column so released references can be reused later. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -152,7 +157,7 @@ Unauthenticated requests return 401. A product, SKU, mapping, or channel connect
 
 The `warehouse` package owns `warehouses` and `channel_warehouse_mappings`. Tenant id always comes from the authenticated request context. A client-supplied tenant id is ignored.
 
-Each seller can keep several warehouses. Warehouse codes are unique within a tenant, and different tenants may reuse the same code. Warehouses are activated or deactivated rather than deleted. Inventory rules that refuse inactive warehouses belong to a later inventory module.
+Each seller can keep several warehouses. Warehouse codes are unique within a tenant, and different tenants may reuse the same code. Warehouses are activated or deactivated rather than deleted. Inactive warehouses cannot receive new inventory operations.
 
 A channel warehouse mapping links one internal warehouse to one channel connection owned by the same tenant. The same internal warehouse may map to several connections. An external warehouse id must be unique within one channel connection. Mapping is allowed for any connection owned by the tenant, including `PENDING` and `ACTIVE` records. Creating a mapping does not verify or synchronize a marketplace warehouse.
 
@@ -172,13 +177,67 @@ A channel warehouse mapping links one internal warehouse to one channel connecti
 
 Unauthenticated requests return 401. A warehouse, mapping, or channel connection that belongs to another tenant returns 404. List responses include `mappingCount` for each warehouse.
 
+## Inventory management
+
+The `inventory` package owns `inventory_balances`, `inventory_movements`, and `inventory_reservations`. Tenant id and performing user id always come from the authenticated request context. Client-supplied tenant ids are ignored.
+
+### Stock quantities
+
+| Quantity | Meaning |
+| --- | --- |
+| On-hand (physical) | Units physically present in the warehouse for that SKU. |
+| Reserved | Units held for a reservation reference (future order id or similar). Reservations do not change on-hand. |
+| Available | `on-hand − reserved`. Used for new issues and new reservations. |
+
+Database constraints keep on-hand and reserved non-negative and reserved no greater than on-hand. Application logic also rejects stock-outs that would leave on-hand below reserved.
+
+### Movements
+
+Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_OUT`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RESERVATION`, `RESERVATION_RELEASE`, and `ORDER_DEDUCTION` (reserved for the future order module). The first receipt against an empty balance is recorded as `OPENING_STOCK`. Reservation and release movements change reserved quantity only, so physical stock is not double-counted.
+
+### Business rules
+
+- Every operation is tenant-scoped from the JWT.
+- SKU ownership and warehouse ownership are validated through product and warehouse services.
+- Archived SKUs and inactive warehouses cannot receive new stock operations or reservations.
+- Quantities on movement requests must be positive whole numbers.
+- Adjustments require a meaningful reason.
+- Stock-out and adjustment-out cannot reduce on-hand below reserved.
+- Reservations cannot exceed available quantity and cannot duplicate an active reference for the same SKU and warehouse.
+- Releases apply only to an active reservation and cannot release more than that reservation's quantity.
+- Concurrent updates use row-level `SELECT … FOR UPDATE` plus an optimistic `@Version` on balances.
+
+`OWNER` and `MEMBER` can perform normal inventory operations, matching product and warehouse conventions.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/inventory/balances?skuId=&warehouseId=&page=0&size=20` | Authenticated owner or member |
+| GET | `/api/inventory/balances/{id}` | Authenticated owner or member |
+| GET | `/api/inventory/skus/{skuId}/balances` | Authenticated owner or member |
+| GET | `/api/inventory/warehouses/{warehouseId}/balances` | Authenticated owner or member |
+| POST | `/api/inventory/receive` | Authenticated owner or member |
+| POST | `/api/inventory/issue` | Authenticated owner or member |
+| POST | `/api/inventory/adjust` | Authenticated owner or member. Requires `direction` (`ADJUSTMENT_IN` or `ADJUSTMENT_OUT`) and `reason`. |
+| POST | `/api/inventory/reservations` | Authenticated owner or member |
+| POST | `/api/inventory/reservations/release` | Authenticated owner or member |
+| GET | `/api/inventory/movements?skuId=&warehouseId=&movementType=&referenceId=&page=0&size=20` | Authenticated owner or member |
+
+Unauthenticated requests return 401. A balance, SKU, warehouse, or reservation that belongs to another tenant returns 404. Conflict cases such as insufficient stock or duplicate active reservations return 409.
+
+### Known limitations
+
+- Order management does not yet call reservation or `ORDER_DEDUCTION`.
+- Marketplace inventory synchronization (Myntra, Amazon, Flipkart) is out of scope.
+- There is no purchase-order, supplier, returns, or fulfillment stock flow yet.
+- Reservation UI is a foundation tester keyed by free-form reference ids, not orders.
+
 ## Testing
 
-- Backend unit tests cover token creation, password rules, slug suffixing, channel creation, updates, status rules, validation, duplicate marketplace accounts, product and SKU validation, seller SKU uniqueness, product update and archive, mapping creation, duplicate external SKUs, invalid mapping relationships, warehouse creation and updates, duplicate warehouse codes, warehouse status changes, warehouse mapping creation, duplicate external warehouse ids, and cross-tenant mapping validation.
-- Spring Boot tests with Testcontainers MySQL apply Flyway on a clean database. They cover identity flows, channel isolation, product catalog isolation, and warehouse isolation, including owner and member warehouse creation, shared codes across tenants, status changes, mapping ownership, multiple mappings, duplicate external warehouse ids, and cross-tenant access.
-- Frontend Vitest tests cover the auth guard, login form validation, channel and product flows, warehouse listing with search and status filters, warehouse form validation and editing, warehouse status confirmation, warehouse mapping creation and editing, duplicate mapping errors, and empty or loading states.
+- Backend unit tests cover token creation, password rules, slug suffixing, channel creation, updates, status rules, validation, duplicate marketplace accounts, product and SKU validation, seller SKU uniqueness, product update and archive, mapping creation, duplicate external SKUs, invalid mapping relationships, warehouse creation and updates, duplicate warehouse codes, warehouse status changes, warehouse mapping creation, duplicate external warehouse ids, cross-tenant mapping validation, available quantity calculation, stock receipt/issue/adjustment, reservation and release, insufficient stock, invalid quantities, archived SKU rejection, inactive warehouse rejection, tenant ownership validation, and duplicate reservation handling.
+- Spring Boot tests with Testcontainers MySQL apply Flyway on a clean database. They cover identity flows, channel isolation, product catalog isolation, warehouse isolation, and inventory flows including balance creation, movement history, reservation lifecycle, concurrent reservation races, owner and member access, unauthorized access, and tenant isolation.
+- Frontend Vitest tests cover the auth guard, login form validation, channel and product flows, warehouse listing with search and status filters, warehouse form validation and editing, warehouse status confirmation, warehouse mapping creation and editing, inventory list filters and loading or error states, stock adjustment validation and submission, reservation and release flows, movement history filters, and inventory route protection.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Order ingest, batches, tag loops, packing, documents, manifests, inventory, stock quantities, stock adjustments, reservations, marketplace adapters, OAuth, credential storage, product publication, and order or inventory synchronization are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.
+Order ingest, batches, tag loops, packing, documents, manifests, marketplace adapters, OAuth, credential storage, product publication, and marketplace inventory synchronization are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.

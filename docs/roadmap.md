@@ -17,13 +17,12 @@ This roadmap records the planned build order. Completed items are in the reposit
 Completed:
 
 - Warehouse Management
+- Inventory Management (balances, immutable movements, reservation foundation)
 
 Next:
 
-- Inventory Management
 - Channel inventory mapping
-- Inventory reservation
-- Stock adjustment history
+- Order-driven reservation and deduction (depends on Phase 3)
 
 ## Phase 3 – Order operations
 
