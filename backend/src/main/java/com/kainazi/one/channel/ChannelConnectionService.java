@@ -77,6 +77,11 @@ public class ChannelConnectionService {
         return toResponse(connections.save(connection));
     }
 
+    @Transactional(readOnly = true)
+    public void requireOwnedConnection(UUID id) {
+        requireOwned(id);
+    }
+
     private ChannelConnection requireOwned(UUID id) {
         return connections.findByIdAndTenantId(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Channel connection not found"));
