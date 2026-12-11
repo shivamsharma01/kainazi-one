@@ -25,20 +25,24 @@ This roadmap records the planned build order. Completed items are in the reposit
 
 ## Phase 4 – Fulfillment
 
+**Status:** In progress
+
+Completed:
+
+- Fulfillment Core (pick, pack, dispatch, reservation consumption / on-hand deduction)
+
+Next:
+
 - Marketplace order ingestion / channel adapters
-- Order-driven stock deduction at fulfilment
-- Batch management
-- Consolidated picklists
-- Packing
+- Batch management and consolidated picklists
 - Invoice generation/retrieval
 - Shipping label generation/retrieval
-- Shipment tracking
-- Bulk fulfilment operations
+- Courier / marketplace shipping integrations
 - Channel inventory mapping / marketplace stock sync
 
 ## Phase 5 – Post-order operations
 
-- Cancellations
+- Cancellations refinements
 - Customer returns
 - RTO/RTV
 - Return updates

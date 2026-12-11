@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, and order management live in their own packages. Marketplace adapters, batch fulfilment workflows, documents, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, and fulfillment live in their own packages. Marketplace adapters, courier APIs, returns, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -46,6 +46,7 @@ Base package: `com.kainazi.one`.
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
 | `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
+| `fulfillment` | Pick, pack, and dispatch workflows for confirmed orders. Consumes reservations and deducts on-hand stock through `InventoryService.consumeReservation`. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -63,13 +64,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/warehouses` | Warehouse list with search and status filter, create and edit form, details, and channel warehouse mappings |
 | `src/app/features/inventory` | Inventory balances, receive/issue/adjust forms, reservations, and movement history |
 | `src/app/features/orders` | Order list with filters and bulk actions, manual create form, and order detail with lifecycle actions |
+| `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V6__orders.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V7__fulfillment.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -88,6 +90,12 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `orders` | Tenant order header: channel connection, optional external order id, internal number, source (`MANUAL`/`CHANNEL`), status, customer and address fields, decimal money totals, timestamps. |
 | `order_items` | Line items with SKU and warehouse, seller SKU code and product name snapshots, quantity, decimal prices, and line total. |
 | `order_status_history` | Immutable status transitions with previous/new status, reason, performing user, and timestamp. |
+| `fulfillments` | Fulfillment header for an order: number, status, created-by, timestamps. |
+| `fulfillment_items` | Quantities requested/picked/packed/dispatched per order item, SKU, and warehouse. |
+| `pick_tasks` | Warehouse pick work for fulfillment items. |
+| `packages` / `package_items` | Packages and allocated packed quantities. |
+| `shipments` | Internal shipment records keyed uniquely by package for dispatch idempotency. |
+| `fulfillment_status_history` | Immutable fulfillment status transitions. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -198,7 +206,7 @@ Database constraints keep on-hand and reserved non-negative and reserved no grea
 
 ### Movements
 
-Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_OUT`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RESERVATION`, `RESERVATION_RELEASE`, and `ORDER_DEDUCTION` (reserved for the future order module). The first receipt against an empty balance is recorded as `OPENING_STOCK`. Reservation and release movements change reserved quantity only, so physical stock is not double-counted.
+Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_OUT`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RESERVATION`, `RESERVATION_RELEASE`, and `ORDER_DEDUCTION` (applied at package dispatch via `consumeReservation`). The first receipt against an empty balance is recorded as `OPENING_STOCK`. Reservation and release movements change reserved quantity only, so physical stock is not double-counted.
 
 ### Business rules
 
@@ -232,9 +240,9 @@ Unauthenticated requests return 401. A balance, SKU, warehouse, or reservation t
 ### Known limitations
 
 - Marketplace inventory synchronization (Myntra, Amazon, Flipkart) is out of scope.
-- There is no purchase-order, supplier, returns, or fulfillment stock flow yet.
+- There is no purchase-order, supplier, or returns stock flow yet.
 - Manual inventory reservation UI remains available for foundation testing; orders use the order UUID as the reservation reference.
-- `ORDER_DEDUCTION` is reserved for fulfilment and is not applied on confirmation.
+- Confirmation still only reserves stock. Physical deduction happens at package dispatch via `ORDER_DEDUCTION`.
 
 ## Order management
 
@@ -250,14 +258,16 @@ The `order` package owns `orders`, `order_items`, and `order_status_history`. Te
 
 ### Lifecycle
 
-Statuses: `NEW`, `ON_HOLD`, `CONFIRMED`, `CANCELLED`.
+Statuses: `NEW`, `ON_HOLD`, `CONFIRMED`, `PROCESSING`, `PARTIALLY_FULFILLED`, `FULFILLED`, `CANCELLED`.
 
 | From | To |
 | --- | --- |
 | NEW | ON_HOLD, CONFIRMED, CANCELLED |
 | ON_HOLD | NEW (reopen), CONFIRMED, CANCELLED |
-| CONFIRMED | CANCELLED |
-| CANCELLED | (none) |
+| CONFIRMED | PROCESSING, CANCELLED |
+| PROCESSING | PARTIALLY_FULFILLED, FULFILLED, CANCELLED |
+| PARTIALLY_FULFILLED | FULFILLED, CANCELLED |
+| FULFILLED / CANCELLED | (none) |
 
 Dedicated endpoints perform transitions. There is no generic status update API. Every transition appends immutable history.
 
@@ -266,9 +276,10 @@ Dedicated endpoints perform transitions. There is no generic status update API. 
 - Confirmation aggregates quantities by SKU + warehouse and calls `InventoryService.reserve` with reference id = order UUID.
 - Reservation runs in the same transaction as the status change. Failure rolls back both.
 - Hold does not reserve. Confirming from ON_HOLD reserves.
-- Cancelling a CONFIRMED order calls `InventoryService.releaseAllForReference`.
+- Cancelling CONFIRMED / PROCESSING / PARTIALLY_FULFILLED releases only ACTIVE reservations. Already consumed dispatch quantities stay deducted.
 - Release no longer requires an active SKU or warehouse so cancellations still work after archive/deactivation.
 - Duplicate confirmation is blocked by lifecycle rules and by rejecting when active reservations already exist for the order reference.
+- `InventoryService.consumeReservation` atomically reduces reserved and on-hand, marks reservation CONSUMED (or reduces remaining ACTIVE quantity), and records `ORDER_DEDUCTION`.
 
 ### Bulk actions
 
@@ -291,17 +302,49 @@ Dedicated endpoints perform transitions. There is no generic status update API. 
 ### Known limitations
 
 - No marketplace order import, polling, or webhooks.
-- No shipping, packing, invoices, labels, or returns.
 - CHANNEL source is modeled for future imports; the create API currently creates MANUAL orders only.
-- Confirmation reserves stock but does not deduct on-hand (`ORDER_DEDUCTION` deferred to fulfilment).
+
+## Fulfillment
+
+The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls `OrderService` and `InventoryService` only.
+
+### Workflow
+
+1. Create fulfillment from a fulfillable order (CONFIRMED / PROCESSING / PARTIALLY_FULFILLED), respecting each order item warehouse and outstanding quantities.
+2. Pick tasks record quantities; completing with less than requested marks SHORT. Unpicked reserved stock is not auto-released.
+3. Create packages, allocate picked quantities, mark packed.
+4. Dispatch a packed package: create shipment (unique per package), `consumeReservation` per SKU/warehouse aggregate, update dispatched quantities, sync order progress.
+
+### APIs
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/fulfillments` |
+| POST | `/api/orders/{orderId}/fulfillments` |
+| GET | `/api/fulfillments/{id}` |
+| GET | `/api/fulfillments/{id}/history` |
+| GET | `/api/fulfillments/{id}/pick-tasks` |
+| POST | `/api/pick-tasks/{id}/pick` |
+| POST | `/api/pick-tasks/{id}/complete` |
+| POST/GET | `/api/fulfillments/{id}/packages` |
+| POST | `/api/packages/{id}/items` |
+| PUT | `/api/packages/{id}` |
+| POST | `/api/packages/{id}/pack` |
+| POST | `/api/packages/{id}/dispatch` |
+| GET | `/api/shipments`, `/api/shipments/{id}` |
+
+### Known limitations
+
+- No courier APIs, shipping labels, marketplace sync, returns, or RTO.
+- No pick waves / consolidated picklists yet.
+- Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
 
 ## Testing
 
-- Backend unit tests cover identity, channels, products, warehouses, inventory, order money calculations, status transitions, creation, confirmation reservation, insufficient stock, cancellation release, duplicate confirmation, hold-then-confirm, and bulk result aggregation.
-- Spring Boot tests with Testcontainers MySQL apply Flyway through V6. They cover tenant isolation and order confirmation/cancellation/bulk flows against real MySQL transactions.
-- Frontend Vitest tests cover auth, channels, products, warehouses, inventory, order list filters and bulk results, create validation, detail lifecycle actions, and order route protection.
+- Backend unit and integration tests cover inventory consume, fulfillment transitions, and the full confirm → fulfill → pick → pack → dispatch → cancel path on Testcontainers MySQL through V7.
+- Frontend Vitest tests cover fulfillment list filters, detail picking/dispatch flows, and route protection.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, packing, documents, manifests, and returns are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.
+Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, courier integrations, shipping labels, and returns are not implemented.
