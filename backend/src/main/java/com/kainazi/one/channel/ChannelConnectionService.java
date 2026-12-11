@@ -1,0 +1,118 @@
+package com.kainazi.one.channel;
+
+import com.kainazi.one.tenancy.TenantContext;
+import com.kainazi.one.web.ApiException;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ChannelConnectionService {
+
+    private final ChannelConnectionRepository connections;
+
+    public ChannelConnectionService(ChannelConnectionRepository connections) {
+        this.connections = connections;
+    }
+
+    @Transactional(readOnly = true)
+    public ChannelDtos.ChannelPageResponse list(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
+        }
+        Page<ChannelConnection> result = connections.findByTenantId(
+                TenantContext.tenantId(),
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new ChannelDtos.ChannelPageResponse(
+                result.getContent().stream().map(this::toResponse).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public ChannelDtos.ChannelResponse get(UUID id) {
+        return toResponse(requireOwned(id));
+    }
+
+    @Transactional
+    public ChannelDtos.ChannelResponse create(ChannelDtos.CreateChannelRequest request) {
+        UUID tenantId = TenantContext.tenantId();
+        String displayName = request.displayName().trim();
+        String externalAccountId = normalizeExternalId(request.externalAccountId());
+        rejectDuplicateAccount(tenantId, request.channelType(), externalAccountId, null);
+        Instant now = Instant.now();
+        ChannelConnection saved = connections.save(new ChannelConnection(
+                UUID.randomUUID(),
+                tenantId,
+                request.channelType(),
+                displayName,
+                externalAccountId,
+                ChannelConnectionStatus.PENDING,
+                now,
+                now));
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public ChannelDtos.ChannelResponse update(UUID id, ChannelDtos.UpdateChannelRequest request) {
+        ChannelConnection connection = requireOwned(id);
+        String displayName = request.displayName().trim();
+        String externalAccountId = normalizeExternalId(request.externalAccountId());
+        rejectDuplicateAccount(connection.getTenantId(), connection.getChannelType(), externalAccountId, connection.getId());
+        connection.updateMetadata(displayName, externalAccountId, Instant.now());
+        return toResponse(connections.save(connection));
+    }
+
+    @Transactional
+    public ChannelDtos.ChannelResponse updateStatus(UUID id, ChannelDtos.UpdateChannelStatusRequest request) {
+        ChannelStatusRules.requireAdministrativeStatus(request.status());
+        ChannelConnection connection = requireOwned(id);
+        connection.changeStatus(request.status(), Instant.now());
+        return toResponse(connections.save(connection));
+    }
+
+    private ChannelConnection requireOwned(UUID id) {
+        return connections.findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Channel connection not found"));
+    }
+
+    private void rejectDuplicateAccount(
+            UUID tenantId, ChannelType channelType, String externalAccountId, UUID currentId) {
+        if (externalAccountId == null) {
+            return;
+        }
+        boolean duplicate = currentId == null
+                ? connections.existsByTenantIdAndChannelTypeAndExternalAccountId(tenantId, channelType, externalAccountId)
+                : connections.existsByTenantIdAndChannelTypeAndExternalAccountIdAndIdNot(
+                        tenantId, channelType, externalAccountId, currentId);
+        if (duplicate) {
+            throw new ApiException(409, "That marketplace account is already connected");
+        }
+    }
+
+    private String normalizeExternalId(String externalAccountId) {
+        if (externalAccountId == null) {
+            return null;
+        }
+        String trimmed = externalAccountId.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private ChannelDtos.ChannelResponse toResponse(ChannelConnection connection) {
+        return new ChannelDtos.ChannelResponse(
+                connection.getId(),
+                connection.getTenantId(),
+                connection.getChannelType(),
+                connection.getDisplayName(),
+                connection.getExternalAccountId(),
+                connection.getStatus(),
+                connection.getCreatedAt(),
+                connection.getUpdatedAt());
+    }
+}
