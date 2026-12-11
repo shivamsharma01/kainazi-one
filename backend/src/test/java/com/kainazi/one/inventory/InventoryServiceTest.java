@@ -178,7 +178,8 @@ class InventoryServiceTest {
 
     @Test
     void releasesActiveReservation() {
-        stubActiveSkuAndWarehouse();
+        when(products.getSku(skuId)).thenReturn(sku());
+        when(warehouses.get(warehouseId)).thenReturn(warehouse());
         InventoryBalance existing = balance(10, 4);
         InventoryReservation reservation = new InventoryReservation(
                 UUID.randomUUID(),

@@ -171,8 +171,9 @@ public class InventoryService {
 
     @Transactional
     public InventoryDtos.ReservationResponse release(InventoryDtos.ReleaseReservationRequest request) {
-        ProductDtos.SkuResponse sku = products.requireActiveSku(request.skuId());
-        WarehouseDtos.WarehouseResponse warehouse = warehouses.requireActiveWarehouse(request.warehouseId());
+        // Ownership only — release must work after SKU archive or warehouse deactivation.
+        ProductDtos.SkuResponse sku = products.getSku(request.skuId());
+        WarehouseDtos.WarehouseResponse warehouse = warehouses.get(request.warehouseId());
         String referenceId = requireText(request.referenceId(), "Reservation reference is required");
         UUID tenantId = TenantContext.tenantId();
 
@@ -181,8 +182,31 @@ public class InventoryService {
                         tenantId, sku.id(), warehouse.id(), referenceId, ReservationStatus.ACTIVE)
                 .orElseThrow(() -> new ApiException(404, "Active reservation not found"));
 
+        return releaseReservation(reservation, blankToNull(request.reason()));
+    }
+
+    @Transactional
+    public List<InventoryDtos.ReservationResponse> releaseAllForReference(String referenceId, String reason) {
+        String ref = requireText(referenceId, "Reservation reference is required");
+        List<InventoryReservation> active = reservations.findByTenantIdAndReferenceIdAndStatus(
+                TenantContext.tenantId(), ref, ReservationStatus.ACTIVE);
+        String releaseReason = blankToNull(reason);
+        return active.stream().map(reservation -> releaseReservation(reservation, releaseReason)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InventoryDtos.ReservationResponse> listActiveReservationsForReference(String referenceId) {
+        String ref = requireText(referenceId, "Reservation reference is required");
+        return reservations
+                .findByTenantIdAndReferenceIdAndStatus(TenantContext.tenantId(), ref, ReservationStatus.ACTIVE)
+                .stream()
+                .map(this::toReservation)
+                .toList();
+    }
+
+    private InventoryDtos.ReservationResponse releaseReservation(InventoryReservation reservation, String reason) {
         InventoryBalance balance = balances
-                .findForUpdate(tenantId, sku.id(), warehouse.id())
+                .findForUpdate(reservation.getTenantId(), reservation.getSkuId(), reservation.getWarehouseId())
                 .orElseThrow(() -> new ApiException(404, "Inventory balance not found"));
 
         Instant now = Instant.now();
@@ -208,8 +232,8 @@ public class InventoryService {
                 balance.getOnHandQuantity(),
                 reservedBefore,
                 balance.getReservedQuantity(),
-                blankToNull(request.reason()),
-                referenceId);
+                reason,
+                reservation.getReferenceId());
 
         return toReservation(reservation);
     }
