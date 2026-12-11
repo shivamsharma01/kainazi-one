@@ -12,9 +12,14 @@ This roadmap records the planned build order. Completed items are in the reposit
 
 ## Phase 2 – Inventory foundation
 
-**Status:** Next
+**Status:** In progress
+
+Completed:
 
 - Warehouse Management
+
+Next:
+
 - Inventory Management
 - Channel inventory mapping
 - Inventory reservation
