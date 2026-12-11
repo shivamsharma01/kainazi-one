@@ -143,6 +143,15 @@ public class ProductService {
         return toSku(requireSku(id));
     }
 
+    @Transactional(readOnly = true)
+    public ProductDtos.SkuResponse requireActiveSku(UUID id) {
+        Sku sku = requireSku(id);
+        if (sku.getStatus() == CatalogStatus.ARCHIVED) {
+            throw new ApiException(400, "Archived SKUs cannot receive stock operations");
+        }
+        return toSku(sku);
+    }
+
     @Transactional
     public ProductDtos.SkuResponse updateSku(UUID id, ProductDtos.SkuRequest request) {
         Sku sku = requireSku(id);

@@ -63,6 +63,16 @@ public class WarehouseService {
         return toWarehouse(warehouse, mappings.countByWarehouseIdAndTenantId(warehouse.getId(), warehouse.getTenantId()));
     }
 
+    @Transactional(readOnly = true)
+    public WarehouseDtos.WarehouseResponse requireActiveWarehouse(UUID id) {
+        Warehouse warehouse = requireWarehouse(id);
+        if (warehouse.getStatus() == WarehouseStatus.INACTIVE) {
+            throw new ApiException(400, "Inactive warehouses cannot receive stock operations");
+        }
+        return toWarehouse(
+                warehouse, mappings.countByWarehouseIdAndTenantId(warehouse.getId(), warehouse.getTenantId()));
+    }
+
     @Transactional
     public WarehouseDtos.WarehouseResponse create(WarehouseDtos.WarehouseRequest request) {
         UUID tenantId = TenantContext.tenantId();

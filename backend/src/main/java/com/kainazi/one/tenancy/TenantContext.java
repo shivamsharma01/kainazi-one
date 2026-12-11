@@ -25,6 +25,10 @@ public final class TenantContext {
         return require().tenantId();
     }
 
+    public static UUID userId() {
+        return require().userId();
+    }
+
     public static void clear() {
         CURRENT.remove();
     }
