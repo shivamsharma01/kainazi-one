@@ -1,11 +1,12 @@
 <header>
   <strong>Kainazi One</strong>
-    <nav>
+      <nav>
     <a routerLink="/home">Home</a>
     <a routerLink="/products">Products</a>
     <a routerLink="/warehouses">Warehouses</a>
     <a routerLink="/inventory">Inventory</a>
     <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
     <a routerLink="/channels">Channels</a>
     <button type="button" (click)="logout()">Sign out</button>
   </nav>
@@ -32,6 +33,9 @@
         <option value="NEW">NEW</option>
         <option value="ON_HOLD">ON_HOLD</option>
         <option value="CONFIRMED">CONFIRMED</option>
+        <option value="PROCESSING">PROCESSING</option>
+        <option value="PARTIALLY_FULFILLED">PARTIALLY_FULFILLED</option>
+        <option value="FULFILLED">FULFILLED</option>
         <option value="CANCELLED">CANCELLED</option>
       </select>
     </label>

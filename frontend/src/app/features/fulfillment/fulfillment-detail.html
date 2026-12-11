@@ -1,0 +1,205 @@
+<header>
+  <strong>Kainazi One</strong>
+    <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Fulfillment detail</h1>
+      <p class="muted">Short picks keep unpicked reservations active until cancel or later release.</p>
+    </div>
+    <a class="button secondary" routerLink="/fulfillment">Back</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading fulfillment…</p>
+  } @else if (error() && !detail()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (detail(); as current) {
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p class="ok" role="status">{{ message() }}</p>
+    }
+
+    <section class="card">
+      <h2>{{ current.fulfillmentNumber }}</h2>
+      <p>Order {{ current.orderNumber }} · <span class="status">{{ current.status }}</span></p>
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Warehouse</th>
+            <th>Requested</th>
+            <th>Picked</th>
+            <th>Packed</th>
+            <th>Dispatched</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of current.items; track item.id) {
+            <tr>
+              <td>{{ item.id }}</td>
+              <td>{{ item.warehouseId }}</td>
+              <td>{{ item.requestedQuantity }}</td>
+              <td>{{ item.pickedQuantity }}</td>
+              <td>{{ item.packedQuantity }}</td>
+              <td>{{ item.dispatchedQuantity }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Picking</h2>
+      <label>
+        Filter by warehouse id
+        <input name="warehouseFilter" [(ngModel)]="warehouseFilter" />
+      </label>
+      <table>
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Requested</th>
+            <th>Picked</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (task of filteredTasks(); track task.id) {
+            <tr>
+              <td>{{ task.id }}</td>
+              <td>{{ task.requestedQuantity }}</td>
+              <td>
+                <input [name]="'pick' + task.id" [(ngModel)]="pickQuantities[task.id]" type="number" min="0" />
+              </td>
+              <td>
+                {{ task.status }}
+                @if (task.status === 'SHORT') {
+                  <span class="warn"> short pick</span>
+                }
+              </td>
+              <td class="actions">
+                <button type="button" class="secondary" [disabled]="busy()" (click)="recordPick(task.id)">Save qty</button>
+                <button type="button" [disabled]="busy()" (click)="completePick(task.id)">Complete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Packing</h2>
+      <div class="actions">
+        <label>
+          Package reference
+          <input name="packageReference" [(ngModel)]="packageReference" />
+        </label>
+        <label>
+          Weight kg
+          <input name="weightKg" [(ngModel)]="weightKg" type="number" min="0" step="0.001" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="createPackage()">Create package</button>
+      </div>
+      <div class="actions">
+        <label>
+          Package
+          <select name="selectedPackageId" [(ngModel)]="selectedPackageId">
+            <option value="">Select package</option>
+            @for (pkg of current.packages; track pkg.id) {
+              <option [value]="pkg.id">{{ pkg.packageReference }} ({{ pkg.status }})</option>
+            }
+          </select>
+        </label>
+        <label>
+          Fulfillment item
+          <select name="packageItemId" [(ngModel)]="packageItemId">
+            <option value="">Select item</option>
+            @for (item of current.items; track item.id) {
+              <option [value]="item.id">{{ item.id }} · remain {{ item.pickedQuantity - item.packedQuantity }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Qty
+          <input name="packageItemQty" type="number" min="1" [(ngModel)]="packageItemQty" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="addPackageItem()">Add to package</button>
+      </div>
+      @for (pkg of current.packages; track pkg.id) {
+        <div class="card">
+          <h2>{{ pkg.packageReference }} · {{ pkg.status }}</h2>
+          <ul>
+            @for (item of pkg.items; track item.id) {
+              <li>{{ item.fulfillmentItemId }} × {{ item.quantity }}</li>
+            }
+          </ul>
+          @if (pkg.status === 'OPEN') {
+            <button type="button" [disabled]="busy()" (click)="pack(pkg.id)">Mark packed</button>
+          }
+          @if (pkg.status === 'PACKED') {
+            <div class="actions">
+              <input name="carrierName" placeholder="Carrier" [(ngModel)]="carrierName" />
+              <input name="trackingNumber" placeholder="Tracking" [(ngModel)]="trackingNumber" />
+              <button type="button" [disabled]="busy()" (click)="dispatch(pkg.id)">Dispatch</button>
+            </div>
+          }
+          @if (pkg.status === 'DISPATCHED') {
+            <p class="muted">Already dispatched</p>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Shipments</h2>
+      @if (!current.shipments.length) {
+        <p class="muted">No shipments yet.</p>
+      } @else {
+        <ul>
+          @for (shipment of current.shipments; track shipment.id) {
+            <li>{{ shipment.shipmentReference }} · {{ shipment.carrierName || '—' }} · {{ shipment.trackingNumber || '—' }}</li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of history(); track entry.id) {
+            <tr>
+              <td>{{ entry.createdAt }}</td>
+              <td>{{ entry.previousStatus || '—' }}</td>
+              <td>{{ entry.newStatus }}</td>
+              <td>{{ entry.reason || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>

@@ -1,0 +1,110 @@
+<header>
+  <strong>Kainazi One</strong>
+    <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Fulfillment</h1>
+      <p class="muted">Pick, pack and dispatch confirmed orders. Dispatch consumes reservations and deducts on-hand stock.</p>
+    </div>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      Search
+      <input name="q" [(ngModel)]="q" placeholder="Fulfillment number" />
+    </label>
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        <option value="CREATED">CREATED</option>
+        <option value="PICKING">PICKING</option>
+        <option value="PICKED">PICKED</option>
+        <option value="PACKING">PACKING</option>
+        <option value="PACKED">PACKED</option>
+        <option value="DISPATCHED">DISPATCHED</option>
+        <option value="CANCELLED">CANCELLED</option>
+      </select>
+    </label>
+    <label>
+      Order id
+      <input name="orderId" [(ngModel)]="orderId" />
+    </label>
+    <label>
+      Warehouse id
+      <input name="warehouseId" [(ngModel)]="warehouseId" />
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
+  <form class="card actions" (ngSubmit)="createFromOrder()">
+    <label>
+      Create fulfillment for order id
+      <input name="createOrderId" [(ngModel)]="createOrderId" />
+    </label>
+    <button type="submit" [disabled]="busy()">Create fulfillment</button>
+  </form>
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="card" role="status">Loading fulfillments…</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No fulfillments found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Fulfillment</th>
+              <th>Order</th>
+              <th>Status</th>
+              <th>Requested</th>
+              <th>Picked</th>
+              <th>Packed</th>
+              <th>Dispatched</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of result.items; track item.id) {
+              <tr>
+                <td><a [routerLink]="['/fulfillment', item.id]">{{ item.fulfillmentNumber }}</a></td>
+                <td>{{ item.orderNumber }}</td>
+                <td><span class="status">{{ item.status }}</span></td>
+                <td>{{ item.requestedQuantity }}</td>
+                <td>{{ item.pickedQuantity }}</td>
+                <td>{{ item.packedQuantity }}</td>
+                <td>{{ item.dispatchedQuantity }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

@@ -140,6 +140,15 @@ a {
   background: #e7f6ec;
 }
 
+.status.PROCESSING,
+.status.PARTIALLY_FULFILLED {
+  background: #e8eefc;
+}
+
+.status.FULFILLED {
+  background: #e5f7f3;
+}
+
 .status.CANCELLED {
   background: #fdeceb;
 }

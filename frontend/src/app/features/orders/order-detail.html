@@ -1,11 +1,12 @@
 <header>
   <strong>Kainazi One</strong>
-    <nav>
+      <nav>
     <a routerLink="/home">Home</a>
     <a routerLink="/products">Products</a>
     <a routerLink="/warehouses">Warehouses</a>
     <a routerLink="/inventory">Inventory</a>
     <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
     <a routerLink="/channels">Channels</a>
     <button type="button" (click)="logout()">Sign out</button>
   </nav>
@@ -26,7 +27,18 @@
     <p class="card error" role="alert">{{ error() }}</p>
   } @else if (order(); as current) {
     <section class="card">
-      <h2>{{ current.internalOrderNumber }}</h2>
+      <div class="toolbar">
+        <div>
+          <h2>{{ current.internalOrderNumber }}</h2>
+        </div>
+        @if (
+          current.status === 'CONFIRMED' ||
+          current.status === 'PROCESSING' ||
+          current.status === 'PARTIALLY_FULFILLED'
+        ) {
+          <a class="button" [routerLink]="['/fulfillment']" [queryParams]="{ orderId: current.id }">Fulfill</a>
+        }
+      </div>
       <p><span class="status" [class]="current.status">{{ current.status }}</span> · {{ current.orderSource }}</p>
       <p>Channel: {{ current.channelDisplayName }}</p>
       @if (current.externalOrderId) {

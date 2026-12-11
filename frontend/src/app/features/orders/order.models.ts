@@ -1,4 +1,11 @@
-export type OrderStatus = 'NEW' | 'ON_HOLD' | 'CONFIRMED' | 'CANCELLED';
+export type OrderStatus =
+  | 'NEW'
+  | 'ON_HOLD'
+  | 'CONFIRMED'
+  | 'PROCESSING'
+  | 'PARTIALLY_FULFILLED'
+  | 'FULFILLED'
+  | 'CANCELLED';
 export type OrderSource = 'MANUAL' | 'CHANNEL';
 export type OrderBulkAction = 'CONFIRM' | 'HOLD' | 'CANCEL';
 
