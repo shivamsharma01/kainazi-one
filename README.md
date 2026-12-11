@@ -2,10 +2,11 @@
 
 Seller operations application. This repository is a Spring Boot and Angular monorepo with a MySQL development database.
 
-Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). Product research and Phase 1 scope stay in `docs/`:
+Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). The delivery roadmap and product research stay in `docs/`:
 
 | Path | What |
 | --- | --- |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1 complete, Phase 2 next |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |
@@ -66,7 +67,7 @@ npx ng serve
 
 The dev server listens on `http://localhost:4200` and proxies `/api` to `http://localhost:8081`.
 
-Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Channels to manage marketplace connection records. Channel endpoints and status rules are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Products to manage the catalog, SKUs, and channel SKU mappings, and open Channels to manage marketplace connection records. Product and channel endpoints are described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tests
 
@@ -77,7 +78,7 @@ cd backend
 ./mvnw test
 ```
 
-The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration, including channel connections, on a clean database.
+The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration, including channel connections and the product catalog, on a clean database.
 
 Frontend tests:
 

@@ -1,6 +1,6 @@
 # Kainazi One architecture
 
-This document records the application foundation: versions, layout, identity schema, authentication, tenancy, and tests. Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
+This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
 
 ## Versions
 
@@ -15,14 +15,14 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata lives in its own package. Order, marketplace adapters, batch, fulfilment, document, inventory, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata and the seller product catalog live in their own packages. Order, marketplace adapters, batch, fulfilment, document, inventory, and automation packages are not part of this application yet.
 
 ## Repository layout
 
 ```
 README.md              setup and run
 ARCHITECTURE.md        this document
-docs/                  research and Phase 1 scope
+docs/                  roadmap, research, and Phase 1 scope
 docker-compose.yml     MySQL 8.4 for local development
 .env.example           local configuration names
 backend/               Maven module com.kainazi:kainazi-one
@@ -42,6 +42,7 @@ Base package: `com.kainazi.one`.
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connection metadata. It does not call marketplace APIs or store credentials. |
+| `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -55,13 +56,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/auth` | Register and login |
 | `src/app/features/home` | Signed-in view: company, user, role, sign out, and the owner-only add-member form |
 | `src/app/features/channels` | Channel connection list, create and edit form, details, and activate or deactivate actions |
+| `src/app/features/products` | Product list and search, product form, product details with SKUs, and SKU details with channel mappings |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` and `V2__channel_connections.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__channel_connections.sql`, and `V3__products.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -69,6 +71,9 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` and `V2__
 | `users` | UUID id, tenant id, globally unique email, password hash, display name, role (`OWNER` or `MEMBER`), status, timestamps |
 | `refresh_tokens` | UUID id, user id, token hash, expiry, revoked-at |
 | `channel_connections` | UUID id, tenant id, channel type, display name, optional external account id, status, timestamps |
+| `products` | UUID id, tenant id, name, optional description, optional brand, status (`ACTIVE` or `ARCHIVED`), timestamps |
+| `skus` | UUID id, product id, tenant id, seller SKU code unique within the tenant, optional barcode, optional variant attributes, status (`ACTIVE` or `ARCHIVED`), timestamps |
+| `channel_sku_mappings` | UUID id, tenant id, SKU id, channel connection id, optional external product id, external SKU id unique within the connection, status (`ACTIVE` or `INACTIVE`), timestamps |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -109,13 +114,43 @@ Unauthenticated requests return 401. A member who creates, updates, or changes s
 
 List responses contain `items`, `page`, `size`, `totalItems`, and `totalPages`.
 
+## Product and SKU management
+
+The `product` package owns `products`, `skus`, and `channel_sku_mappings`. Tenant id always comes from the authenticated request context. A client-supplied tenant id is ignored.
+
+Each seller has an independent catalog. A product can have several SKUs, and each SKU belongs to one product. Seller SKU codes are unique within a tenant, including archived codes. Products and SKUs are archived rather than deleted.
+
+A channel SKU mapping links one internal SKU to one channel connection owned by the same tenant. The same internal SKU may map to several connections. An external SKU id must be unique within one channel connection. Mapping is allowed for any connection owned by the tenant, including `PENDING` and `ACTIVE` records. Creating a mapping does not publish, synchronize, or verify the product on a marketplace.
+
+`OWNER` and `MEMBER` can create, view, update, and archive products and SKUs, and both can manage mappings. Channel connection administration stays owner-only.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/products?q=&page=0&size=20` | Authenticated owner or member. `q` searches product name. |
+| POST | `/api/products` | Authenticated owner or member |
+| GET | `/api/products/{id}` | Authenticated owner or member |
+| PUT | `/api/products/{id}` | Authenticated owner or member |
+| PATCH | `/api/products/{id}/archive` | Authenticated owner or member |
+| GET | `/api/products/{productId}/skus` | Authenticated owner or member |
+| POST | `/api/products/{productId}/skus` | Authenticated owner or member |
+| GET | `/api/skus?q=&page=0&size=20` | Authenticated owner or member. `q` searches seller SKU code. |
+| GET | `/api/skus/{id}` | Authenticated owner or member |
+| PUT | `/api/skus/{id}` | Authenticated owner or member |
+| PATCH | `/api/skus/{id}/archive` | Authenticated owner or member |
+| GET | `/api/skus/{skuId}/mappings` | Authenticated owner or member |
+| POST | `/api/skus/{skuId}/mappings` | Authenticated owner or member |
+| PUT | `/api/sku-mappings/{id}` | Authenticated owner or member |
+| DELETE | `/api/sku-mappings/{id}` | Authenticated owner or member. Removes the mapping record. |
+
+Unauthenticated requests return 401. A product, SKU, mapping, or channel connection that belongs to another tenant returns 404.
+
 ## Testing
 
-- Backend unit tests cover token creation, password rules, slug suffixing, channel creation, updates, status rules, validation, and duplicate marketplace accounts.
-- Spring Boot tests with Testcontainers MySQL apply Flyway on a clean database. They cover identity flows and channel isolation, including owner creation, multiple accounts of the same marketplace, member read access, member write denial, cross-tenant read and update denial, unauthenticated access, and invalid channel data.
-- Frontend Vitest tests cover the auth guard, login form validation, channel list rendering, loading and empty states, channel form validation, successful creation, API errors, role-based actions, and activate or deactivate.
+- Backend unit tests cover token creation, password rules, slug suffixing, channel creation, updates, status rules, validation, duplicate marketplace accounts, product and SKU validation, seller SKU uniqueness, product update and archive, mapping creation, duplicate external SKUs, and invalid mapping relationships.
+- Spring Boot tests with Testcontainers MySQL apply Flyway on a clean database. They cover identity flows, channel isolation, and product catalog isolation, including owner and member product creation, multiple SKUs, seller SKU uniqueness, cross-tenant product and SKU access, mapping ownership, multiple mappings, duplicate external SKUs, and archive.
+- Frontend Vitest tests cover the auth guard, login form validation, channel list rendering, loading and empty states, channel form validation, successful creation, API errors, role-based actions, activate or deactivate, product listing and search, product creation and validation, SKU creation and editing, channel mapping creation, duplicate and invalid mapping errors, and archive confirmation.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Order ingest, batches, tag loops, packing, documents, manifests, inventory, marketplace adapters, OAuth, credential storage, and order or inventory synchronization are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.
+Order ingest, batches, tag loops, packing, documents, manifests, inventory, stock quantities, warehouses, marketplace adapters, OAuth, credential storage, product publication, and order or inventory synchronization are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.
