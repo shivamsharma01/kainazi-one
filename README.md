@@ -6,7 +6,7 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 
 | Path | What |
 | --- | --- |
-| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1 complete, Phase 2 warehouse and inventory complete, channel inventory mapping next |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1 and Phase 2 complete, Phase 3 order operations next |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |

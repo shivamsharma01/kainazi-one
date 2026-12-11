@@ -12,26 +12,21 @@ This roadmap records the planned build order. Completed items are in the reposit
 
 ## Phase 2 – Inventory foundation
 
-**Status:** In progress
-
-Completed:
+**Status:** Completed
 
 - Warehouse Management
 - Inventory Management (balances, immutable movements, reservation foundation)
-
-Next:
-
-- Channel inventory mapping
-- Order-driven reservation and deduction (depends on Phase 3)
 
 ## Phase 3 – Order operations
 
 - Order ingestion
 - Unified order model
 - Order lifecycle management
+- Order-driven inventory reservation and deduction
 - Bulk order processing
 - Batch management
 - Consolidated picklists
+- Channel inventory mapping / marketplace stock sync
 
 ## Phase 4 – Fulfillment
 
