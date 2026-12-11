@@ -62,8 +62,15 @@ export interface Shipment {
   carrierName: string | null;
   trackingNumber: string | null;
   status: string;
+  bookingStatus: string;
+  courierConfigId: string | null;
+  providerCode: string | null;
+  providerBookingReference: string | null;
+  bookedAt: string | null;
+  bookingError: string | null;
   dispatchedAt: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface FulfillmentSummary {

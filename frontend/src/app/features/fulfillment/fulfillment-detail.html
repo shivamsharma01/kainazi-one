@@ -7,6 +7,7 @@
     <a routerLink="/inventory">Inventory</a>
     <a routerLink="/orders">Orders</a>
     <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
     <a routerLink="/returns">Returns</a>
     <a routerLink="/channels">Channels</a>
     <button type="button" (click)="logout()">Sign out</button>
@@ -173,7 +174,11 @@
       } @else {
         <ul>
           @for (shipment of current.shipments; track shipment.id) {
-            <li>{{ shipment.shipmentReference }} · {{ shipment.carrierName || '—' }} · {{ shipment.trackingNumber || '—' }}</li>
+            <li>
+              {{ shipment.shipmentReference }} · {{ shipment.bookingStatus }} ·
+              {{ shipment.trackingNumber || '—' }}
+              <a [routerLink]="['/shipping', shipment.id]">Manage shipping</a>
+            </li>
           }
         </ul>
       }

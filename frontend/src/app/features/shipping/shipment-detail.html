@@ -1,0 +1,164 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Shipment shipping</h1>
+      <p class="muted">Book with a courier, generate labels, and record tracking without changing dispatch inventory.</p>
+    </div>
+    <a class="button secondary" routerLink="/shipping">Back</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading shipment…</p>
+  } @else if (error() && !detail()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (detail(); as current) {
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p class="ok" role="status">{{ message() }}</p>
+    }
+
+    <section class="card">
+      <h2>{{ current.shipmentReference }}</h2>
+      <p>
+        Logistics <span class="status">{{ current.status }}</span> · Booking
+        <span class="status">{{ current.bookingStatus }}</span>
+      </p>
+      <p class="muted">
+        Provider {{ current.providerCode || '—' }} · AWB {{ current.trackingNumber || '—' }} · Carrier
+        {{ current.carrierName || '—' }}
+      </p>
+      @if (current.bookingError) {
+        <p class="error">{{ current.bookingError }}</p>
+      }
+      <p>
+        <a [routerLink]="['/fulfillment', current.fulfillmentId]">Open fulfillment</a>
+      </p>
+    </section>
+
+    @if (current.bookingStatus === 'NOT_BOOKED' || current.bookingStatus === 'FAILED') {
+      <section class="card grid-2">
+        <div>
+          <h2>Book with provider</h2>
+          <label>
+            Courier configuration
+            <select name="courierConfigId" [(ngModel)]="courierConfigId">
+              @for (config of bookableConfigs; track config.id) {
+                <option [value]="config.id">{{ config.displayName }} ({{ config.providerCode }})</option>
+              }
+            </select>
+          </label>
+          <button type="button" [disabled]="busy() || !bookableConfigs.length" (click)="book()">Book shipment</button>
+        </div>
+        <div>
+          <h2>Manual AWB</h2>
+          <label>
+            Tracking number
+            <input name="manualTrackingNumber" [(ngModel)]="manualTrackingNumber" />
+          </label>
+          <label>
+            Carrier name
+            <input name="manualCarrierName" [(ngModel)]="manualCarrierName" />
+          </label>
+          <button type="button" [disabled]="busy()" (click)="bookManual()">Save manual booking</button>
+        </div>
+      </section>
+    }
+
+    @if (current.bookingStatus === 'BOOKED' || current.bookingStatus === 'FAILED') {
+      <section class="card actions">
+        @if (current.bookingStatus === 'BOOKED') {
+          <button type="button" [disabled]="busy()" (click)="generateLabel()">Generate label</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="syncTracking()">Sync tracking</button>
+        }
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancelBooking()">Cancel booking</button>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Labels</h2>
+      @if (!current.labels.length) {
+        <p class="muted">No labels yet.</p>
+      } @else {
+        <ul>
+          @for (label of current.labels; track label.id) {
+            <li>
+              {{ label.fileName }} ({{ label.byteSize }} bytes)
+              <button type="button" class="secondary" (click)="downloadLabel(label.id, label.fileName)">Download</button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Add tracking event</h2>
+      <div class="grid-2">
+        <label>
+          Status
+          <select name="trackStatus" [(ngModel)]="trackStatus">
+            @for (status of statuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Location
+          <input name="trackLocation" [(ngModel)]="trackLocation" />
+        </label>
+      </div>
+      <label>
+        Description
+        <input name="trackDescription" [(ngModel)]="trackDescription" />
+      </label>
+      <button type="button" [disabled]="busy()" (click)="addTracking()">Add event</button>
+    </section>
+
+    <section class="card">
+      <h2>Tracking timeline</h2>
+      @if (!current.trackingEvents.length) {
+        <p class="muted">No tracking events yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Status</th>
+              <th>Source</th>
+              <th>Location</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (event of current.trackingEvents; track event.id) {
+              <tr>
+                <td>{{ event.eventAt }}</td>
+                <td>{{ event.status }}</td>
+                <td>{{ event.source }}</td>
+                <td>{{ event.location || '—' }}</td>
+                <td>{{ event.description || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</main>

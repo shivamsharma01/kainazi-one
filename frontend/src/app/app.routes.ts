@@ -129,6 +129,35 @@ export const routes: Routes = [
       import('./features/fulfillment/fulfillment-detail').then((m) => m.FulfillmentDetailPage),
   },
   {
+    path: 'shipping',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/shipping/shipment-list').then((m) => m.ShipmentListPage),
+  },
+  {
+    path: 'shipping/couriers',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/shipping/courier-config-list').then((m) => m.CourierConfigListPage),
+  },
+  {
+    path: 'shipping/couriers/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/shipping/courier-config-form').then((m) => m.CourierConfigFormPage),
+  },
+  {
+    path: 'shipping/couriers/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/shipping/courier-config-form').then((m) => m.CourierConfigFormPage),
+  },
+  {
+    path: 'shipping/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/shipping/shipment-detail').then((m) => m.ShipmentDetailPage),
+  },
+  {
     path: 'returns',
     canActivate: [authGuard],
     loadComponent: () => import('./features/returns/return-list').then((m) => m.ReturnListPage),

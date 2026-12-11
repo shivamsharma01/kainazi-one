@@ -1,0 +1,80 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Shipping</h1>
+      <p class="muted">Book dispatched shipments, manage labels and tracking, and configure courier providers.</p>
+    </div>
+    <div class="actions">
+      @if (isOwner) {
+        <a class="button secondary" routerLink="/shipping/couriers">Courier configs</a>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading shipments…</p>
+  } @else if (error()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as current) {
+    @if (!current.items.length) {
+      <p class="card muted">No shipments yet. Dispatch a packed package from Fulfillment to create one.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Status</th>
+              <th>Booking</th>
+              <th>Provider</th>
+              <th>AWB</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (shipment of current.items; track shipment.id) {
+              <tr>
+                <td>{{ shipment.shipmentReference }}</td>
+                <td><span class="status">{{ shipment.status }}</span></td>
+                <td>{{ shipment.bookingStatus }}</td>
+                <td>{{ shipment.providerCode || '—' }}</td>
+                <td>{{ shipment.trackingNumber || '—' }}</td>
+                <td><a [routerLink]="['/shipping', shipment.id]">Manage</a></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="pager">
+          <button type="button" class="secondary" [disabled]="current.page <= 0" (click)="load(current.page - 1)">
+            Previous
+          </button>
+          <span class="muted">Page {{ current.page + 1 }} of {{ current.totalPages || 1 }}</span>
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="current.page + 1 >= current.totalPages"
+            (click)="load(current.page + 1)"
+          >
+            Next
+          </button>
+        </div>
+      </section>
+    }
+  }
+</main>

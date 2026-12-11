@@ -1,0 +1,71 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>{{ editingId() ? 'Edit courier' : 'Add courier' }}</h1>
+      <p class="muted">Only MANUAL and MOCK are available until real provider contracts are wired.</p>
+    </div>
+    <a class="button secondary" routerLink="/shipping/couriers">Back</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading…</p>
+  } @else {
+    <section class="card">
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <form (ngSubmit)="submit()">
+        @if (!editingId()) {
+          <label>
+            Provider
+            <select name="providerCode" [(ngModel)]="providerCode">
+              <option value="MOCK">MOCK</option>
+              <option value="MANUAL">MANUAL</option>
+            </select>
+          </label>
+        }
+        <label>
+          Display name
+          <input name="displayName" [(ngModel)]="displayName" />
+        </label>
+        <label>
+          Environment
+          <select name="environment" [(ngModel)]="environment">
+            <option value="TEST">TEST</option>
+            <option value="PRODUCTION">PRODUCTION</option>
+          </select>
+        </label>
+        @if (editingId()) {
+          <label>
+            Status
+            <select name="status" [(ngModel)]="status">
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+          </label>
+        }
+        <label>
+          Credentials JSON (optional, write-only)
+          <textarea name="credentialsJson" rows="4" [(ngModel)]="credentialsJson"></textarea>
+        </label>
+        <button type="submit" [disabled]="busy()">{{ editingId() ? 'Save' : 'Create' }}</button>
+      </form>
+    </section>
+  }
+</main>

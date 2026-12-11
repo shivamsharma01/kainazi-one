@@ -1,0 +1,73 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Courier configurations</h1>
+      <p class="muted">Tenant-scoped providers. Credentials stay encrypted and never appear in API responses.</p>
+    </div>
+    <div class="actions">
+      <a class="button" routerLink="/shipping/couriers/new">Add courier</a>
+      <a class="button secondary" routerLink="/shipping">Shipments</a>
+    </div>
+  </div>
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (loading()) {
+    <p class="card" role="status">Loading configurations…</p>
+  } @else if (error()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else {
+    <section class="card">
+      @if (!configs().length) {
+        <p class="muted">No courier configurations yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Provider</th>
+              <th>Environment</th>
+              <th>Status</th>
+              <th>Credentials</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (config of configs(); track config.id) {
+              <tr>
+                <td>{{ config.displayName }}</td>
+                <td>{{ config.providerCode }}</td>
+                <td>{{ config.environment }}</td>
+                <td><span class="status">{{ config.status }}</span></td>
+                <td>{{ config.credentialsConfigured ? 'Configured' : 'None' }}</td>
+                <td class="actions">
+                  <a [routerLink]="['/shipping/couriers', config.id, 'edit']">Edit</a>
+                  @if (config.status === 'ACTIVE') {
+                    <button type="button" class="secondary" (click)="deactivate(config)">Deactivate</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</main>
