@@ -126,4 +126,19 @@ public class InventoryBalance {
         this.reservedQuantity = next;
         this.updatedAt = updatedAt;
     }
+
+    public void applyOrderDeduction(int quantity, Instant updatedAt) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException("Deduction quantity must be at least 1");
+        }
+        if (quantity > reservedQuantity) {
+            throw new IllegalArgumentException("Cannot deduct more than the reserved quantity");
+        }
+        if (quantity > onHandQuantity) {
+            throw new IllegalArgumentException("Cannot deduct more than the on-hand quantity");
+        }
+        this.onHandQuantity -= quantity;
+        this.reservedQuantity -= quantity;
+        this.updatedAt = updatedAt;
+    }
 }

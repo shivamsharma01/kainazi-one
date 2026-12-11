@@ -24,6 +24,7 @@ class OrderStatusTransitionsTest {
                 () -> OrderStatusTransitions.requireAllowed(OrderStatus.CONFIRMED, OrderStatus.ON_HOLD));
         assertEquals(409, ex.getStatus());
         assertDoesNotThrow(() -> OrderStatusTransitions.requireAllowed(OrderStatus.CONFIRMED, OrderStatus.CANCELLED));
+        assertDoesNotThrow(() -> OrderStatusTransitions.requireAllowed(OrderStatus.CONFIRMED, OrderStatus.PROCESSING));
         assertThrows(
                 ApiException.class,
                 () -> OrderStatusTransitions.requireAllowed(OrderStatus.CANCELLED, OrderStatus.NEW));

@@ -112,7 +112,24 @@ public class InventoryReservation {
     }
 
     public void release(Instant updatedAt) {
+        if (status != ReservationStatus.ACTIVE) {
+            throw new IllegalArgumentException("Only active reservations can be released");
+        }
         this.status = ReservationStatus.RELEASED;
+        this.updatedAt = updatedAt;
+    }
+
+    public void consume(int quantityToConsume, Instant updatedAt) {
+        if (status != ReservationStatus.ACTIVE) {
+            throw new IllegalArgumentException("Only active reservations can be consumed");
+        }
+        if (quantityToConsume < 1 || quantityToConsume > quantity) {
+            throw new IllegalArgumentException("Consume quantity exceeds outstanding reservation");
+        }
+        this.quantity = quantity - quantityToConsume;
+        if (this.quantity == 0) {
+            this.status = ReservationStatus.CONSUMED;
+        }
         this.updatedAt = updatedAt;
     }
 }

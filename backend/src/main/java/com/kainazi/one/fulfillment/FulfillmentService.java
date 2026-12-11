@@ -1,0 +1,660 @@
+package com.kainazi.one.fulfillment;
+
+import com.kainazi.one.inventory.InventoryDtos;
+import com.kainazi.one.inventory.InventoryService;
+import com.kainazi.one.order.OrderDtos;
+import com.kainazi.one.order.OrderService;
+import com.kainazi.one.tenancy.TenantContext;
+import com.kainazi.one.web.ApiException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class FulfillmentService {
+
+    private final FulfillmentRepository fulfillments;
+    private final FulfillmentItemRepository items;
+    private final PickTaskRepository pickTasks;
+    private final FulfillmentPackageRepository packages;
+    private final PackageItemRepository packageItems;
+    private final ShipmentRepository shipments;
+    private final FulfillmentStatusHistoryRepository history;
+    private final OrderService orders;
+    private final InventoryService inventory;
+
+    public FulfillmentService(
+            FulfillmentRepository fulfillments,
+            FulfillmentItemRepository items,
+            PickTaskRepository pickTasks,
+            FulfillmentPackageRepository packages,
+            PackageItemRepository packageItems,
+            ShipmentRepository shipments,
+            FulfillmentStatusHistoryRepository history,
+            OrderService orders,
+            InventoryService inventory) {
+        this.fulfillments = fulfillments;
+        this.items = items;
+        this.pickTasks = pickTasks;
+        this.packages = packages;
+        this.packageItems = packageItems;
+        this.shipments = shipments;
+        this.history = history;
+        this.orders = orders;
+        this.inventory = inventory;
+    }
+
+    @Transactional(readOnly = true)
+    public FulfillmentDtos.FulfillmentPageResponse list(
+            String q, FulfillmentStatus status, UUID orderId, UUID warehouseId, int page, int size) {
+        requirePage(page, size);
+        Page<Fulfillment> result = fulfillments.search(
+                TenantContext.tenantId(),
+                normalize(q),
+                status,
+                orderId,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        List<FulfillmentDtos.FulfillmentSummaryResponse> summaries = new ArrayList<>();
+        for (Fulfillment fulfillment : result.getContent()) {
+            List<FulfillmentItem> fulfillmentItems =
+                    items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
+            if (warehouseId != null
+                    && fulfillmentItems.stream().noneMatch(item -> item.getWarehouseId().equals(warehouseId))) {
+                continue;
+            }
+            summaries.add(toSummary(fulfillment, fulfillmentItems));
+        }
+        return new FulfillmentDtos.FulfillmentPageResponse(
+                summaries, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public FulfillmentDtos.FulfillmentResponse get(UUID id) {
+        return toDetail(requireFulfillment(id));
+    }
+
+    @Transactional
+    public FulfillmentDtos.FulfillmentResponse create(UUID orderId, FulfillmentDtos.CreateFulfillmentRequest request) {
+        OrderDtos.OrderResponse order = orders.requireFulfillableOrder(orderId);
+        UUID tenantId = TenantContext.tenantId();
+        Instant now = Instant.now();
+        UUID fulfillmentId = UUID.randomUUID();
+
+        Map<UUID, OrderDtos.OrderItemResponse> orderItems = new HashMap<>();
+        for (OrderDtos.OrderItemResponse item : order.items()) {
+            orderItems.put(item.id(), item);
+        }
+
+        List<FulfillmentDtos.CreateFulfillmentItemRequest> requested = request == null || request.items() == null
+                ? List.of()
+                : request.items();
+        if (requested.isEmpty()) {
+            List<FulfillmentDtos.CreateFulfillmentItemRequest> defaults = new ArrayList<>();
+            for (OrderDtos.OrderItemResponse item : order.items()) {
+                int remaining = item.quantity() - items.sumRequestedForOrderItem(tenantId, item.id());
+                if (remaining > 0) {
+                    defaults.add(new FulfillmentDtos.CreateFulfillmentItemRequest(item.id(), remaining));
+                }
+            }
+            requested = defaults;
+        }
+        if (requested.isEmpty()) {
+            throw new ApiException(409, "No outstanding order quantities remain to fulfill");
+        }
+
+        List<FulfillmentItem> createdItems = new ArrayList<>();
+        List<PickTask> createdTasks = new ArrayList<>();
+        for (FulfillmentDtos.CreateFulfillmentItemRequest line : requested) {
+            OrderDtos.OrderItemResponse orderItem = orderItems.get(line.orderItemId());
+            if (orderItem == null) {
+                throw new ApiException(404, "Order item not found");
+            }
+            if (line.quantity() < 1) {
+                throw new ApiException(400, "Fulfillment quantity must be at least 1");
+            }
+            int already = items.sumRequestedForOrderItem(tenantId, orderItem.id());
+            int remaining = orderItem.quantity() - already;
+            if (line.quantity() > remaining) {
+                throw new ApiException(409, "Fulfillment quantity exceeds outstanding order quantity");
+            }
+            FulfillmentItem item = new FulfillmentItem(
+                    UUID.randomUUID(),
+                    tenantId,
+                    fulfillmentId,
+                    orderItem.id(),
+                    orderItem.skuId(),
+                    orderItem.warehouseId(),
+                    line.quantity(),
+                    now);
+            createdItems.add(item);
+            createdTasks.add(new PickTask(
+                    UUID.randomUUID(),
+                    tenantId,
+                    fulfillmentId,
+                    item.getId(),
+                    item.getWarehouseId(),
+                    item.getSkuId(),
+                    item.getRequestedQuantity(),
+                    now));
+        }
+
+        Fulfillment fulfillment = new Fulfillment(
+                fulfillmentId,
+                tenantId,
+                order.id(),
+                nextNumber(tenantId, "FF"),
+                FulfillmentStatus.CREATED,
+                TenantContext.userId(),
+                now,
+                now);
+        fulfillments.save(fulfillment);
+        items.saveAll(createdItems);
+        pickTasks.saveAll(createdTasks);
+        recordHistory(fulfillment, null, FulfillmentStatus.CREATED, "Fulfillment created", now);
+        orders.markProcessing(order.id(), "Fulfillment " + fulfillment.getFulfillmentNumber() + " created");
+        return toDetail(fulfillment);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FulfillmentDtos.PickTaskResponse> listPickTasks(UUID fulfillmentId, UUID warehouseId) {
+        requireFulfillment(fulfillmentId);
+        List<PickTask> tasks = warehouseId == null
+                ? pickTasks.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, TenantContext.tenantId())
+                : pickTasks.findByTenantIdAndFulfillmentIdAndWarehouseId(
+                        TenantContext.tenantId(), fulfillmentId, warehouseId);
+        return tasks.stream().map(this::toPickTask).toList();
+    }
+
+    @Transactional
+    public FulfillmentDtos.PickTaskResponse pick(UUID pickTaskId, FulfillmentDtos.PickRequest request) {
+        PickTask task = pickTasks
+                .findByIdAndTenantId(pickTaskId, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Pick task not found"));
+        Fulfillment fulfillment = requireFulfillment(task.getFulfillmentId());
+        Instant now = Instant.now();
+        if (fulfillment.getStatus() == FulfillmentStatus.CREATED) {
+            transition(fulfillment, FulfillmentStatus.PICKING, "Picking started", now);
+        } else if (fulfillment.getStatus() != FulfillmentStatus.PICKING) {
+            throw new ApiException(409, "Fulfillment is not open for picking");
+        }
+        try {
+            task.recordPick(request.quantity(), TenantContext.userId(), now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(400, ex.getMessage());
+        }
+        pickTasks.save(task);
+        return toPickTask(task);
+    }
+
+    @Transactional
+    public FulfillmentDtos.PickTaskResponse completePick(UUID pickTaskId) {
+        PickTask task = pickTasks
+                .findByIdAndTenantId(pickTaskId, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Pick task not found"));
+        Fulfillment fulfillment = requireFulfillment(task.getFulfillmentId());
+        Instant now = Instant.now();
+        try {
+            task.complete(now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(400, ex.getMessage());
+        }
+        pickTasks.save(task);
+
+        FulfillmentItem item = items.findByIdAndTenantId(task.getFulfillmentItemId(), TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Fulfillment item not found"));
+        try {
+            item.setPickedQuantity(task.getPickedQuantity(), now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(400, ex.getMessage());
+        }
+        items.save(item);
+
+        List<PickTask> allTasks =
+                pickTasks.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId());
+        boolean allDone = allTasks.stream()
+                .allMatch(t -> t.getStatus() == PickTaskStatus.COMPLETED || t.getStatus() == PickTaskStatus.SHORT);
+        if (allDone) {
+            transition(fulfillment, FulfillmentStatus.PICKED, "Picking completed", now);
+        } else if (fulfillment.getStatus() == FulfillmentStatus.CREATED) {
+            transition(fulfillment, FulfillmentStatus.PICKING, "Picking in progress", now);
+        }
+        return toPickTask(task);
+    }
+
+    @Transactional
+    public FulfillmentDtos.PackageResponse createPackage(UUID fulfillmentId, FulfillmentDtos.CreatePackageRequest request) {
+        Fulfillment fulfillment = requireFulfillment(fulfillmentId);
+        if (fulfillment.getStatus() != FulfillmentStatus.PICKED
+                && fulfillment.getStatus() != FulfillmentStatus.PACKING
+                && fulfillment.getStatus() != FulfillmentStatus.PACKED) {
+            throw new ApiException(409, "Fulfillment must be picked before packing");
+        }
+        boolean hasPackable = items
+                .findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, TenantContext.tenantId())
+                .stream()
+                .anyMatch(item -> item.remainingPackable() > 0);
+        if (!hasPackable) {
+            throw new ApiException(409, "No remaining picked quantity is available to pack");
+        }
+        Instant now = Instant.now();
+        if (fulfillment.getStatus() == FulfillmentStatus.PICKED) {
+            transition(fulfillment, FulfillmentStatus.PACKING, "Packing started", now);
+        }
+        String reference = request.packageReference() == null || request.packageReference().isBlank()
+                ? nextNumber(TenantContext.tenantId(), "PKG").substring(0, Math.min(40, 20))
+                : request.packageReference().trim();
+        if (packages.existsByFulfillmentIdAndPackageReference(fulfillmentId, reference)) {
+            throw new ApiException(409, "Package reference already exists for this fulfillment");
+        }
+        FulfillmentPackage pkg = new FulfillmentPackage(
+                UUID.randomUUID(), TenantContext.tenantId(), fulfillmentId, reference, now);
+        try {
+            pkg.updateDimensions(
+                    request.weightKg(), request.lengthCm(), request.widthCm(), request.heightCm(), now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(400, ex.getMessage());
+        }
+        packages.save(pkg);
+        return toPackage(pkg, List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FulfillmentDtos.PackageResponse> listPackages(UUID fulfillmentId) {
+        requireFulfillment(fulfillmentId);
+        return packages.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, TenantContext.tenantId())
+                .stream()
+                .map(pkg -> toPackage(
+                        pkg, packageItems.findByPackageIdAndTenantId(pkg.getId(), TenantContext.tenantId())))
+                .toList();
+    }
+
+    @Transactional
+    public FulfillmentDtos.PackageResponse updatePackage(UUID packageId, FulfillmentDtos.UpdatePackageRequest request) {
+        FulfillmentPackage pkg = requirePackage(packageId);
+        Instant now = Instant.now();
+        try {
+            pkg.updateDimensions(
+                    request.weightKg(), request.lengthCm(), request.widthCm(), request.heightCm(), now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(400, ex.getMessage());
+        }
+        packages.save(pkg);
+        return toPackage(pkg, packageItems.findByPackageIdAndTenantId(pkg.getId(), TenantContext.tenantId()));
+    }
+
+    @Transactional
+    public FulfillmentDtos.PackageResponse addPackageItem(UUID packageId, FulfillmentDtos.AddPackageItemRequest request) {
+        FulfillmentPackage pkg = requirePackage(packageId);
+        if (pkg.getStatus() != PackageStatus.OPEN) {
+            throw new ApiException(409, "Only open packages can receive items");
+        }
+        FulfillmentItem item = items.findByIdAndTenantId(request.fulfillmentItemId(), TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Fulfillment item not found"));
+        if (!item.getFulfillmentId().equals(pkg.getFulfillmentId())) {
+            throw new ApiException(400, "Fulfillment item does not belong to this package's fulfillment");
+        }
+        if (request.quantity() < 1) {
+            throw new ApiException(400, "Package item quantity must be at least 1");
+        }
+        if (packageItems.findByPackageIdAndFulfillmentItemId(packageId, item.getId()).isPresent()) {
+            throw new ApiException(409, "That fulfillment item is already on this package");
+        }
+        Instant now = Instant.now();
+        try {
+            item.addPackedQuantity(request.quantity(), now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        items.save(item);
+        PackageItem packageItem = new PackageItem(
+                UUID.randomUUID(),
+                TenantContext.tenantId(),
+                packageId,
+                item.getId(),
+                request.quantity(),
+                now);
+        packageItems.save(packageItem);
+        return toPackage(pkg, packageItems.findByPackageIdAndTenantId(packageId, TenantContext.tenantId()));
+    }
+
+    @Transactional
+    public FulfillmentDtos.PackageResponse markPacked(UUID packageId) {
+        FulfillmentPackage pkg = requirePackage(packageId);
+        List<PackageItem> contents = packageItems.findByPackageIdAndTenantId(packageId, TenantContext.tenantId());
+        if (contents.isEmpty()) {
+            throw new ApiException(400, "Package must contain at least one item");
+        }
+        Instant now = Instant.now();
+        try {
+            pkg.markPacked(now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        packages.save(pkg);
+        Fulfillment fulfillment = requireFulfillment(pkg.getFulfillmentId());
+        boolean allPacked = packages
+                .findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId())
+                .stream()
+                .allMatch(p -> p.getStatus() == PackageStatus.PACKED || p.getStatus() == PackageStatus.DISPATCHED);
+        if (allPacked && fulfillment.getStatus() == FulfillmentStatus.PACKING) {
+            transition(fulfillment, FulfillmentStatus.PACKED, "Packages packed", now);
+        }
+        return toPackage(pkg, contents);
+    }
+
+    @Transactional
+    public FulfillmentDtos.ShipmentResponse dispatch(UUID packageId, FulfillmentDtos.DispatchRequest request) {
+        if (shipments.existsByPackageId(packageId)) {
+            throw new ApiException(409, "Package has already been dispatched");
+        }
+        FulfillmentPackage pkg = requirePackage(packageId);
+        if (pkg.getStatus() != PackageStatus.PACKED) {
+            throw new ApiException(409, "Only packed packages can be dispatched");
+        }
+        Fulfillment fulfillment = requireFulfillment(pkg.getFulfillmentId());
+        List<PackageItem> contents = packageItems.findByPackageIdAndTenantId(packageId, TenantContext.tenantId());
+        if (contents.isEmpty()) {
+            throw new ApiException(400, "Package has no items to dispatch");
+        }
+
+        Instant now = Instant.now();
+        OrderDtos.OrderResponse order = orders.get(fulfillment.getOrderId());
+        String orderRef = orders.reservationReference(order.id());
+
+        Map<String, Integer> aggregates = new LinkedHashMap<>();
+        Map<String, FulfillmentItem> itemByKey = new HashMap<>();
+        for (PackageItem content : contents) {
+            FulfillmentItem item = items.findByIdAndTenantId(content.getFulfillmentItemId(), TenantContext.tenantId())
+                    .orElseThrow(() -> new ApiException(404, "Fulfillment item not found"));
+            String key = item.getSkuId() + "#" + item.getWarehouseId();
+            aggregates.merge(key, content.getQuantity(), Integer::sum);
+            itemByKey.put(key, item);
+            try {
+                item.addDispatchedQuantity(content.getQuantity(), now);
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(409, ex.getMessage());
+            }
+            items.save(item);
+        }
+
+        for (Map.Entry<String, Integer> entry : aggregates.entrySet()) {
+            FulfillmentItem sample = itemByKey.get(entry.getKey());
+            inventory.consumeReservation(new InventoryDtos.ConsumeReservationRequest(
+                    sample.getSkuId(),
+                    sample.getWarehouseId(),
+                    entry.getValue(),
+                    orderRef,
+                    packageId.toString(),
+                    "Dispatch " + pkg.getPackageReference()));
+        }
+
+        try {
+            pkg.markDispatched(now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        packages.save(pkg);
+
+        Shipment shipment;
+        try {
+            shipment = shipments.save(new Shipment(
+                    UUID.randomUUID(),
+                    TenantContext.tenantId(),
+                    fulfillment.getId(),
+                    packageId,
+                    nextNumber(TenantContext.tenantId(), "SHP"),
+                    blankToNull(request == null ? null : request.carrierName()),
+                    blankToNull(request == null ? null : request.trackingNumber()),
+                    now));
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(409, "Package has already been dispatched");
+        }
+
+        List<FulfillmentItem> fulfillmentItems =
+                items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId());
+        boolean remainingPackable =
+                fulfillmentItems.stream().anyMatch(item -> item.remainingPackable() > 0);
+        List<FulfillmentPackage> allPackages =
+                packages.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId());
+        boolean allPackagesDispatched =
+                !allPackages.isEmpty() && allPackages.stream().allMatch(p -> p.getStatus() == PackageStatus.DISPATCHED);
+        if (!remainingPackable && allPackagesDispatched) {
+            transition(fulfillment, FulfillmentStatus.DISPATCHED, "All picked quantities dispatched", now);
+        }
+
+        int ordered = order.items().stream().mapToInt(OrderDtos.OrderItemResponse::quantity).sum();
+        int dispatched = items.sumDispatchedForOrder(TenantContext.tenantId(), order.id());
+        orders.syncFulfillmentProgress(order.id(), ordered, dispatched);
+
+        return toShipment(shipment);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FulfillmentDtos.StatusHistoryResponse> history(UUID fulfillmentId) {
+        requireFulfillment(fulfillmentId);
+        return history
+                .findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, TenantContext.tenantId())
+                .stream()
+                .map(entry -> new FulfillmentDtos.StatusHistoryResponse(
+                        entry.getId(),
+                        entry.getPreviousStatus(),
+                        entry.getNewStatus(),
+                        entry.getReason(),
+                        entry.getPerformedByUserId(),
+                        entry.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public FulfillmentDtos.ShipmentPageResponse listShipments(int page, int size) {
+        requirePage(page, size);
+        Page<Shipment> result = shipments.findByTenantId(
+                TenantContext.tenantId(), PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new FulfillmentDtos.ShipmentPageResponse(
+                result.getContent().stream().map(this::toShipment).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public FulfillmentDtos.ShipmentResponse getShipment(UUID id) {
+        Shipment shipment = shipments
+                .findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Shipment not found"));
+        return toShipment(shipment);
+    }
+
+    private Fulfillment requireFulfillment(UUID id) {
+        return fulfillments
+                .findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Fulfillment not found"));
+    }
+
+    private FulfillmentPackage requirePackage(UUID id) {
+        return packages
+                .findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Package not found"));
+    }
+
+    private void transition(Fulfillment fulfillment, FulfillmentStatus next, String reason, Instant now) {
+        FulfillmentStatus previous = fulfillment.getStatus();
+        if (previous == next) {
+            return;
+        }
+        fulfillment.transitionTo(next, now);
+        fulfillments.save(fulfillment);
+        recordHistory(fulfillment, previous, next, reason, now);
+    }
+
+    private void recordHistory(
+            Fulfillment fulfillment,
+            FulfillmentStatus previous,
+            FulfillmentStatus next,
+            String reason,
+            Instant createdAt) {
+        history.save(new FulfillmentStatusHistory(
+                UUID.randomUUID(),
+                fulfillment.getTenantId(),
+                fulfillment.getId(),
+                previous,
+                next,
+                reason,
+                TenantContext.userId(),
+                createdAt));
+    }
+
+    private String nextNumber(UUID tenantId, String prefix) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String candidate = prefix + "-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
+                    + "-" + Integer.toString((int) (Math.random() * 0xFFF), 36).toUpperCase();
+            if (prefix.equals("FF") && !fulfillments.existsByTenantIdAndFulfillmentNumber(tenantId, candidate)) {
+                return candidate;
+            }
+            if (prefix.equals("SHP") && !shipments.existsByTenantIdAndShipmentReference(tenantId, candidate)) {
+                return candidate;
+            }
+            if (prefix.equals("PKG")) {
+                return candidate;
+            }
+        }
+        throw new ApiException(500, "Could not allocate a reference number");
+    }
+
+    private FulfillmentDtos.FulfillmentSummaryResponse toSummary(Fulfillment fulfillment, List<FulfillmentItem> itemList) {
+        OrderDtos.OrderResponse order = orders.get(fulfillment.getOrderId());
+        int requested = itemList.stream().mapToInt(FulfillmentItem::getRequestedQuantity).sum();
+        int picked = itemList.stream().mapToInt(FulfillmentItem::getPickedQuantity).sum();
+        int packed = itemList.stream().mapToInt(FulfillmentItem::getPackedQuantity).sum();
+        int dispatched = itemList.stream().mapToInt(FulfillmentItem::getDispatchedQuantity).sum();
+        return new FulfillmentDtos.FulfillmentSummaryResponse(
+                fulfillment.getId(),
+                fulfillment.getOrderId(),
+                order.internalOrderNumber(),
+                fulfillment.getFulfillmentNumber(),
+                fulfillment.getStatus(),
+                requested,
+                picked,
+                packed,
+                dispatched,
+                fulfillment.getCreatedAt(),
+                fulfillment.getUpdatedAt());
+    }
+
+    private FulfillmentDtos.FulfillmentResponse toDetail(Fulfillment fulfillment) {
+        OrderDtos.OrderResponse order = orders.get(fulfillment.getOrderId());
+        List<FulfillmentItem> itemList =
+                items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
+        List<PickTask> tasks =
+                pickTasks.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
+        List<FulfillmentPackage> pkgs =
+                packages.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
+        List<Shipment> shipmentList =
+                shipments.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
+        return new FulfillmentDtos.FulfillmentResponse(
+                fulfillment.getId(),
+                fulfillment.getTenantId(),
+                fulfillment.getOrderId(),
+                order.internalOrderNumber(),
+                fulfillment.getFulfillmentNumber(),
+                fulfillment.getStatus(),
+                itemList.stream()
+                        .map(item -> new FulfillmentDtos.FulfillmentItemResponse(
+                                item.getId(),
+                                item.getOrderItemId(),
+                                item.getSkuId(),
+                                item.getWarehouseId(),
+                                item.getRequestedQuantity(),
+                                item.getPickedQuantity(),
+                                item.getPackedQuantity(),
+                                item.getDispatchedQuantity()))
+                        .toList(),
+                tasks.stream().map(this::toPickTask).toList(),
+                pkgs.stream()
+                        .map(pkg -> toPackage(
+                                pkg, packageItems.findByPackageIdAndTenantId(pkg.getId(), fulfillment.getTenantId())))
+                        .toList(),
+                shipmentList.stream().map(this::toShipment).toList(),
+                fulfillment.getCreatedAt(),
+                fulfillment.getUpdatedAt());
+    }
+
+    private FulfillmentDtos.PickTaskResponse toPickTask(PickTask task) {
+        return new FulfillmentDtos.PickTaskResponse(
+                task.getId(),
+                task.getFulfillmentId(),
+                task.getFulfillmentItemId(),
+                task.getWarehouseId(),
+                task.getSkuId(),
+                task.getRequestedQuantity(),
+                task.getPickedQuantity(),
+                task.getStatus(),
+                task.getAssignedUserId(),
+                task.getCompletedAt());
+    }
+
+    private FulfillmentDtos.PackageResponse toPackage(FulfillmentPackage pkg, List<PackageItem> contents) {
+        return new FulfillmentDtos.PackageResponse(
+                pkg.getId(),
+                pkg.getFulfillmentId(),
+                pkg.getPackageReference(),
+                pkg.getWeightKg(),
+                pkg.getLengthCm(),
+                pkg.getWidthCm(),
+                pkg.getHeightCm(),
+                pkg.getStatus(),
+                contents.stream()
+                        .map(item -> new FulfillmentDtos.PackageItemResponse(
+                                item.getId(), item.getFulfillmentItemId(), item.getQuantity()))
+                        .toList(),
+                pkg.getCreatedAt(),
+                pkg.getUpdatedAt());
+    }
+
+    private FulfillmentDtos.ShipmentResponse toShipment(Shipment shipment) {
+        return new FulfillmentDtos.ShipmentResponse(
+                shipment.getId(),
+                shipment.getFulfillmentId(),
+                shipment.getPackageId(),
+                shipment.getShipmentReference(),
+                shipment.getCarrierName(),
+                shipment.getTrackingNumber(),
+                shipment.getStatus(),
+                shipment.getDispatchedAt(),
+                shipment.getCreatedAt());
+    }
+
+    private void requirePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
+        }
+    }
+
+    private String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

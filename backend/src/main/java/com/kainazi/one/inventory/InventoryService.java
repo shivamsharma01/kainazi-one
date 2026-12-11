@@ -204,6 +204,61 @@ public class InventoryService {
                 .toList();
     }
 
+    /**
+     * Atomically consumes reserved stock for an order reference: reduces reserved and on-hand together,
+     * records ORDER_DEDUCTION, and never releases consumed quantity back to available.
+     */
+    @Transactional
+    public InventoryDtos.BalanceResponse consumeReservation(InventoryDtos.ConsumeReservationRequest request) {
+        ProductDtos.SkuResponse sku = products.getSku(request.skuId());
+        WarehouseDtos.WarehouseResponse warehouse = warehouses.get(request.warehouseId());
+        int quantity = requirePositive(request.quantity());
+        String referenceId = requireText(request.referenceId(), "Reservation reference is required");
+        UUID tenantId = TenantContext.tenantId();
+
+        InventoryReservation reservation = reservations
+                .findByTenantIdAndSkuIdAndWarehouseIdAndReferenceIdAndStatus(
+                        tenantId, sku.id(), warehouse.id(), referenceId, ReservationStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(404, "Active reservation not found"));
+
+        InventoryBalance balance = balances
+                .findForUpdate(tenantId, sku.id(), warehouse.id())
+                .orElseThrow(() -> new ApiException(404, "Inventory balance not found"));
+
+        Instant now = Instant.now();
+        int onHandBefore = balance.getOnHandQuantity();
+        int reservedBefore = balance.getReservedQuantity();
+        try {
+            balance.applyOrderDeduction(quantity, now);
+            reservation.consume(quantity, now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        balances.save(balance);
+        reservations.save(reservation);
+
+        String movementRef = blankToNull(request.movementReferenceId());
+        if (movementRef == null) {
+            movementRef = referenceId;
+        }
+        recordMovement(
+                balance,
+                InventoryMovementType.ORDER_DEDUCTION,
+                quantity,
+                onHandBefore,
+                balance.getOnHandQuantity(),
+                reservedBefore,
+                balance.getReservedQuantity(),
+                blankToNull(request.reason()),
+                movementRef);
+
+        Map<UUID, ProductDtos.SkuResponse> skuCache = new HashMap<>();
+        skuCache.put(sku.id(), sku);
+        Map<UUID, WarehouseDtos.WarehouseResponse> warehouseCache = new HashMap<>();
+        warehouseCache.put(warehouse.id(), warehouse);
+        return toBalance(balance, skuCache, warehouseCache);
+    }
+
     private InventoryDtos.ReservationResponse releaseReservation(InventoryReservation reservation, String reason) {
         InventoryBalance balance = balances
                 .findForUpdate(reservation.getTenantId(), reservation.getSkuId(), reservation.getWarehouseId())

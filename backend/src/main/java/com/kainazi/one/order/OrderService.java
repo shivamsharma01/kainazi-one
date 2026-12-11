@@ -254,13 +254,79 @@ public class OrderService {
         OrderStatusTransitions.requireAllowed(previous, OrderStatus.CANCELLED);
         Instant now = Instant.now();
         String reason = requireText(request.reason(), "Cancellation reason is required");
-        if (previous == OrderStatus.CONFIRMED) {
+        if (OrderStatusTransitions.releasesReservationsOnCancel(previous)) {
+            // Only ACTIVE reservations are released; already consumed dispatch quantities stay deducted.
             inventory.releaseAllForReference(reservationReference(order.getId()), "Order cancelled: " + reason);
         }
         order.transitionTo(OrderStatus.CANCELLED, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.CANCELLED, reason, now);
         return toDetail(order);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDtos.OrderResponse requireFulfillableOrder(UUID id) {
+        SalesOrder order = requireOrder(id);
+        if (!OrderStatusTransitions.canCreateFulfillment(order.getStatus())) {
+            throw new ApiException(409, "Order is not eligible for fulfillment");
+        }
+        return toDetail(order);
+    }
+
+    @Transactional
+    public void markProcessing(UUID orderId, String reason) {
+        SalesOrder order = requireOrder(orderId);
+        if (order.getStatus() != OrderStatus.CONFIRMED) {
+            return;
+        }
+        Instant now = Instant.now();
+        OrderStatus previous = order.getStatus();
+        order.transitionTo(OrderStatus.PROCESSING, now);
+        orders.save(order);
+        recordHistory(order, previous, OrderStatus.PROCESSING, blankToNull(reason), now);
+    }
+
+    @Transactional
+    public void syncFulfillmentProgress(UUID orderId, int orderedQuantity, int dispatchedQuantity) {
+        if (orderedQuantity < 1) {
+            throw new ApiException(400, "Ordered quantity must be at least 1");
+        }
+        if (dispatchedQuantity < 0 || dispatchedQuantity > orderedQuantity) {
+            throw new ApiException(400, "Dispatched quantity is invalid for the order");
+        }
+        SalesOrder order = requireOrder(orderId);
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
+            return;
+        }
+        OrderStatus target;
+        if (dispatchedQuantity == 0) {
+            target = order.getStatus() == OrderStatus.CONFIRMED ? OrderStatus.PROCESSING : order.getStatus();
+            if (target == order.getStatus()) {
+                return;
+            }
+        } else if (dispatchedQuantity < orderedQuantity) {
+            target = OrderStatus.PARTIALLY_FULFILLED;
+        } else {
+            target = OrderStatus.FULFILLED;
+        }
+        if (target == order.getStatus()) {
+            return;
+        }
+        Instant now = Instant.now();
+        OrderStatus previous = order.getStatus();
+        if (previous == OrderStatus.CONFIRMED && target != OrderStatus.PROCESSING) {
+            order.transitionTo(OrderStatus.PROCESSING, now);
+            previous = OrderStatus.PROCESSING;
+            orders.save(order);
+            recordHistory(order, OrderStatus.CONFIRMED, OrderStatus.PROCESSING, "Fulfillment in progress", now);
+        }
+        order.transitionTo(target, now);
+        orders.save(order);
+        recordHistory(order, previous, target, "Fulfillment progress updated", now);
+    }
+
+    public String reservationReference(UUID orderId) {
+        return orderId.toString();
     }
 
     @Transactional(readOnly = true)
@@ -359,10 +425,6 @@ public class OrderService {
             }
         }
         throw new ApiException(500, "Could not allocate an order number");
-    }
-
-    private String reservationReference(UUID orderId) {
-        return orderId.toString();
     }
 
     private OrderDtos.OrderSummaryResponse toSummary(
