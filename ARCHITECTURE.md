@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, returns, and shipping live in their own packages. Marketplace adapters, production courier APIs, refunds, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, returns, shipping, and marketplace integration foundation live in their own packages. Production marketplace API contracts, production courier APIs, refunds, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -41,7 +41,8 @@ Base package: `com.kainazi.one`.
 | `security` | Security filter chain, JWT issue and validation, password hashing. |
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
-| `channel` | Tenant-owned marketplace channel connection metadata. It does not call marketplace APIs or store credentials. |
+| `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
+| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
@@ -69,20 +70,21 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
 | `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
 | `src/app/features/shipping` | Shipment booking, labels, tracking, and owner courier configuration |
+| `src/app/features/marketplace` | Marketplace sync history, inbound events, and adapter visibility |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V9__shipping.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V10__marketplace.sql`.
 
 | Table | Contents |
 | --- | --- |
 | `tenants` | UUID id, name, unique slug, status, timestamps |
 | `users` | UUID id, tenant id, globally unique email, password hash, display name, role (`OWNER` or `MEMBER`), status, timestamps |
 | `refresh_tokens` | UUID id, user id, token hash, expiry, revoked-at |
-| `channel_connections` | UUID id, tenant id, channel type, display name, optional external account id, status, timestamps |
+| `channel_connections` | UUID id, tenant id, channel type (incl. MOCK for tests), display name, optional external account id, status, encrypted credentials, auth/sync health, timestamps |
 | `products` | UUID id, tenant id, name, optional description, optional brand, status (`ACTIVE` or `ARCHIVED`), timestamps |
 | `skus` | UUID id, product id, tenant id, seller SKU code unique within the tenant, optional barcode, optional variant attributes, status (`ACTIVE` or `ARCHIVED`), timestamps |
 | `channel_sku_mappings` | UUID id, tenant id, SKU id, channel connection id, optional external product id, external SKU id unique within the connection, status (`ACTIVE` or `INACTIVE`), timestamps |
@@ -108,6 +110,9 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `shipment_labels` | Label metadata and storage keys (PDF files on local disk for development). |
 | `shipment_tracking_events` | Normalized tracking timeline with MANUAL/API/WEBHOOK source. |
 | `shipping_provider_requests` | Provider call audit + idempotency keys. |
+| `marketplace_sync_operations` | Inbound/outbound sync jobs with idempotency, attempts, sanitized errors. |
+| `marketplace_sync_attempts` | Per-attempt history for sync operations. |
+| `marketplace_inbound_events` | Deduplicated inbound marketplace events with processing status. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -130,7 +135,7 @@ Company slugs are derived from the company name. If a slug is already taken, a n
 
 The `channel` package owns `channel_connections`. It does not read identity repositories. Tenant id always comes from the authenticated request context.
 
-Supported channel types are `MYNTRA`, `AMAZON`, and `FLIPKART`. Additional types can be added to the enum, the database check constraint, and the connection form without changing identity or tenant code.
+Supported channel types are `MYNTRA`, `AMAZON`, `FLIPKART`, and `MOCK` (development/test only). Additional production types can be added to the enum, the database check constraint, and the connection form without changing identity or tenant code.
 
 A tenant may store several connections of the same channel type. When an external account id is present, it must be unique for that tenant and channel type. Blank external account ids are stored as null, and MySQL allows more than one null in that unique key.
 
@@ -351,6 +356,42 @@ The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls
 - No pick waves / consolidated picklists yet.
 - Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
 
+## Marketplace integration foundation
+
+The `marketplace` package reuses `channel_connections` as marketplace seller accounts. It does not create a parallel account table or a second order store.
+
+### Design notes / conflicts resolved
+
+- Credentials are stored on `channel_connections` (AES-GCM via shared `CredentialCipher` / `KAINAZI_SECRETS_KEY`), not in a separate secret table.
+- `OrderService.createChannelImport` creates `OrderSource.CHANNEL` orders without confirming or reserving stock.
+- External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422 and do not create orders.
+- Duplicate external order ids are unique per channel connection (`uk_orders_channel_external_id`).
+- MOCK adapter demonstrates ingest/events/outbound. MYNTRA/AMAZON/FLIPKART adapters are capability stubs until official API contracts exist.
+- Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id.
+
+### APIs
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/marketplace/adapters` | Authenticated |
+| PUT | `/api/marketplace/connections/{id}/credentials` | OWNER |
+| POST | `/api/marketplace/connections/{id}/authenticate` | OWNER |
+| GET | `/api/marketplace/sync-operations` | Authenticated |
+| GET | `/api/marketplace/sync-operations/{id}` (+ `/attempts`) | Authenticated |
+| GET | `/api/marketplace/inbound-events` | Authenticated |
+| POST | `/api/marketplace/inbound-events/{id}/replay` | Authenticated |
+| POST | `/api/marketplace/connections/{id}/orders/import` | Authenticated |
+| POST | `/api/marketplace/connections/{id}/inventory/push` | Authenticated |
+| POST | `/api/marketplace/connections/{id}/fulfillment/push` | Authenticated |
+| POST | `/api/marketplace/connections/{id}/mock/seed-order` | Authenticated (MOCK only path) |
+| POST | `/api/marketplace/connections/{id}/mock/events` | Authenticated (MOCK only path) |
+
+### Deployment requirements
+
+- Set a strong `KAINAZI_SECRETS_KEY` outside local development (shared with courier credential encryption).
+- Do not log decrypted credentials or authorization headers.
+- Do not enable unauthenticated public marketplace webhooks until signature validation contracts are implemented per adapter.
+
 ## Shipping and courier foundation
 
 The `shipping` package extends the existing `shipments` row created on package dispatch. It does not introduce a competing shipment lifecycle.
@@ -440,10 +481,10 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, and shipping (MOCK/MANUAL booking, labels, tracking, tenant isolation) on Testcontainers MySQL through V9.
-- Frontend Vitest tests cover fulfillment, returns, and shipping list/detail/routes.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, and marketplace foundation (MOCK import/events/idempotency) on Testcontainers MySQL through V10.
+- Frontend Vitest tests cover fulfillment, returns, shipping, and marketplace ops.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Marketplace order ingest, adapters, OAuth for marketplaces, product publication, marketplace inventory synchronization, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented.
+Production marketplace API calls (official Myntra/Amazon/Flipkart contracts), product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented.

@@ -25,7 +25,7 @@ This roadmap records the planned build order. Completed items are in the reposit
 
 ## Phase 4 – Fulfillment
 
-**Status:** In progress
+**Status:** Completed foundation items above; remaining operational polish continues in later work
 
 Completed:
 
@@ -33,16 +33,21 @@ Completed:
 - Returns & RTO Management (customer returns, RTO, inspection, disposition, restock)
 - Shipping & Courier Integration Foundation (provider abstraction, MANUAL/MOCK, booking, labels, tracking)
 
+## Phase 5 – Marketplace & post-order
+
+**Status:** In progress
+
+Completed:
+
+- Marketplace Integration Foundation (adapters, credentials on channel connections, sync/events, MOCK order ingest)
+
 Next:
 
-- Marketplace order ingestion / channel adapters
+- Production marketplace adapters (official API contracts + credentials)
 - Batch management and consolidated picklists
 - Invoice generation/retrieval
-- Production courier adapters (official API contracts + credentials)
-- Channel inventory mapping / marketplace stock sync
-
-## Phase 5 – Post-order operations
-
+- Production courier adapters
+- Automated inventory / fulfillment outbound jobs
 - Cancellations refinements
 - Refund processing
 - Marketplace return synchronization
