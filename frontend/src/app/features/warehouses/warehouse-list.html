@@ -1,0 +1,78 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Warehouses</h1>
+      <p class="muted">Internal stock locations for this company. Marketplace warehouse ids stay on mappings.</p>
+    </div>
+    <a class="button" routerLink="/warehouses/new">Add warehouse</a>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      Search by name or code
+      <input name="query" [(ngModel)]="query" />
+    </label>
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        <option value="ACTIVE">ACTIVE</option>
+        <option value="INACTIVE">INACTIVE</option>
+      </select>
+    </label>
+    <button type="submit">Search</button>
+  </form>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading warehouses…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No warehouses found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Code</th>
+              <th>Location</th>
+              <th>Status</th>
+              <th>Mappings</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (warehouse of result.items; track warehouse.id) {
+              <tr>
+                <td><a [routerLink]="['/warehouses', warehouse.id]">{{ warehouse.name }}</a></td>
+                <td>{{ warehouse.code }}</td>
+                <td>{{ warehouse.city }}, {{ warehouse.state }}</td>
+                <td>{{ warehouse.status }}</td>
+                <td>{{ warehouse.mappingCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

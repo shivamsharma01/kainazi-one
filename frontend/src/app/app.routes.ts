@@ -37,6 +37,26 @@ export const routes: Routes = [
     loadComponent: () => import('./features/products/sku-detail').then((m) => m.SkuDetailPage),
   },
   {
+    path: 'warehouses',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/warehouses/warehouse-list').then((m) => m.WarehouseListPage),
+  },
+  {
+    path: 'warehouses/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/warehouses/warehouse-form').then((m) => m.WarehouseFormPage),
+  },
+  {
+    path: 'warehouses/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/warehouses/warehouse-form').then((m) => m.WarehouseFormPage),
+  },
+  {
+    path: 'warehouses/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/warehouses/warehouse-detail').then((m) => m.WarehouseDetailPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

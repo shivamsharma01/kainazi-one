@@ -1,0 +1,129 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  @if (loading()) {
+    <p class="card" role="status">Loading warehouse…</p>
+  } @else if (error() && !warehouse()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (warehouse(); as current) {
+    <section class="card">
+      <div class="toolbar">
+        <div>
+          <h1>{{ current.name }}</h1>
+          <p>Code: {{ current.code }}</p>
+          <p>Status: {{ current.status }}</p>
+          <p>{{ current.addressLine1 }}@if (current.addressLine2) {, {{ current.addressLine2 }}}</p>
+          <p>{{ current.city }}, {{ current.state }} {{ current.postalCode }}</p>
+          <p>{{ current.country }}</p>
+          <p>Contact: {{ current.contactPerson || '—' }} · {{ current.contactPhone || '—' }}</p>
+          @if (current.description) {
+            <p class="muted">{{ current.description }}</p>
+          }
+        </div>
+        <div class="actions">
+          <a class="button secondary" [routerLink]="['/warehouses', current.id, 'edit']">Edit</a>
+          @if (current.status !== 'ACTIVE') {
+            <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
+          }
+          @if (current.status !== 'INACTIVE') {
+            <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
+          }
+        </div>
+      </div>
+      <p class="muted">Mappings record marketplace location identifiers only. They do not verify an external warehouse.</p>
+    </section>
+
+    <section class="card">
+      <h2>Channel mappings</h2>
+      @if (mappings().length === 0) {
+        <p role="status">No channel warehouse mappings yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>Connection</th>
+              <th>External id</th>
+              <th>External name</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mapping of mappings(); track mapping.id) {
+              <tr>
+                <td>{{ connectionName(mapping.channelConnectionId) }}</td>
+                <td>{{ mapping.externalWarehouseId }}</td>
+                <td>{{ mapping.externalWarehouseName || '—' }}</td>
+                <td>{{ mapping.status }}</td>
+                <td class="actions">
+                  <button type="button" class="secondary" (click)="startEdit(mapping)">Edit</button>
+                  <button type="button" class="secondary" (click)="removeMapping(mapping)">Remove</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (editingMappingId) {
+        <form (ngSubmit)="saveMapping()">
+          <h2>Edit mapping</h2>
+          <label>
+            External warehouse id
+            <input name="editExternalWarehouseId" [(ngModel)]="editExternalWarehouseId" />
+          </label>
+          <label>
+            External warehouse name
+            <input name="editExternalWarehouseName" [(ngModel)]="editExternalWarehouseName" />
+          </label>
+          <label>
+            Status
+            <select name="editStatus" [(ngModel)]="editStatus">
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+          </label>
+          <button type="submit" [disabled]="busy()">Save mapping</button>
+        </form>
+      }
+
+      <form (ngSubmit)="addMapping()">
+        <h2>Add mapping</h2>
+        <label>
+          Channel connection
+          <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
+            <option value="">Choose a connection</option>
+            @for (connection of connections(); track connection.id) {
+              <option [value]="connection.id">{{ connection.displayName }} · {{ connection.channelType }} · {{ connection.status }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          External warehouse id
+          <input name="externalWarehouseId" [(ngModel)]="externalWarehouseId" />
+        </label>
+        <label>
+          External warehouse name
+          <input name="externalWarehouseName" [(ngModel)]="externalWarehouseName" />
+        </label>
+        <button type="submit" [disabled]="busy()">Add mapping</button>
+      </form>
+    </section>
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error() && warehouse()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>

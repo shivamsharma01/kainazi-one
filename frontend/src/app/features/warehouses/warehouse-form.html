@@ -1,0 +1,73 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <h1>{{ editingId() ? 'Edit warehouse' : 'Add warehouse' }}</h1>
+    @if (loading()) {
+      <p role="status">Loading warehouse…</p>
+    } @else {
+      <form (ngSubmit)="submit()">
+        <label>
+          Name
+          <input name="name" [(ngModel)]="name" />
+        </label>
+        <label>
+          Code
+          <input name="code" [(ngModel)]="code" />
+        </label>
+        <label>
+          Description
+          <textarea name="description" rows="3" [(ngModel)]="description"></textarea>
+        </label>
+        <label>
+          Address line 1
+          <input name="addressLine1" [(ngModel)]="addressLine1" />
+        </label>
+        <label>
+          Address line 2
+          <input name="addressLine2" [(ngModel)]="addressLine2" />
+        </label>
+        <label>
+          City
+          <input name="city" [(ngModel)]="city" />
+        </label>
+        <label>
+          State
+          <input name="state" [(ngModel)]="state" />
+        </label>
+        <label>
+          Postal code
+          <input name="postalCode" [(ngModel)]="postalCode" />
+        </label>
+        <label>
+          Country
+          <input name="country" [(ngModel)]="country" />
+        </label>
+        <label>
+          Contact person
+          <input name="contactPerson" [(ngModel)]="contactPerson" />
+        </label>
+        <label>
+          Contact phone
+          <input name="contactPhone" [(ngModel)]="contactPhone" />
+        </label>
+        <div class="actions">
+          <button type="submit" [disabled]="busy()">Save warehouse</button>
+          <a class="button secondary" routerLink="/warehouses">Cancel</a>
+        </div>
+      </form>
+    }
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  </section>
+</main>
