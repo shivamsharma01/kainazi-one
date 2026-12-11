@@ -1,0 +1,42 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <h1>{{ editingId() ? 'Edit connection' : 'Add connection' }}</h1>
+    <p class="muted">This stores account metadata only. It does not authorize a marketplace.</p>
+    @if (loading()) {
+      <p role="status">Loading connection…</p>
+    } @else {
+      <form (ngSubmit)="submit()">
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <label>
+          Channel type
+          <select name="channelType" [(ngModel)]="channelType" [disabled]="!!editingId()">
+            <option value="">Select a channel</option>
+            <option value="MYNTRA">Myntra</option>
+            <option value="AMAZON">Amazon</option>
+            <option value="FLIPKART">Flipkart</option>
+          </select>
+        </label>
+        <label>
+          Display name
+          <input name="displayName" [(ngModel)]="displayName" />
+        </label>
+        <label>
+          External account id
+          <input name="externalAccountId" [(ngModel)]="externalAccountId" />
+        </label>
+        <button type="submit" [disabled]="busy()">{{ editingId() ? 'Save changes' : 'Create connection' }}</button>
+      </form>
+    }
+  </section>
+</main>

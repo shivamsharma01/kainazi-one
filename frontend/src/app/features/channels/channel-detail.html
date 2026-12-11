@@ -1,0 +1,43 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  @if (loading()) {
+    <p class="card" role="status">Loading connection…</p>
+  } @else if (error() && !connection()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (connection(); as item) {
+    <section class="card">
+      <h1>{{ item.displayName }}</h1>
+      <p>Channel: {{ item.channelType }}</p>
+      <p>External account: {{ item.externalAccountId || '—' }}</p>
+      <p>Status: {{ item.status }}</p>
+      <p class="muted">Created {{ item.createdAt | date: 'medium' }} · Updated {{ item.updatedAt | date: 'medium' }}</p>
+      <div class="actions">
+        <a class="button secondary" routerLink="/channels">Back to list</a>
+        @if (isOwner) {
+          <a class="button" [routerLink]="['/channels', item.id, 'edit']">Edit</a>
+          @if (item.status !== 'ACTIVE') {
+            <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
+          }
+          @if (item.status !== 'INACTIVE') {
+            <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
+          }
+        }
+      </div>
+    </section>
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error() && connection()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>

@@ -7,6 +7,16 @@ header {
   background: var(--card);
 }
 
+nav {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+a {
+  color: var(--accent);
+}
+
 main {
   max-width: 720px;
   margin: 0 auto;

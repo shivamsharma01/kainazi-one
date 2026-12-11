@@ -1,0 +1,79 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Channel connections</h1>
+      <p class="muted">Administrative records for marketplace accounts. Status does not mean an external marketplace is connected.</p>
+    </div>
+    @if (isOwner) {
+      <a class="button" routerLink="/channels/new">Add connection</a>
+    }
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading channel connections…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No channel connections yet.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Channel</th>
+              <th>Account</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (connection of result.items; track connection.id) {
+              <tr>
+                <td><a [routerLink]="['/channels', connection.id]">{{ connection.displayName }}</a></td>
+                <td>{{ connection.channelType }}</td>
+                <td>{{ connection.externalAccountId || '—' }}</td>
+                <td>{{ connection.status }}</td>
+                <td class="actions">
+                  @if (isOwner) {
+                    <a [routerLink]="['/channels', connection.id, 'edit']">Edit</a>
+                    @if (connection.status !== 'ACTIVE') {
+                      <button type="button" (click)="setStatus(connection, 'ACTIVE')">Activate</button>
+                    }
+                    @if (connection.status !== 'INACTIVE') {
+                      <button type="button" class="secondary" (click)="setStatus(connection, 'INACTIVE')">Deactivate</button>
+                    }
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error() && page()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>
