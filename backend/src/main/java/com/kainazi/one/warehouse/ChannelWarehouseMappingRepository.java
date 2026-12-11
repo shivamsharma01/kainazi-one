@@ -19,6 +19,12 @@ public interface ChannelWarehouseMappingRepository extends JpaRepository<Channel
     boolean existsByChannelConnectionIdAndExternalWarehouseIdAndIdNot(
             UUID channelConnectionId, String externalWarehouseId, UUID id);
 
+    Optional<ChannelWarehouseMapping> findByTenantIdAndChannelConnectionIdAndExternalWarehouseIdAndStatus(
+            UUID tenantId,
+            UUID channelConnectionId,
+            String externalWarehouseId,
+            WarehouseMappingStatus status);
+
     long countByWarehouseIdAndTenantId(UUID warehouseId, UUID tenantId);
 
     @Query(

@@ -8,9 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.kainazi.one.channel.ChannelAuthStatus;
+import com.kainazi.one.channel.ChannelAuthType;
 import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelConnectionStatus;
 import com.kainazi.one.channel.ChannelDtos;
+import com.kainazi.one.channel.ChannelSyncHealth;
 import com.kainazi.one.channel.ChannelType;
 import com.kainazi.one.inventory.InventoryDtos;
 import com.kainazi.one.inventory.InventoryService;
@@ -375,7 +378,22 @@ class OrderServiceTest {
     private ChannelDtos.ChannelResponse channel() {
         Instant now = Instant.now();
         return new ChannelDtos.ChannelResponse(
-                channelId, tenantId, ChannelType.MYNTRA, "Myntra Main", null, ChannelConnectionStatus.ACTIVE, now, now);
+                channelId,
+                tenantId,
+                ChannelType.MYNTRA,
+                "Myntra Main",
+                null,
+                ChannelConnectionStatus.ACTIVE,
+                ChannelAuthType.NONE,
+                ChannelAuthStatus.NOT_CONFIGURED,
+                false,
+                null,
+                null,
+                null,
+                ChannelSyncHealth.UNKNOWN,
+                null,
+                now,
+                now);
     }
 
     private ProductDtos.SkuResponse sku() {

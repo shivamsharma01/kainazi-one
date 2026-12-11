@@ -178,6 +178,22 @@ public class ProductService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public UUID resolveSkuIdByExternal(UUID channelConnectionId, String externalSkuId) {
+        if (externalSkuId == null || externalSkuId.isBlank()) {
+            throw new ApiException(422, "External SKU id is required");
+        }
+        return mappings
+                .findByTenantIdAndChannelConnectionIdAndExternalSkuIdAndStatus(
+                        TenantContext.tenantId(),
+                        channelConnectionId,
+                        externalSkuId.trim(),
+                        MappingStatus.ACTIVE)
+                .map(ChannelSkuMapping::getSkuId)
+                .orElseThrow(() -> new ApiException(
+                        422, "No ACTIVE channel SKU mapping for external SKU " + externalSkuId.trim()));
+    }
+
     @Transactional
     public ProductDtos.MappingResponse createMapping(UUID skuId, ProductDtos.MappingRequest request) {
         Sku sku = requireSku(skuId);

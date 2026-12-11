@@ -100,6 +100,33 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponse create(OrderDtos.CreateOrderRequest request) {
+        return createInternal(request, OrderSource.MANUAL);
+    }
+
+    /**
+     * Marketplace ingestion entry point. Creates an internal order with source CHANNEL.
+     * Does not confirm or reserve stock. Requires a non-blank external order id.
+     */
+    @Transactional
+    public OrderDtos.OrderResponse createChannelImport(OrderDtos.CreateOrderRequest request) {
+        if (blankToNull(request.externalOrderId()) == null) {
+            throw new ApiException(400, "External order id is required for marketplace imports");
+        }
+        return createInternal(request, OrderSource.CHANNEL);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<OrderDtos.OrderResponse> findByExternalOrderId(
+            UUID channelConnectionId, String externalOrderId) {
+        if (externalOrderId == null || externalOrderId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        return orders.findByTenantIdAndChannelConnectionIdAndExternalOrderId(
+                        TenantContext.tenantId(), channelConnectionId, externalOrderId.trim())
+                .map(this::toDetail);
+    }
+
+    private OrderDtos.OrderResponse createInternal(OrderDtos.CreateOrderRequest request, OrderSource source) {
         ChannelDtos.ChannelResponse channel = channels.get(request.channelConnectionId());
         if (request.items() == null || request.items().isEmpty()) {
             throw new ApiException(400, "At least one order item is required");
@@ -157,6 +184,12 @@ public class OrderService {
         BigDecimal total = OrderMoney.orderTotal(subtotal, discountAmount, taxAmount, shippingAmount);
         String internalNumber = nextInternalNumber(tenantId);
         String externalId = blankToNull(request.externalOrderId());
+        if (source == OrderSource.CHANNEL && externalId != null) {
+            if (orders.findByTenantIdAndChannelConnectionIdAndExternalOrderId(tenantId, channel.id(), externalId)
+                    .isPresent()) {
+                throw new ApiException(409, "An order with that external id already exists for this channel");
+            }
+        }
 
         SalesOrder order = new SalesOrder(
                 orderId,
@@ -164,7 +197,7 @@ public class OrderService {
                 channel.id(),
                 externalId,
                 internalNumber,
-                OrderSource.MANUAL,
+                source,
                 OrderStatus.NEW,
                 orderDate,
                 requireText(request.customerName(), "Customer name is required"),
@@ -192,9 +225,14 @@ public class OrderService {
                 now,
                 now);
 
-        orders.save(order);
-        items.saveAll(createdItems);
-        recordHistory(order, null, OrderStatus.NEW, "Order created", now);
+        try {
+            orders.save(order);
+            items.saveAll(createdItems);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ApiException(409, "An order with that external id already exists for this channel");
+        }
+        String reason = source == OrderSource.CHANNEL ? "Marketplace order imported" : "Order created";
+        recordHistory(order, null, OrderStatus.NEW, reason, now);
         return toDetail(order);
     }
 

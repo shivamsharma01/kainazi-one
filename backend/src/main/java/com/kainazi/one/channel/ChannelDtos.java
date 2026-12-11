@@ -33,6 +33,14 @@ public final class ChannelDtos {
             String displayName,
             String externalAccountId,
             ChannelConnectionStatus status,
+            ChannelAuthType authType,
+            ChannelAuthStatus authStatus,
+            boolean credentialsConfigured,
+            Instant tokenExpiresAt,
+            Instant lastAuthAt,
+            Instant lastSyncAt,
+            ChannelSyncHealth syncHealth,
+            String integrationVersion,
             Instant createdAt,
             Instant updatedAt) {
     }

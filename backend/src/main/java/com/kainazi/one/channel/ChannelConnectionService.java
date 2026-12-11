@@ -82,6 +82,25 @@ public class ChannelConnectionService {
         requireOwned(id);
     }
 
+    @Transactional(readOnly = true)
+    public ChannelConnection requireOwnedEntity(UUID id) {
+        return requireOwned(id);
+    }
+
+    @Transactional(readOnly = true)
+    public ChannelConnection requireActiveOwnedEntity(UUID id) {
+        ChannelConnection connection = requireOwned(id);
+        if (connection.getStatus() != ChannelConnectionStatus.ACTIVE) {
+            throw new ApiException(409, "Channel connection must be ACTIVE for marketplace operations");
+        }
+        return connection;
+    }
+
+    @Transactional
+    public ChannelConnection save(ChannelConnection connection) {
+        return connections.save(connection);
+    }
+
     private ChannelConnection requireOwned(UUID id) {
         return connections.findByIdAndTenantId(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Channel connection not found"));
@@ -117,6 +136,14 @@ public class ChannelConnectionService {
                 connection.getDisplayName(),
                 connection.getExternalAccountId(),
                 connection.getStatus(),
+                connection.getAuthType(),
+                connection.getAuthStatus(),
+                connection.isCredentialsConfigured(),
+                connection.getTokenExpiresAt(),
+                connection.getLastAuthAt(),
+                connection.getLastSyncAt(),
+                connection.getSyncHealth(),
+                connection.getIntegrationVersion(),
                 connection.getCreatedAt(),
                 connection.getUpdatedAt());
     }

@@ -73,6 +73,24 @@ public class WarehouseService {
                 warehouse, mappings.countByWarehouseIdAndTenantId(warehouse.getId(), warehouse.getTenantId()));
     }
 
+    @Transactional(readOnly = true)
+    public UUID resolveWarehouseIdByExternal(UUID channelConnectionId, String externalWarehouseId) {
+        if (externalWarehouseId == null || externalWarehouseId.isBlank()) {
+            throw new ApiException(422, "External warehouse id is required");
+        }
+        return mappings
+                .findByTenantIdAndChannelConnectionIdAndExternalWarehouseIdAndStatus(
+                        TenantContext.tenantId(),
+                        channelConnectionId,
+                        externalWarehouseId.trim(),
+                        WarehouseMappingStatus.ACTIVE)
+                .map(ChannelWarehouseMapping::getWarehouseId)
+                .orElseThrow(() -> new ApiException(
+                        422,
+                        "No ACTIVE channel warehouse mapping for external warehouse "
+                                + externalWarehouseId.trim()));
+    }
+
     @Transactional
     public WarehouseDtos.WarehouseResponse create(WarehouseDtos.WarehouseRequest request) {
         UUID tenantId = TenantContext.tenantId();

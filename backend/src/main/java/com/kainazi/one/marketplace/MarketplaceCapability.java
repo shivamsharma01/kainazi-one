@@ -1,0 +1,15 @@
+package com.kainazi.one.marketplace;
+
+public enum MarketplaceCapability {
+    AUTHENTICATE,
+    REFRESH_CREDENTIALS,
+    FETCH_ORDERS,
+    FETCH_ORDER_DETAIL,
+    ACKNOWLEDGE_ORDER,
+    FETCH_INVENTORY,
+    PUSH_INVENTORY,
+    PUSH_FULFILLMENT,
+    PUSH_SHIPMENT,
+    FETCH_RETURNS,
+    WEBHOOK_EVENTS
+}

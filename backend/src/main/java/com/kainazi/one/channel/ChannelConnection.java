@@ -34,6 +34,36 @@ public class ChannelConnection {
     @Column(nullable = false, length = 32)
     private ChannelConnectionStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_type", nullable = false, length = 32)
+    private ChannelAuthType authType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_status", nullable = false, length = 32)
+    private ChannelAuthStatus authStatus;
+
+    @Column(name = "credentials_ciphertext", columnDefinition = "TEXT")
+    private String credentialsCiphertext;
+
+    @Column(name = "credentials_configured", nullable = false)
+    private boolean credentialsConfigured;
+
+    @Column(name = "token_expires_at")
+    private Instant tokenExpiresAt;
+
+    @Column(name = "last_auth_at")
+    private Instant lastAuthAt;
+
+    @Column(name = "last_sync_at")
+    private Instant lastSyncAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sync_health", nullable = false, length = 32)
+    private ChannelSyncHealth syncHealth;
+
+    @Column(name = "integration_version", length = 40)
+    private String integrationVersion;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -58,6 +88,10 @@ public class ChannelConnection {
         this.displayName = displayName;
         this.externalAccountId = externalAccountId;
         this.status = status;
+        this.authType = ChannelAuthType.NONE;
+        this.authStatus = ChannelAuthStatus.NOT_CONFIGURED;
+        this.credentialsConfigured = false;
+        this.syncHealth = ChannelSyncHealth.UNKNOWN;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -86,6 +120,42 @@ public class ChannelConnection {
         return status;
     }
 
+    public ChannelAuthType getAuthType() {
+        return authType;
+    }
+
+    public ChannelAuthStatus getAuthStatus() {
+        return authStatus;
+    }
+
+    public String getCredentialsCiphertext() {
+        return credentialsCiphertext;
+    }
+
+    public boolean isCredentialsConfigured() {
+        return credentialsConfigured;
+    }
+
+    public Instant getTokenExpiresAt() {
+        return tokenExpiresAt;
+    }
+
+    public Instant getLastAuthAt() {
+        return lastAuthAt;
+    }
+
+    public Instant getLastSyncAt() {
+        return lastSyncAt;
+    }
+
+    public ChannelSyncHealth getSyncHealth() {
+        return syncHealth;
+    }
+
+    public String getIntegrationVersion() {
+        return integrationVersion;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -103,5 +173,45 @@ public class ChannelConnection {
     public void changeStatus(ChannelConnectionStatus status, Instant updatedAt) {
         this.status = status;
         this.updatedAt = updatedAt;
+    }
+
+    public void applyCredentials(
+            ChannelAuthType authType,
+            String credentialsCiphertext,
+            Instant tokenExpiresAt,
+            String integrationVersion,
+            Instant at) {
+        this.authType = authType;
+        this.credentialsCiphertext = credentialsCiphertext;
+        this.credentialsConfigured = credentialsCiphertext != null && !credentialsCiphertext.isBlank();
+        this.authStatus = this.credentialsConfigured ? ChannelAuthStatus.CONFIGURED : ChannelAuthStatus.NOT_CONFIGURED;
+        this.tokenExpiresAt = tokenExpiresAt;
+        this.integrationVersion = integrationVersion;
+        this.lastAuthAt = at;
+        this.updatedAt = at;
+    }
+
+    public void markAuthHealth(ChannelAuthStatus authStatus, Instant at) {
+        this.authStatus = authStatus;
+        this.lastAuthAt = at;
+        this.updatedAt = at;
+    }
+
+    public void markAuthSuccess(Instant tokenExpiresAt, String integrationVersion, Instant at) {
+        this.authStatus = ChannelAuthStatus.HEALTHY;
+        if (tokenExpiresAt != null) {
+            this.tokenExpiresAt = tokenExpiresAt;
+        }
+        if (integrationVersion != null && !integrationVersion.isBlank()) {
+            this.integrationVersion = integrationVersion;
+        }
+        this.lastAuthAt = at;
+        this.updatedAt = at;
+    }
+
+    public void markSync(ChannelSyncHealth syncHealth, Instant at) {
+        this.syncHealth = syncHealth;
+        this.lastSyncAt = at;
+        this.updatedAt = at;
     }
 }

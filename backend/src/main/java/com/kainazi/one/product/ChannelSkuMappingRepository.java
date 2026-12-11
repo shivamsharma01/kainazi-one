@@ -14,4 +14,7 @@ public interface ChannelSkuMappingRepository extends JpaRepository<ChannelSkuMap
     boolean existsByChannelConnectionIdAndExternalSkuId(UUID channelConnectionId, String externalSkuId);
 
     boolean existsByChannelConnectionIdAndExternalSkuIdAndIdNot(UUID channelConnectionId, String externalSkuId, UUID id);
+
+    Optional<ChannelSkuMapping> findByTenantIdAndChannelConnectionIdAndExternalSkuIdAndStatus(
+            UUID tenantId, UUID channelConnectionId, String externalSkuId, MappingStatus status);
 }
