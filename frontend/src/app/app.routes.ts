@@ -57,6 +57,51 @@ export const routes: Routes = [
     loadComponent: () => import('./features/warehouses/warehouse-detail').then((m) => m.WarehouseDetailPage),
   },
   {
+    path: 'inventory',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryListPage),
+  },
+  {
+    path: 'inventory/receive',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/inventory/inventory-stock-form').then((m) => m.InventoryStockFormPage),
+  },
+  {
+    path: 'inventory/issue',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/inventory/inventory-stock-form').then((m) => m.InventoryStockFormPage),
+  },
+  {
+    path: 'inventory/adjust',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/inventory/inventory-stock-form').then((m) => m.InventoryStockFormPage),
+  },
+  {
+    path: 'inventory/reservations',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/inventory/inventory-reservations').then((m) => m.InventoryReservationsPage),
+  },
+  {
+    path: 'inventory/movements',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/inventory/inventory-movements').then((m) => m.InventoryMovementsPage),
+  },
+  {
+    path: 'inventory/skus/:skuId',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryListPage),
+  },
+  {
+    path: 'inventory/warehouses/:warehouseId',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryListPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

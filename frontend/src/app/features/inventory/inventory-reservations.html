@@ -1,0 +1,83 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Reservations</h1>
+      <p class="muted">
+        Reserve available stock against a reference id. Reservations increase reserved quantity without changing on-hand.
+      </p>
+    </div>
+    <a class="button secondary" routerLink="/inventory">Back to inventory</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading form…</p>
+  } @else {
+    <form class="card">
+      <label>
+        SKU
+        <select name="skuId" [(ngModel)]="skuId">
+          <option value="">Select SKU</option>
+          @for (sku of skus(); track sku.id) {
+            <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Warehouse
+        <select name="warehouseId" [(ngModel)]="warehouseId">
+          <option value="">Select warehouse</option>
+          @for (warehouse of warehouses(); track warehouse.id) {
+            <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Quantity (reserve only)
+        <input name="quantity" type="number" min="1" step="1" [(ngModel)]="quantity" />
+      </label>
+      <label>
+        Reference id
+        <input name="referenceId" [(ngModel)]="referenceId" placeholder="e.g. ORDER-1001" />
+      </label>
+      <label>
+        Reason
+        <textarea name="reason" rows="2" [(ngModel)]="reason"></textarea>
+      </label>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      @if (message()) {
+        <p class="ok" role="status">{{ message() }}</p>
+      }
+      @if (lastReservation(); as reservation) {
+        <p class="muted">
+          Last result: {{ reservation.status }} · qty {{ reservation.quantity }} · ref {{ reservation.referenceId }}
+        </p>
+      }
+      <div class="actions">
+        <button type="button" [disabled]="busy()" (click)="reserve()">{{ busy() ? 'Working…' : 'Reserve' }}</button>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="release()">Release</button>
+        <a
+          class="button secondary"
+          [routerLink]="['/inventory/movements']"
+          [queryParams]="{ skuId: skuId || null, warehouseId: warehouseId || null, referenceId: referenceId || null }"
+        >
+          View movements
+        </a>
+      </div>
+    </form>
+  }
+</main>

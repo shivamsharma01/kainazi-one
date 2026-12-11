@@ -1,0 +1,100 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Movement history</h1>
+      <p class="muted">Immutable audit trail of stock receipts, issues, adjustments, and reservations.</p>
+    </div>
+    <a class="button secondary" routerLink="/inventory">Back to inventory</a>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      SKU id
+      <input name="skuId" [(ngModel)]="skuId" />
+    </label>
+    <label>
+      Warehouse id
+      <input name="warehouseId" [(ngModel)]="warehouseId" />
+    </label>
+    <label>
+      Movement type
+      <select name="movementType" [(ngModel)]="movementType">
+        <option value="">All</option>
+        <option value="OPENING_STOCK">OPENING_STOCK</option>
+        <option value="STOCK_IN">STOCK_IN</option>
+        <option value="STOCK_OUT">STOCK_OUT</option>
+        <option value="ADJUSTMENT_IN">ADJUSTMENT_IN</option>
+        <option value="ADJUSTMENT_OUT">ADJUSTMENT_OUT</option>
+        <option value="RESERVATION">RESERVATION</option>
+        <option value="RESERVATION_RELEASE">RESERVATION_RELEASE</option>
+        <option value="ORDER_DEDUCTION">ORDER_DEDUCTION</option>
+      </select>
+    </label>
+    <label>
+      Reference id
+      <input name="referenceId" [(ngModel)]="referenceId" />
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading movements…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No movements found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Type</th>
+              <th>SKU</th>
+              <th>Warehouse</th>
+              <th>Qty</th>
+              <th>On hand</th>
+              <th>Reserved</th>
+              <th>Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (movement of result.items; track movement.id) {
+              <tr>
+                <td>{{ movement.createdAt }}</td>
+                <td>{{ movement.movementType }}</td>
+                <td>{{ movement.sellerSkuCode }}</td>
+                <td>{{ movement.warehouseCode }}</td>
+                <td>{{ movement.quantity }}</td>
+                <td>{{ movement.onHandBefore }} → {{ movement.onHandAfter }}</td>
+                <td>{{ movement.reservedBefore }} → {{ movement.reservedAfter }}</td>
+                <td>{{ movement.referenceId || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

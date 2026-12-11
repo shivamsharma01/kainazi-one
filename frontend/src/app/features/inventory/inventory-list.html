@@ -1,0 +1,94 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>{{ title() }}</h1>
+      <p class="muted">On-hand is physical stock. Reserved is held for orders. Available is on-hand minus reserved.</p>
+    </div>
+    <div class="actions">
+      <a class="button" routerLink="/inventory/receive">Receive</a>
+      <a class="button secondary" routerLink="/inventory/issue">Issue</a>
+      <a class="button secondary" routerLink="/inventory/adjust">Adjust</a>
+      <a class="button secondary" routerLink="/inventory/reservations">Reservations</a>
+      <a class="button secondary" routerLink="/inventory/movements">Movements</a>
+    </div>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      SKU id
+      <input name="skuId" [(ngModel)]="skuId" placeholder="Optional UUID" />
+    </label>
+    <label>
+      Warehouse id
+      <input name="warehouseId" [(ngModel)]="warehouseId" placeholder="Optional UUID" />
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading inventory…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No inventory balances found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Warehouse</th>
+              <th>On hand</th>
+              <th>Reserved</th>
+              <th>Available</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (balance of result.items; track balance.id) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/inventory']" [queryParams]="{ skuId: balance.skuId }">{{ balance.sellerSkuCode }}</a>
+                </td>
+                <td>
+                  <a [routerLink]="['/inventory']" [queryParams]="{ warehouseId: balance.warehouseId }">
+                    {{ balance.warehouseCode }} · {{ balance.warehouseName }}
+                  </a>
+                </td>
+                <td>{{ balance.onHandQuantity }}</td>
+                <td>{{ balance.reservedQuantity }}</td>
+                <td>{{ balance.availableQuantity }}</td>
+                <td>
+                  <a [routerLink]="['/inventory/movements']" [queryParams]="{ skuId: balance.skuId, warehouseId: balance.warehouseId }">
+                    History
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

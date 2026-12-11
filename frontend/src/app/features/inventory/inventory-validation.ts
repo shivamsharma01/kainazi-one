@@ -1,0 +1,68 @@
+import { AdjustFormValue, ReserveFormValue, StockMoveFormValue } from './inventory.models';
+
+export function stockMoveFormError(value: StockMoveFormValue): string | null {
+  if (!value.skuId) {
+    return 'Choose a SKU';
+  }
+  if (!value.warehouseId) {
+    return 'Choose a warehouse';
+  }
+  const quantity = Number(value.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return 'Quantity must be a whole number of at least 1';
+  }
+  if (value.reason.trim().length > 500) {
+    return 'Reason must be 500 characters or fewer';
+  }
+  if (value.referenceId.trim().length > 120) {
+    return 'Reference must be 120 characters or fewer';
+  }
+  return null;
+}
+
+export function adjustFormError(value: AdjustFormValue): string | null {
+  const base = stockMoveFormError(value);
+  if (base) {
+    return base;
+  }
+  if (!value.direction) {
+    return 'Choose an adjustment direction';
+  }
+  if (!value.reason.trim()) {
+    return 'Adjustment reason is required';
+  }
+  return null;
+}
+
+export function reserveFormError(value: ReserveFormValue): string | null {
+  if (!value.skuId) {
+    return 'Choose a SKU';
+  }
+  if (!value.warehouseId) {
+    return 'Choose a warehouse';
+  }
+  const quantity = Number(value.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return 'Quantity must be a whole number of at least 1';
+  }
+  if (!value.referenceId.trim()) {
+    return 'Reservation reference is required';
+  }
+  if (value.referenceId.trim().length > 120) {
+    return 'Reference must be 120 characters or fewer';
+  }
+  return null;
+}
+
+export function releaseFormError(value: Pick<ReserveFormValue, 'skuId' | 'warehouseId' | 'referenceId'>): string | null {
+  if (!value.skuId) {
+    return 'Choose a SKU';
+  }
+  if (!value.warehouseId) {
+    return 'Choose a warehouse';
+  }
+  if (!value.referenceId.trim()) {
+    return 'Reservation reference is required';
+  }
+  return null;
+}

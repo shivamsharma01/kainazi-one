@@ -1,0 +1,76 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>{{ heading() }}</h1>
+      <p class="muted">Stock changes are tenant-scoped and written to the immutable movement history.</p>
+    </div>
+    <a class="button secondary" routerLink="/inventory">Back to inventory</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading form…</p>
+  } @else {
+    <form class="card" (ngSubmit)="submit()">
+      <label>
+        SKU
+        <select name="skuId" [(ngModel)]="skuId">
+          <option value="">Select SKU</option>
+          @for (sku of skus(); track sku.id) {
+            <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Warehouse
+        <select name="warehouseId" [(ngModel)]="warehouseId">
+          <option value="">Select warehouse</option>
+          @for (warehouse of warehouses(); track warehouse.id) {
+            <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Quantity
+        <input name="quantity" type="number" min="1" step="1" [(ngModel)]="quantity" />
+      </label>
+      @if (mode === 'adjust') {
+        <label>
+          Direction
+          <select name="direction" [(ngModel)]="direction">
+            <option value="">Select direction</option>
+            <option value="ADJUSTMENT_IN">Increase (ADJUSTMENT_IN)</option>
+            <option value="ADJUSTMENT_OUT">Decrease (ADJUSTMENT_OUT)</option>
+          </select>
+        </label>
+      }
+      <label>
+        Reason @if (mode === 'adjust') { (required) }
+        <textarea name="reason" rows="3" [(ngModel)]="reason"></textarea>
+      </label>
+      <label>
+        Reference id
+        <input name="referenceId" [(ngModel)]="referenceId" />
+      </label>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <div class="actions">
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Submit' }}</button>
+        <a class="button secondary" routerLink="/inventory">Cancel</a>
+      </div>
+    </form>
+  }
+</main>
