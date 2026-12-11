@@ -129,6 +129,26 @@ export const routes: Routes = [
       import('./features/fulfillment/fulfillment-detail').then((m) => m.FulfillmentDetailPage),
   },
   {
+    path: 'returns',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/returns/return-list').then((m) => m.ReturnListPage),
+  },
+  {
+    path: 'returns/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/returns/return-create').then((m) => m.ReturnCreatePage),
+  },
+  {
+    path: 'returns/rto',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/returns/return-create').then((m) => m.ReturnCreatePage),
+  },
+  {
+    path: 'returns/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/returns/return-detail').then((m) => m.ReturnDetailPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

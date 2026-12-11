@@ -1,0 +1,116 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Returns &amp; RTO</h1>
+      <p class="muted">Customer returns and return-to-origin shipments. Only RESTOCK dispositions add stock back to inventory.</p>
+    </div>
+    <div class="actions">
+      <a class="button" routerLink="/returns/new">New customer return</a>
+      <a class="button secondary" routerLink="/returns/rto">New RTO</a>
+    </div>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      Search
+      <input name="q" [(ngModel)]="q" placeholder="Return or order number" />
+    </label>
+    <label>
+      Type
+      <select name="returnType" [(ngModel)]="returnType">
+        <option value="">All</option>
+        @for (type of types; track type) {
+          <option [value]="type">{{ type }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        @for (status of statuses; track status) {
+          <option [value]="status">{{ status }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Warehouse id
+      <input name="warehouseId" [(ngModel)]="warehouseId" />
+    </label>
+    <label>
+      From date
+      <input name="fromDate" type="date" [(ngModel)]="fromDate" />
+    </label>
+    <label>
+      To date
+      <input name="toDate" type="date" [(ngModel)]="toDate" />
+    </label>
+    <button type="submit">Filter</button>
+    <button type="button" class="secondary" (click)="reset()">Reset</button>
+  </form>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="card" role="status">Loading returns…</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No returns found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Return</th>
+              <th>Order</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Reason</th>
+              <th>Requested</th>
+              <th>Received</th>
+              <th>Restocked</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of result.items; track item.id) {
+              <tr>
+                <td><a [routerLink]="['/returns', item.id]">{{ item.returnNumber }}</a></td>
+                <td>{{ item.orderNumber }}</td>
+                <td>{{ item.returnType }}</td>
+                <td><span [class]="statusClass(item.status)">{{ item.status }}</span></td>
+                <td>{{ item.reason }}</td>
+                <td>{{ item.requestedQuantity }}</td>
+                <td>{{ item.receivedQuantity }}</td>
+                <td>{{ item.restockedQuantity }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

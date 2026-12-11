@@ -1,0 +1,148 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>{{ rtoMode() ? 'New RTO' : 'New customer return' }}</h1>
+      <p class="muted">
+        @if (rtoMode()) {
+          Record a return-to-origin for a dispatched shipment. Leave items empty to return the whole shipment.
+        } @else {
+          Load an order to see dispatched quantities that are still eligible for return.
+        }
+      </p>
+    </div>
+    <div class="actions">
+      @if (rtoMode()) {
+        <a class="button secondary" routerLink="/returns/new">Customer return instead</a>
+      } @else {
+        <a class="button secondary" routerLink="/returns/rto">RTO instead</a>
+      }
+      <a class="button secondary" routerLink="/returns">Back</a>
+    </div>
+  </div>
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (rtoMode()) {
+    <form class="card stack" (ngSubmit)="submitRto()">
+      <label>
+        Shipment id
+        <input name="shipmentId" [(ngModel)]="shipmentId" />
+      </label>
+      <label>
+        Reason
+        <input name="reason" [(ngModel)]="reason" maxlength="500" />
+      </label>
+      <label>
+        Notes
+        <textarea name="notes" [(ngModel)]="notes" maxlength="1000"></textarea>
+      </label>
+
+      <h2>Items (optional)</h2>
+      @for (row of rtoRows(); track $index) {
+        <div class="actions">
+          <input [name]="'rtoItem' + $index" placeholder="Order item id" [(ngModel)]="row.orderItemId" />
+          <input [name]="'rtoQty' + $index" type="number" min="1" [(ngModel)]="row.quantity" />
+          <input [name]="'rtoReason' + $index" placeholder="Item reason" [(ngModel)]="row.reason" />
+          <button type="button" class="secondary" (click)="removeRtoRow($index)">Remove</button>
+        </div>
+      }
+      <div class="actions">
+        <button type="button" class="secondary" (click)="addRtoRow()">Add item quantity</button>
+        <button type="submit" [disabled]="busy()">Create RTO</button>
+      </div>
+    </form>
+  } @else {
+    <form class="card actions" (ngSubmit)="loadEligibility()">
+      <label>
+        Order id
+        <input name="orderId" [(ngModel)]="orderId" />
+      </label>
+      <button type="submit" [disabled]="loadingEligibility()">Load eligibility</button>
+    </form>
+
+    @if (loadingEligibility()) {
+      <p class="card" role="status">Loading eligibility…</p>
+    } @else if (eligibility(); as eligible) {
+      <form class="card stack" (ngSubmit)="submitCustomerReturn()">
+        <h2>Order {{ eligible.orderNumber }}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Order item</th>
+              <th>Ordered</th>
+              <th>Dispatched</th>
+              <th>Already returned</th>
+              <th>Eligible</th>
+              <th>Return qty</th>
+              <th>Item reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of eligible.items; track line.orderItemId) {
+              <tr>
+                <td>{{ line.orderItemId }}</td>
+                <td>{{ line.orderedQuantity }}</td>
+                <td>{{ line.dispatchedQuantity }}</td>
+                <td>{{ line.alreadyReturnedQuantity }}</td>
+                <td>{{ line.eligibleQuantity }}</td>
+                <td>
+                  <input
+                    [name]="'qty' + line.orderItemId"
+                    type="number"
+                    min="0"
+                    [max]="line.eligibleQuantity"
+                    [disabled]="line.eligibleQuantity === 0"
+                    [(ngModel)]="quantities[line.orderItemId]"
+                  />
+                </td>
+                <td>
+                  <input
+                    [name]="'itemReason' + line.orderItemId"
+                    maxlength="500"
+                    [disabled]="line.eligibleQuantity === 0"
+                    [(ngModel)]="itemReasons[line.orderItemId]"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <label>
+          Reason
+          <input name="reason" [(ngModel)]="reason" maxlength="500" />
+        </label>
+        <label>
+          Fulfillment id (optional)
+          <input name="fulfillmentId" [(ngModel)]="fulfillmentId" />
+        </label>
+        <label>
+          Notes
+          <textarea name="notes" [(ngModel)]="notes" maxlength="1000"></textarea>
+        </label>
+        <div class="actions">
+          <button type="submit" [disabled]="busy()">Create return</button>
+        </div>
+      </form>
+    }
+  }
+</main>

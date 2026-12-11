@@ -1,0 +1,263 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Return detail</h1>
+      <p class="muted">Only accepted units with the RESTOCK disposition are added back to on-hand stock.</p>
+    </div>
+    <a class="button secondary" routerLink="/returns">Back</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading return…</p>
+  } @else if (error() && !detail()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (detail(); as current) {
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p class="ok" role="status">{{ message() }}</p>
+    }
+
+    <section class="card">
+      <h2>{{ current.returnNumber }}</h2>
+      <p>
+        {{ current.returnType }} · Order {{ current.orderNumber }} ·
+        <span [class]="statusClass(current.status)">{{ current.status }}</span>
+      </p>
+      <p>Reason: {{ current.reason }}</p>
+      @if (current.notes) {
+        <p>Notes: {{ current.notes }}</p>
+      }
+      @if (current.shipmentId) {
+        <p class="muted">Shipment {{ current.shipmentId }}</p>
+      }
+      @if (current.fulfillmentId) {
+        <p class="muted">Fulfillment <a [routerLink]="['/fulfillment', current.fulfillmentId]">{{ current.fulfillmentId }}</a></p>
+      }
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Warehouse</th>
+            <th>Requested</th>
+            <th>Received</th>
+            <th>Accepted</th>
+            <th>Rejected</th>
+            <th>Restocked</th>
+            <th>Disposition</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of current.items; track item.id) {
+            <tr>
+              <td>{{ item.id }}</td>
+              <td>{{ item.receivingWarehouseId || item.warehouseId }}</td>
+              <td>{{ item.requestedQuantity }}</td>
+              <td>{{ item.receivedQuantity }}</td>
+              <td>{{ item.acceptedQuantity }}</td>
+              <td>{{ item.rejectedQuantity }}</td>
+              <td>{{ item.restockedQuantity }}</td>
+              <td>{{ item.disposition || '—' }}</td>
+              <td>{{ item.inspectionNotes || item.reason || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (hasActions(current.status) || canApprove(current.status) || canMarkInTransit(current.status) || canComplete(current.status)) {
+      <section class="card">
+        <h2>Actions</h2>
+        <label>
+          Reason / note (required to reject or cancel)
+          <input name="actionReason" [(ngModel)]="actionReason" maxlength="500" />
+        </label>
+        <div class="actions">
+          @if (canApprove(current.status)) {
+            <button type="button" [disabled]="busy()" (click)="approve()">Approve</button>
+          }
+          @if (canMarkInTransit(current.status)) {
+            <button type="button" [disabled]="busy()" (click)="markInTransit()">Mark in transit</button>
+          }
+          @if (canReject(current.status)) {
+            <button type="button" class="secondary" [disabled]="busy()" (click)="reject()">Reject</button>
+          }
+          @if (canCancel(current.status)) {
+            <button type="button" class="secondary" [disabled]="busy()" (click)="cancel()">Cancel return</button>
+          }
+          @if (canComplete(current.status)) {
+            <button type="button" [disabled]="busy()" (click)="complete()">Complete return</button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (canReceive(current.status)) {
+      <section class="card">
+        <h2>Receive goods</h2>
+        <label>
+          Receiving warehouse id
+          <input name="receiveWarehouseId" [(ngModel)]="receiveWarehouseId" />
+        </label>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Requested</th>
+              <th>Received qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of current.items; track item.id) {
+              <tr>
+                <td>{{ item.id }}</td>
+                <td>{{ item.requestedQuantity }}</td>
+                <td>
+                  <input [name]="'receive' + item.id" type="number" min="0" [max]="item.requestedQuantity" [(ngModel)]="receiveQuantities[item.id]" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="receive()">Receive</button>
+        </div>
+      </section>
+    }
+
+    @if (canInspect(current.status)) {
+      <section class="card">
+        <h2>Inspect</h2>
+        <p class="muted">Record accepted/rejected quantities and a disposition per item. Items already restocked cannot be inspected again.</p>
+        @for (item of current.items; track item.id) {
+          <div class="card stack">
+            <strong>{{ item.id }} · received {{ item.receivedQuantity }}</strong>
+            @if (item.restockedQuantity > 0) {
+              <p class="muted">Already restocked ({{ item.restockedQuantity }}); inspection is locked.</p>
+            } @else if (inspectRows[item.id]; as row) {
+              <div class="filters">
+                <label>
+                  Accepted
+                  <input [name]="'accepted' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.accepted" />
+                </label>
+                <label>
+                  Rejected
+                  <input [name]="'rejected' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.rejected" />
+                </label>
+                <label>
+                  Disposition
+                  <select [name]="'disposition' + item.id" [(ngModel)]="row.disposition" (ngModelChange)="onDispositionChange(item)">
+                    @for (disposition of dispositions; track disposition) {
+                      <option [value]="disposition">{{ disposition }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Restock qty
+                  <input
+                    [name]="'restock' + item.id"
+                    type="number"
+                    min="0"
+                    [max]="row.accepted"
+                    [disabled]="row.disposition !== 'RESTOCK'"
+                    [(ngModel)]="row.restock"
+                  />
+                </label>
+                <label>
+                  Restock warehouse id
+                  <input [name]="'inspectWarehouse' + item.id" [(ngModel)]="row.warehouseId" />
+                </label>
+                <label>
+                  Notes
+                  <input [name]="'notes' + item.id" maxlength="1000" [(ngModel)]="row.notes" />
+                </label>
+              </div>
+              @if (preview(item); as p) {
+                <p class="preview" data-testid="restock-preview">{{ p.summary }}</p>
+              }
+            }
+          </div>
+        }
+        <p data-testid="restock-total"><strong>Total restock preview: {{ totalRestockPreview() }} unit(s)</strong></p>
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="inspect()">Save inspection</button>
+        </div>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Inventory movements</h2>
+      @if (!current.inventoryMovements.length) {
+        <p class="muted">No inventory movements yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Type</th>
+              <th>SKU</th>
+              <th>Warehouse</th>
+              <th>Qty</th>
+              <th>On hand</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (movement of current.inventoryMovements; track movement.id) {
+              <tr>
+                <td>{{ movement.createdAt }}</td>
+                <td>{{ movement.movementType }}</td>
+                <td>{{ movement.sellerSkuCode }}</td>
+                <td>{{ movement.warehouseCode }}</td>
+                <td>{{ movement.quantity }}</td>
+                <td>{{ movement.onHandBefore }} → {{ movement.onHandAfter }}</td>
+                <td>{{ movement.reason || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of history(); track entry.id) {
+            <tr>
+              <td>{{ entry.createdAt }}</td>
+              <td>{{ entry.previousStatus || '—' }}</td>
+              <td>{{ entry.newStatus }}</td>
+              <td>{{ entry.reason || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>
