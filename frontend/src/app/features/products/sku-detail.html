@@ -1,0 +1,119 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  @if (loading()) {
+    <p class="card" role="status">Loading SKU…</p>
+  } @else if (error() && !sku()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (sku(); as current) {
+    <section class="card">
+      <div class="toolbar">
+        <div>
+          <h1>{{ current.sellerSkuCode }}</h1>
+          <p>Status: {{ current.status }}</p>
+          <p>Barcode: {{ current.barcode || '—' }}</p>
+          <p>Variant: {{ current.variantAttributes || '—' }}</p>
+          <p><a [routerLink]="['/products', current.productId]">Back to product</a></p>
+        </div>
+        @if (current.status !== 'ARCHIVED') {
+          <button type="button" class="secondary" (click)="archiveSku()">Archive SKU</button>
+        }
+      </div>
+      <p class="muted">Mappings record marketplace identifiers only. They do not publish or synchronize the product.</p>
+    </section>
+
+    <section class="card">
+      <h2>Channel mappings</h2>
+      @if (mappings().length === 0) {
+        <p role="status">No channel mappings yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>Connection</th>
+              <th>External product</th>
+              <th>External SKU</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mapping of mappings(); track mapping.id) {
+              <tr>
+                <td>{{ connectionName(mapping.channelConnectionId) }}</td>
+                <td>{{ mapping.externalProductId || '—' }}</td>
+                <td>{{ mapping.externalSkuId }}</td>
+                <td>{{ mapping.status }}</td>
+                <td class="actions">
+                  <button type="button" class="secondary" (click)="startEdit(mapping)">Edit</button>
+                  <button type="button" class="secondary" (click)="removeMapping(mapping)">Remove</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (editingMappingId) {
+        <form (ngSubmit)="saveMapping()">
+          <h2>Edit mapping</h2>
+          <label>
+            External product id
+            <input name="editExternalProductId" [(ngModel)]="editExternalProductId" />
+          </label>
+          <label>
+            External SKU id
+            <input name="editExternalSkuId" [(ngModel)]="editExternalSkuId" />
+          </label>
+          <label>
+            Status
+            <select name="editStatus" [(ngModel)]="editStatus">
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+          </label>
+          <button type="submit" [disabled]="busy()">Save mapping</button>
+        </form>
+      }
+
+      @if (current.status !== 'ARCHIVED') {
+        <form (ngSubmit)="addMapping()">
+          <h2>Add mapping</h2>
+          <label>
+            Channel connection
+            <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
+              <option value="">Choose a connection</option>
+              @for (connection of connections(); track connection.id) {
+                <option [value]="connection.id">{{ connection.displayName }} · {{ connection.channelType }} · {{ connection.status }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            External product id
+            <input name="externalProductId" [(ngModel)]="externalProductId" />
+          </label>
+          <label>
+            External SKU id
+            <input name="externalSkuId" [(ngModel)]="externalSkuId" />
+          </label>
+          <button type="submit" [disabled]="busy()">Add mapping</button>
+        </form>
+      }
+    </section>
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error() && sku()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>

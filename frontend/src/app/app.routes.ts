@@ -17,6 +17,26 @@ export const routes: Routes = [
     loadComponent: () => import('./features/home/home').then((m) => m.HomePage),
   },
   {
+    path: 'products',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/product-list').then((m) => m.ProductListPage),
+  },
+  {
+    path: 'products/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/product-form').then((m) => m.ProductFormPage),
+  },
+  {
+    path: 'products/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/product-detail').then((m) => m.ProductDetailPage),
+  },
+  {
+    path: 'skus/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/sku-detail').then((m) => m.SkuDetailPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

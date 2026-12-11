@@ -1,0 +1,124 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  @if (loading()) {
+    <p class="card" role="status">Loading product…</p>
+  } @else if (error() && !product()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (product(); as current) {
+    <section class="card">
+      <div class="toolbar">
+        <div>
+          <h1>{{ current.name }}</h1>
+          <p>Status: {{ current.status }}</p>
+        </div>
+        @if (current.status !== 'ARCHIVED') {
+          <button type="button" class="secondary" (click)="archiveProduct()">Archive product</button>
+        }
+      </div>
+      <form (ngSubmit)="saveProduct()">
+        <label>
+          Name
+          <input name="name" [(ngModel)]="name" />
+        </label>
+        <label>
+          Description
+          <textarea name="description" rows="3" [(ngModel)]="description"></textarea>
+        </label>
+        <label>
+          Brand
+          <input name="brand" [(ngModel)]="brand" />
+        </label>
+        <button type="submit" [disabled]="busy()">Save product</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>SKUs</h2>
+      @if (skus().length === 0) {
+        <p role="status">No SKUs yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>Seller SKU</th>
+              <th>Barcode</th>
+              <th>Variant</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (sku of skus(); track sku.id) {
+              <tr>
+                <td><a [routerLink]="['/skus', sku.id]">{{ sku.sellerSkuCode }}</a></td>
+                <td>{{ sku.barcode || '—' }}</td>
+                <td>{{ sku.variantAttributes || '—' }}</td>
+                <td>{{ sku.status }}</td>
+                <td class="actions">
+                  <button type="button" class="secondary" (click)="startEdit(sku)">Edit</button>
+                  @if (sku.status !== 'ARCHIVED') {
+                    <button type="button" class="secondary" (click)="archiveSku(sku)">Archive</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (editingSkuId) {
+        <form (ngSubmit)="saveSku()">
+          <h2>Edit SKU</h2>
+          <label>
+            Seller SKU code
+            <input name="editSellerSkuCode" [(ngModel)]="editSellerSkuCode" />
+          </label>
+          <label>
+            Barcode
+            <input name="editBarcode" [(ngModel)]="editBarcode" />
+          </label>
+          <label>
+            Variant attributes
+            <input name="editVariantAttributes" [(ngModel)]="editVariantAttributes" />
+          </label>
+          <button type="submit" [disabled]="busy()">Save SKU</button>
+        </form>
+      }
+
+      @if (current.status !== 'ARCHIVED') {
+        <form (ngSubmit)="addSku()">
+          <h2>Add SKU</h2>
+          <label>
+            Seller SKU code
+            <input name="sellerSkuCode" [(ngModel)]="sellerSkuCode" />
+          </label>
+          <label>
+            Barcode
+            <input name="barcode" [(ngModel)]="barcode" />
+          </label>
+          <label>
+            Variant attributes
+            <input name="variantAttributes" [(ngModel)]="variantAttributes" />
+          </label>
+          <button type="submit" [disabled]="busy()">Add SKU</button>
+        </form>
+      }
+    </section>
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error() && product()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>

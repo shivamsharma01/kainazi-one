@@ -1,0 +1,36 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <h1>Create product</h1>
+    <form (ngSubmit)="submit()">
+      <label>
+        Name
+        <input name="name" [(ngModel)]="name" />
+      </label>
+      <label>
+        Description
+        <textarea name="description" rows="4" [(ngModel)]="description"></textarea>
+      </label>
+      <label>
+        Brand
+        <input name="brand" [(ngModel)]="brand" />
+      </label>
+      <div class="actions">
+        <button type="submit" [disabled]="busy()">Save product</button>
+        <a class="button secondary" routerLink="/products">Cancel</a>
+      </div>
+    </form>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  </section>
+</main>

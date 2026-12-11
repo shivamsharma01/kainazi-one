@@ -1,0 +1,100 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Products</h1>
+      <p class="muted">Your catalog is private to this company. Marketplace identifiers stay on SKU mappings.</p>
+    </div>
+    <a class="button" routerLink="/products/new">Create product</a>
+  </div>
+
+  <form class="card search" (ngSubmit)="search()">
+    <label>
+      Search by name
+      <input name="query" [(ngModel)]="query" />
+    </label>
+    <button type="submit">Search</button>
+  </form>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading products…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No products found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Brand</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (product of result.items; track product.id) {
+              <tr>
+                <td><a [routerLink]="['/products', product.id]">{{ product.name }}</a></td>
+                <td>{{ product.brand || '—' }}</td>
+                <td>{{ product.status }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+
+  <form class="card search" (ngSubmit)="searchSkus()">
+    <label>
+      Search SKUs by seller code
+      <input name="skuQuery" [(ngModel)]="skuQuery" />
+    </label>
+    <button type="submit">Search SKUs</button>
+  </form>
+  @if (skuError()) {
+    <p class="error" role="alert">{{ skuError() }}</p>
+  }
+  @if (skuResults(); as skus) {
+    @if (skus.totalItems === 0) {
+      <p class="card" role="status">No SKUs matched that code.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Seller SKU</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (sku of skus.items; track sku.id) {
+              <tr>
+                <td><a [routerLink]="['/skus', sku.id]">{{ sku.sellerSkuCode }}</a></td>
+                <td>{{ sku.status }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+</main>
