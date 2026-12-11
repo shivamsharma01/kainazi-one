@@ -1,0 +1,27 @@
+<main class="auth-shell">
+  <form class="card" (ngSubmit)="submit()">
+    <h1>Create a company</h1>
+    <p>Register the first owner account for Kainazi One.</p>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <label>
+      Company name
+      <input name="companyName" [(ngModel)]="companyName" />
+    </label>
+    <label>
+      Your name
+      <input name="displayName" [(ngModel)]="displayName" autocomplete="name" />
+    </label>
+    <label>
+      Email
+      <input name="email" type="email" [(ngModel)]="email" autocomplete="username" />
+    </label>
+    <label>
+      Password
+      <input name="password" type="password" [(ngModel)]="password" autocomplete="new-password" />
+    </label>
+    <button type="submit" [disabled]="busy()">Create company</button>
+    <p class="switch">Already registered? <a routerLink="/login">Sign in</a></p>
+  </form>
+</main>

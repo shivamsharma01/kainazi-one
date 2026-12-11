@@ -1,0 +1,47 @@
+<header>
+  <strong>Kainazi One</strong>
+  <button type="button" (click)="logout()">Sign out</button>
+</header>
+
+<main>
+  @if (auth.user(); as user) {
+    <section class="card">
+      <h1>{{ user.tenantName }}</h1>
+      <p>{{ user.displayName }} · {{ user.email }}</p>
+      <p>Role: {{ user.role }}</p>
+    </section>
+
+    @if (user.role === 'OWNER') {
+      <section class="card">
+        <h2>Add a member</h2>
+        <form (ngSubmit)="addMember()">
+          <label>
+            Name
+            <input name="memberName" [(ngModel)]="memberName" />
+          </label>
+          <label>
+            Email
+            <input name="memberEmail" type="email" [(ngModel)]="memberEmail" />
+          </label>
+          <label>
+            Password
+            <input name="memberPassword" type="password" [(ngModel)]="memberPassword" />
+          </label>
+          <button type="submit">Add member</button>
+        </form>
+      </section>
+    } @else {
+      <section class="card">
+        <h2>Members</h2>
+        <p>Only an owner can add people to this company.</p>
+      </section>
+    }
+  }
+
+  @if (message()) {
+    <p class="ok" role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</main>
