@@ -6,7 +6,8 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 
 | Path | What |
 | --- | --- |
-| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–4 foundations complete, Phase 5 marketplace foundation in progress |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–4 complete; Phase 5 marketplace foundation + Myntra PPMP V4 (Mockify) |
+| [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Myntra PPMP V4 contract coverage matrix and gaps |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |

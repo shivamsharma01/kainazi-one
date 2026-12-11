@@ -42,7 +42,7 @@ Base package: `com.kainazi.one`.
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
-| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. |
+| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
@@ -70,14 +70,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
 | `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
 | `src/app/features/shipping` | Shipment booking, labels, tracking, and owner courier configuration |
-| `src/app/features/marketplace` | Marketplace sync history, inbound events, and adapter visibility |
+| `src/app/features/marketplace` | Marketplace sync history, inbound events, adapter visibility, and Myntra PPMP V4 console |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V10__marketplace.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V11__myntra_ppmp.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -113,6 +113,10 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `marketplace_sync_operations` | Inbound/outbound sync jobs with idempotency, attempts, sanitized errors. |
 | `marketplace_sync_attempts` | Per-attempt history for sync operations. |
 | `marketplace_inbound_events` | Deduplicated inbound marketplace events with processing status. |
+| `myntra_order_links` | Explicit sellerOrderId ↔ internal order links for a Myntra connection. |
+| `myntra_packet_refs` | Packet/tracking references from RTD and packet retrieval. |
+| `myntra_documents` | Invoice/shipping-label bytes via LabelStorage. |
+| `myntra_callback_payloads` | Full raw bodies for captured Myntra callbacks. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -366,7 +370,8 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 - `OrderService.createChannelImport` creates `OrderSource.CHANNEL` orders without confirming or reserving stock.
 - External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422 and do not create orders.
 - Duplicate external order ids are unique per channel connection (`uk_orders_channel_external_id`).
-- MOCK adapter demonstrates ingest/events/outbound. MYNTRA/AMAZON/FLIPKART adapters are capability stubs until official API contracts exist.
+- MOCK adapter demonstrates ingest/events/outbound. MYNTRA implements PPMP V4 against the supplied Mockify workbook (see `docs/integrations/myntra-ppmp-v4.md`). AMAZON/FLIPKART remain stubs.
+- Callback event schemas are not fully documented: Myntra callbacks are stored raw; order/return mapping is blocked until a verified payload example exists.
 - Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id.
 
 ### APIs
@@ -385,12 +390,14 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 | POST | `/api/marketplace/connections/{id}/fulfillment/push` | Authenticated |
 | POST | `/api/marketplace/connections/{id}/mock/seed-order` | Authenticated (MOCK only path) |
 | POST | `/api/marketplace/connections/{id}/mock/events` | Authenticated (MOCK only path) |
+| * | `/api/marketplace/myntra/...` | Myntra PPMP V4 operations (OWNER for credentials/token/raw callback) |
+| POST | `/api/marketplace/myntra/callbacks/{connectionId}` | Public; `x-api-key` per connection (no JWT) |
 
 ### Deployment requirements
 
 - Set a strong `KAINAZI_SECRETS_KEY` outside local development (shared with courier credential encryption).
 - Do not log decrypted credentials or authorization headers.
-- Do not enable unauthenticated public marketplace webhooks until signature validation contracts are implemented per adapter.
+- Myntra callbacks use per-connection `x-api-key` only; do not invent signature rules. PRODUCTION connections require verified `productionBaseUrl` and refuse Mockify simulator APIs.
 
 ## Shipping and courier foundation
 
@@ -481,10 +488,10 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, and marketplace foundation (MOCK import/events/idempotency) on Testcontainers MySQL through V10.
-- Frontend Vitest tests cover fulfillment, returns, shipping, and marketplace ops.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, and Myntra PPMP V4 (Mockify-contract HTTP mocks) on Testcontainers MySQL through V11.
+- Frontend Vitest tests cover fulfillment, returns, shipping, marketplace ops, and the Myntra console.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Production marketplace API calls (official Myntra/Amazon/Flipkart contracts), product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented.
+Verified Myntra production partner URLs/callback schemas, Amazon/Flipkart adapters, product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented. Mockify/staging success is not production approval.

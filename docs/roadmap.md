@@ -40,18 +40,20 @@ Completed:
 Completed:
 
 - Marketplace Integration Foundation (adapters, credentials on channel connections, sync/events, MOCK order ingest)
+- Myntra PPMP V4 (Mockify/staging contract adapter, auth, inventory, RTD, packets/documents, simulator controls; raw callback capture). See [docs/integrations/myntra-ppmp-v4.md](integrations/myntra-ppmp-v4.md). Mockify success is not production approval.
 
 Next:
 
-- Production marketplace adapters (official API contracts + credentials)
+- Verified Myntra callback/order response schemas and production partner configuration
+- Amazon / Flipkart adapters (official API contracts + credentials)
 - Batch management and consolidated picklists
-- Invoice generation/retrieval
+- Invoice generation/retrieval beyond Myntra packet documents
 - Production courier adapters
 - Automated inventory / fulfillment outbound jobs
 - Cancellations refinements
 - Refund processing
-- Marketplace return synchronization
-- RTV
+- Marketplace return synchronization beyond raw capture
+- RTV beyond simulator
 - Reconciliation
 
 ## Phase 6 – Operational readiness
