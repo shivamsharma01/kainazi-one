@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, and returns live in their own packages. Marketplace adapters, courier APIs, refunds, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, returns, and shipping live in their own packages. Marketplace adapters, production courier APIs, refunds, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -48,6 +48,7 @@ Base package: `com.kainazi.one`.
 | `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
 | `fulfillment` | Pick, pack, and dispatch workflows for confirmed orders. Consumes reservations and deducts on-hand stock through `InventoryService.consumeReservation`. |
 | `returns` | Customer returns and RTO: receiving, inspection, disposition, and restock through `InventoryService.restock`. |
+| `shipping` | Courier provider abstraction, tenant courier configs, shipment booking/labels/tracking on the existing `shipments` table. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -67,13 +68,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/orders` | Order list with filters and bulk actions, manual create form, and order detail with lifecycle actions |
 | `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
 | `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
+| `src/app/features/shipping` | Shipment booking, labels, tracking, and owner courier configuration |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V8__returns.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V9__shipping.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -96,12 +98,16 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `fulfillment_items` | Quantities requested/picked/packed/dispatched per order item, SKU, and warehouse. |
 | `pick_tasks` | Warehouse pick work for fulfillment items. |
 | `packages` / `package_items` | Packages and allocated packed quantities. |
-| `shipments` | Internal shipment records keyed uniquely by package for dispatch idempotency. |
+| `shipments` | Internal shipment records keyed uniquely by package for dispatch idempotency. Extended with booking fields (no second shipment table). |
 | `fulfillment_status_history` | Immutable fulfillment status transitions. |
 | `returns` | Customer return / RTO header: number, order, optional fulfillment/shipment, type, status, reason, timestamps. |
 | `return_items` | Requested/received/accepted/rejected/restocked quantities, disposition, receiving warehouse. |
 | `return_status_history` | Immutable return status transitions. |
 | `return_item_history` | Receive / inspect / restock audit events per return item. |
+| `courier_configurations` | Tenant courier provider configs (MANUAL/MOCK), encrypted credentials ciphertext, capabilities, environment. |
+| `shipment_labels` | Label metadata and storage keys (PDF files on local disk for development). |
+| `shipment_tracking_events` | Normalized tracking timeline with MANUAL/API/WEBHOOK source. |
+| `shipping_provider_requests` | Provider call audit + idempotency keys. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -341,10 +347,43 @@ The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls
 
 ### Known limitations
 
-- No courier APIs, shipping labels, or marketplace sync.
+- Dispatch creates the shipment only; courier booking is a separate shipping step.
 - No pick waves / consolidated picklists yet.
 - Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
 
+## Shipping and courier foundation
+
+The `shipping` package extends the existing `shipments` row created on package dispatch. It does not introduce a competing shipment lifecycle.
+
+### Design notes / conflicts resolved
+
+- Shipments are still created only on dispatch (`booking_status=NOT_BOOKED`). Booking is optional and provider-driven.
+- Logistics `status` and `booking_status` are separate so a failed provider call cannot claim a shipment was booked.
+- Credential JSON is AES-GCM encrypted with `kainazi.secrets.encryption-key` / `KAINAZI_SECRETS_KEY`. Responses expose only `credentialsConfigured`.
+- Label bytes use `LabelStorage` (local directory `kainazi.shipping.storage-dir`). Clients never receive filesystem paths.
+- Providers today: `MANUAL` and `MOCK`. Real couriers can implement `CourierProvider` without changing fulfillment.
+
+### APIs
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET/POST/PUT | `/api/courier-configurations` | GET authenticated; writes OWNER |
+| PATCH | `/api/courier-configurations/{id}/deactivate` | OWNER |
+| GET | `/api/shipments/{id}/shipping` | Authenticated |
+| POST | `/api/shipments/{id}/book` | Authenticated |
+| POST | `/api/shipments/{id}/book-manual` | Authenticated |
+| POST | `/api/shipments/{id}/cancel-booking` | Authenticated |
+| POST/GET | `/api/shipments/{id}/labels` | Authenticated |
+| GET | `/api/shipping-labels/{id}/download` | Authenticated |
+| GET/POST | `/api/shipments/{id}/tracking` | Authenticated |
+| POST | `/api/shipments/{id}/tracking/sync` | Authenticated |
+| POST | `/api/shipping/webhooks/mock` | Authenticated (foundation; signed public webhooks later) |
+
+### Deployment requirements
+
+- Set a strong `KAINAZI_SECRETS_KEY` outside local development.
+- Persist `KAINAZI_SHIPPING_STORAGE` (or equivalent) across restarts if labels must survive redeploys.
+- Do not log decrypted credentials or accept arbitrary provider base URLs from ordinary users.
 
 ## Returns and RTO
 
@@ -401,10 +440,10 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, and returns (customer + RTO) on Testcontainers MySQL through V8.
-- Frontend Vitest tests cover fulfillment and returns list/create/detail flows and route protection.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, and shipping (MOCK/MANUAL booking, labels, tracking, tenant isolation) on Testcontainers MySQL through V9.
+- Frontend Vitest tests cover fulfillment, returns, and shipping list/detail/routes.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, courier integrations, shipping labels, and refunds are not implemented.
+Marketplace order ingest, adapters, OAuth for marketplaces, product publication, marketplace inventory synchronization, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented.

@@ -31,14 +31,14 @@ Completed:
 
 - Fulfillment Core (pick, pack, dispatch, reservation consumption / on-hand deduction)
 - Returns & RTO Management (customer returns, RTO, inspection, disposition, restock)
+- Shipping & Courier Integration Foundation (provider abstraction, MANUAL/MOCK, booking, labels, tracking)
 
 Next:
 
 - Marketplace order ingestion / channel adapters
 - Batch management and consolidated picklists
 - Invoice generation/retrieval
-- Shipping label generation/retrieval
-- Courier / marketplace shipping integrations
+- Production courier adapters (official API contracts + credentials)
 - Channel inventory mapping / marketplace stock sync
 
 ## Phase 5 – Post-order operations

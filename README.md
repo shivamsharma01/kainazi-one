@@ -6,7 +6,7 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 
 | Path | What |
 | --- | --- |
-| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–3 complete, Phase 4 fulfillment + returns core in progress |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–3 complete, Phase 4 fulfillment / returns / shipping foundation in progress |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |
@@ -55,6 +55,8 @@ Useful environment variables, matching `.env.example`:
 - `SPRING_DATASOURCE_USERNAME`
 - `SPRING_DATASOURCE_PASSWORD`
 - `KAINAZI_JWT_SECRET` (at least 32 bytes)
+- `KAINAZI_SECRETS_KEY` (AES key material for courier credentials at rest)
+- `KAINAZI_SHIPPING_STORAGE` (local directory for shipping label PDFs)
 
 ## Frontend
 
@@ -67,7 +69,7 @@ npx ng serve
 
 The dev server listens on `http://localhost:4200` and proxies `/api` to `http://localhost:8081`.
 
-Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Products, Warehouses, Inventory, Orders, Fulfillment, Returns, and Channels. Endpoints are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Products, Warehouses, Inventory, Orders, Fulfillment, Shipping, Returns, and Channels. Endpoints are described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tests
 
