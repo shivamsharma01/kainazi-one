@@ -102,6 +102,21 @@ export const routes: Routes = [
     loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryListPage),
   },
   {
+    path: 'orders',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/order-list').then((m) => m.OrderListPage),
+  },
+  {
+    path: 'orders/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/order-form').then((m) => m.OrderFormPage),
+  },
+  {
+    path: 'orders/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/order-detail').then((m) => m.OrderDetailPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

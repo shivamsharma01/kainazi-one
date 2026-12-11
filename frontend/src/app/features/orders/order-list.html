@@ -1,0 +1,164 @@
+<header>
+  <strong>Kainazi One</strong>
+    <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Orders</h1>
+      <p class="muted">Manual and channel orders share one lifecycle. Confirmation reserves inventory.</p>
+    </div>
+    <a class="button" routerLink="/orders/new">Create order</a>
+  </div>
+
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      Search
+      <input name="q" [(ngModel)]="q" placeholder="Order number or external id" />
+    </label>
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        <option value="NEW">NEW</option>
+        <option value="ON_HOLD">ON_HOLD</option>
+        <option value="CONFIRMED">CONFIRMED</option>
+        <option value="CANCELLED">CANCELLED</option>
+      </select>
+    </label>
+    <label>
+      Channel
+      <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
+        <option value="">All</option>
+        @for (channel of channels(); track channel.id) {
+          <option [value]="channel.id">{{ channel.displayName }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Source
+      <select name="sourceFilter" [(ngModel)]="sourceFilter">
+        <option value="">All</option>
+        <option value="MANUAL">MANUAL</option>
+        <option value="CHANNEL">CHANNEL</option>
+      </select>
+    </label>
+    <label>
+      From
+      <input name="fromDate" type="datetime-local" [(ngModel)]="fromDate" />
+    </label>
+    <label>
+      To
+      <input name="toDate" type="datetime-local" [(ngModel)]="toDate" />
+    </label>
+    <label>
+      Sort
+      <select name="sort" [(ngModel)]="sort">
+        <option value="orderDate,desc">Order date ↓</option>
+        <option value="orderDate,asc">Order date ↑</option>
+        <option value="totalAmount,desc">Total ↓</option>
+        <option value="createdAt,desc">Created ↓</option>
+      </select>
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
+  <section class="card actions">
+    <label>
+      Cancel reason (bulk cancel)
+      <input name="cancelReason" [(ngModel)]="cancelReason" />
+    </label>
+    <button type="button" [disabled]="busy()" (click)="bulk('CONFIRM')">Confirm selected</button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('HOLD')">Hold selected</button>
+    <button type="button" class="danger" [disabled]="busy()" (click)="bulk('CANCEL')">Cancel selected</button>
+  </section>
+
+  @if (bulkResults(); as results) {
+    <section class="card">
+      <h2>Bulk results</h2>
+      <ul>
+        @for (result of results; track result.orderId) {
+          <li [class.ok]="result.success" [class.error]="!result.success">
+            {{ result.orderId }} — {{ result.success ? 'OK' : result.message }}
+            @if (result.status) {
+              ({{ result.status }})
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (loading()) {
+    <p class="card" role="status">Loading orders…</p>
+  } @else if (error() && !page()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (result.totalItems === 0) {
+      <p class="card" role="status">No orders found.</p>
+    } @else {
+      <section class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <input
+                  type="checkbox"
+                  [checked]="selected().size === result.items.length"
+                  (change)="toggleAll($any($event.target).checked)"
+                />
+              </th>
+              <th>Order</th>
+              <th>Status</th>
+              <th>Channel</th>
+              <th>Customer</th>
+              <th>Total</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (order of result.items; track order.id) {
+              <tr>
+                <td>
+                  <input
+                    type="checkbox"
+                    [checked]="selected().has(order.id)"
+                    (change)="toggle(order.id, $any($event.target).checked)"
+                  />
+                </td>
+                <td>
+                  <a [routerLink]="['/orders', order.id]">{{ order.internalOrderNumber }}</a>
+                  <div class="muted">{{ order.orderSource }}</div>
+                </td>
+                <td><span class="status" [class]="order.status">{{ order.status }}</span></td>
+                <td>{{ order.channelDisplayName }}</td>
+                <td>{{ order.customerName }}</td>
+                <td>{{ order.currency }} {{ order.totalAmount }}</td>
+                <td>{{ order.orderDate }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+          </div>
+        }
+      </section>
+    }
+  }
+</main>

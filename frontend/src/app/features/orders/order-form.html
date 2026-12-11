@@ -1,0 +1,143 @@
+<header>
+  <strong>Kainazi One</strong>
+    <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Create order</h1>
+      <p class="muted">Preview totals are helpful only. The API recalculates and stores authoritative amounts.</p>
+    </div>
+    <a class="button secondary" routerLink="/orders">Cancel</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading form…</p>
+  } @else {
+    <form class="card" (ngSubmit)="submit()">
+      <label>
+        Channel connection
+        <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
+          <option value="">Select channel</option>
+          @for (channel of channels(); track channel.id) {
+            <option [value]="channel.id">{{ channel.displayName }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Customer name
+        <input name="customerName" [(ngModel)]="customerName" />
+      </label>
+      <label>
+        Customer email
+        <input name="customerEmail" [(ngModel)]="customerEmail" />
+      </label>
+      <label>
+        Customer phone
+        <input name="customerPhone" [(ngModel)]="customerPhone" />
+      </label>
+      <label>
+        Shipping line 1
+        <input name="shippingLine1" [(ngModel)]="shippingLine1" />
+      </label>
+      <label>
+        Shipping line 2
+        <input name="shippingLine2" [(ngModel)]="shippingLine2" />
+      </label>
+      <label>
+        City
+        <input name="shippingCity" [(ngModel)]="shippingCity" />
+      </label>
+      <label>
+        State
+        <input name="shippingState" [(ngModel)]="shippingState" />
+      </label>
+      <label>
+        Postal code
+        <input name="shippingPostalCode" [(ngModel)]="shippingPostalCode" />
+      </label>
+      <label>
+        Country
+        <input name="shippingCountry" [(ngModel)]="shippingCountry" />
+      </label>
+      <label>
+        Currency
+        <input name="currency" [(ngModel)]="currency" maxlength="3" />
+      </label>
+      <label>
+        Order discount
+        <input name="discountAmount" type="number" min="0" step="0.01" [(ngModel)]="discountAmount" />
+      </label>
+      <label>
+        Order tax
+        <input name="taxAmount" type="number" min="0" step="0.01" [(ngModel)]="taxAmount" />
+      </label>
+      <label>
+        Shipping amount
+        <input name="shippingAmount" type="number" min="0" step="0.01" [(ngModel)]="shippingAmount" />
+      </label>
+      <label>
+        Notes
+        <textarea name="notes" rows="2" [(ngModel)]="notes"></textarea>
+      </label>
+
+      <h2>Items</h2>
+      @for (item of items; track $index; let i = $index) {
+        <div class="item-row">
+          <label>
+            SKU
+            <select [name]="'skuId' + i" [(ngModel)]="item.skuId">
+              <option value="">Select SKU</option>
+              @for (sku of skus(); track sku.id) {
+                <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Warehouse
+            <select [name]="'warehouseId' + i" [(ngModel)]="item.warehouseId">
+              <option value="">Select warehouse</option>
+              @for (warehouse of warehouses(); track warehouse.id) {
+                <option [value]="warehouse.id">{{ warehouse.code }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Qty
+            <input [name]="'quantity' + i" type="number" min="1" [(ngModel)]="item.quantity" />
+          </label>
+          <label>
+            Unit price
+            <input [name]="'unitPrice' + i" type="number" min="0" step="0.01" [(ngModel)]="item.unitPrice" />
+          </label>
+          <label>
+            Discount
+            <input [name]="'discount' + i" type="number" min="0" step="0.01" [(ngModel)]="item.discount" />
+          </label>
+          <label>
+            Tax
+            <input [name]="'tax' + i" type="number" min="0" step="0.01" [(ngModel)]="item.tax" />
+          </label>
+          <button type="button" class="secondary" (click)="removeItem(i)" [disabled]="items.length === 1">Remove</button>
+        </div>
+      }
+      <div class="actions">
+        <button type="button" class="secondary" (click)="addItem()">Add item</button>
+      </div>
+      <p>Preview total: {{ currency }} {{ previewTotal() }}</p>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Create order' }}</button>
+    </form>
+  }
+</main>

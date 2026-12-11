@@ -1,0 +1,139 @@
+<header>
+  <strong>Kainazi One</strong>
+    <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/channels">Channels</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Order details</h1>
+      <p class="muted">Lifecycle actions reserve or release inventory through the inventory service.</p>
+    </div>
+    <a class="button secondary" routerLink="/orders">Back to orders</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading order…</p>
+  } @else if (error() && !order()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (order(); as current) {
+    <section class="card">
+      <h2>{{ current.internalOrderNumber }}</h2>
+      <p><span class="status" [class]="current.status">{{ current.status }}</span> · {{ current.orderSource }}</p>
+      <p>Channel: {{ current.channelDisplayName }}</p>
+      @if (current.externalOrderId) {
+        <p>External id: {{ current.externalOrderId }}</p>
+      }
+      <p>Customer: {{ current.customerName }}
+        @if (current.customerEmail) { · {{ current.customerEmail }} }
+        @if (current.customerPhone) { · {{ current.customerPhone }} }
+      </p>
+      <p>
+        Ship to: {{ current.shippingAddress.line1 }}, {{ current.shippingAddress.city }},
+        {{ current.shippingAddress.state }} {{ current.shippingAddress.postalCode }},
+        {{ current.shippingAddress.country }}
+      </p>
+      <p>
+        Totals: subtotal {{ current.subtotal }}, discount {{ current.discountAmount }}, tax {{ current.taxAmount }},
+        shipping {{ current.shippingAmount }}, <strong>{{ current.currency }} {{ current.totalAmount }}</strong>
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Items</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>SKU</th>
+            <th>Qty</th>
+            <th>Unit</th>
+            <th>Line total</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of current.items; track item.id) {
+            <tr>
+              <td>{{ item.productName }}</td>
+              <td>{{ item.sellerSkuCode }}</td>
+              <td>{{ item.quantity }}</td>
+              <td>{{ item.unitPrice }}</td>
+              <td>{{ item.lineTotal }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (current.reservations.length) {
+      <section class="card">
+        <h2>Reservations</h2>
+        <ul>
+          @for (reservation of current.reservations; track reservation.skuId + reservation.warehouseId) {
+            <li>{{ reservation.quantity }} reserved · {{ reservation.status }}</li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Lifecycle</h2>
+      <label>
+        Reason
+        <input name="reason" [(ngModel)]="reason" />
+      </label>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      @if (message()) {
+        <p class="ok" role="status">{{ message() }}</p>
+      }
+      <div class="actions">
+        @if (current.status === 'NEW' || current.status === 'ON_HOLD') {
+          <button type="button" [disabled]="busy()" (click)="confirm()">Confirm</button>
+        }
+        @if (current.status === 'NEW') {
+          <button type="button" class="secondary" [disabled]="busy()" (click)="hold()">Hold</button>
+        }
+        @if (current.status === 'ON_HOLD') {
+          <button type="button" class="secondary" [disabled]="busy()" (click)="reopen()">Reopen</button>
+        }
+        @if (current.status !== 'CANCELLED') {
+          <button type="button" class="danger" [disabled]="busy()" (click)="cancel()">Cancel</button>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Status history</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of history(); track entry.id) {
+            <tr>
+              <td>{{ entry.createdAt }}</td>
+              <td>{{ entry.previousStatus || '—' }}</td>
+              <td>{{ entry.newStatus }}</td>
+              <td>{{ entry.reason || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>
