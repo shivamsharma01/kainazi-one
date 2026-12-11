@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, and fulfillment live in their own packages. Marketplace adapters, courier APIs, returns, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, and returns live in their own packages. Marketplace adapters, courier APIs, refunds, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -47,6 +47,7 @@ Base package: `com.kainazi.one`.
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
 | `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
 | `fulfillment` | Pick, pack, and dispatch workflows for confirmed orders. Consumes reservations and deducts on-hand stock through `InventoryService.consumeReservation`. |
+| `returns` | Customer returns and RTO: receiving, inspection, disposition, and restock through `InventoryService.restock`. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -65,13 +66,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/inventory` | Inventory balances, receive/issue/adjust forms, reservations, and movement history |
 | `src/app/features/orders` | Order list with filters and bulk actions, manual create form, and order detail with lifecycle actions |
 | `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
+| `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V7__fulfillment.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V8__returns.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -96,6 +98,10 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `packages` / `package_items` | Packages and allocated packed quantities. |
 | `shipments` | Internal shipment records keyed uniquely by package for dispatch idempotency. |
 | `fulfillment_status_history` | Immutable fulfillment status transitions. |
+| `returns` | Customer return / RTO header: number, order, optional fulfillment/shipment, type, status, reason, timestamps. |
+| `return_items` | Requested/received/accepted/rejected/restocked quantities, disposition, receiving warehouse. |
+| `return_status_history` | Immutable return status transitions. |
+| `return_item_history` | Receive / inspect / restock audit events per return item. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -206,7 +212,7 @@ Database constraints keep on-hand and reserved non-negative and reserved no grea
 
 ### Movements
 
-Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_OUT`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RESERVATION`, `RESERVATION_RELEASE`, and `ORDER_DEDUCTION` (applied at package dispatch via `consumeReservation`). The first receipt against an empty balance is recorded as `OPENING_STOCK`. Reservation and release movements change reserved quantity only, so physical stock is not double-counted.
+Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_OUT`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RESERVATION`, `RESERVATION_RELEASE`, `ORDER_DEDUCTION` (package dispatch), `CUSTOMER_RETURN`, and `RTO_RESTOCK` (approved restock via `restock`). The first receipt against an empty balance is recorded as `OPENING_STOCK`. Reservation and release movements change reserved quantity only, so physical stock is not double-counted.
 
 ### Business rules
 
@@ -240,7 +246,7 @@ Unauthenticated requests return 401. A balance, SKU, warehouse, or reservation t
 ### Known limitations
 
 - Marketplace inventory synchronization (Myntra, Amazon, Flipkart) is out of scope.
-- There is no purchase-order, supplier, or returns stock flow yet.
+- There is no purchase-order or supplier stock flow yet.
 - Manual inventory reservation UI remains available for foundation testing; orders use the order UUID as the reservation reference.
 - Confirmation still only reserves stock. Physical deduction happens at package dispatch via `ORDER_DEDUCTION`.
 
@@ -335,16 +341,70 @@ The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls
 
 ### Known limitations
 
-- No courier APIs, shipping labels, marketplace sync, returns, or RTO.
+- No courier APIs, shipping labels, or marketplace sync.
 - No pick waves / consolidated picklists yet.
 - Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
 
+
+## Returns and RTO
+
+The `returns` package owns customer returns and Return to Origin. It reads order and shipment eligibility through `OrderService` / `FulfillmentService` and restocks only through `InventoryService.restock`.
+
+### Eligibility
+
+- Only dispatched quantities may be returned.
+- Cumulative requested quantities on non-REJECTED / non-CANCELLED returns cannot exceed dispatched quantity per order item.
+- Multiple return records against one order are allowed within that cap.
+- Partially dispatched orders may only return already-dispatched units.
+
+### Lifecycle
+
+Customer return: `REQUESTED → APPROVED → IN_TRANSIT → RECEIVED → INSPECTING → COMPLETED` (reject/cancel at early stages).
+
+RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING → COMPLETED`.
+
+### Receiving and inspection
+
+- Receive records actual quantities and receiving warehouse (short receipts allowed).
+- Inspection sets accepted/rejected, disposition, and optional restock quantity.
+- Rules: accepted + rejected ≤ received; restock ≤ accepted; only `RESTOCK` may increase sellable stock.
+- Duplicate restock on the same return item is rejected (409).
+
+### Inventory restoration
+
+- `RESTOCK` calls `InventoryService.restock` with `CUSTOMER_RETURN` or `RTO_RESTOCK` and reference id = return UUID.
+- `DAMAGED`, `DEFECTIVE`, `MISSING_PARTS`, `DISPOSE`, and `QUARANTINE` do not increase sellable on-hand stock.
+- Quarantine is recorded as a disposition only; there is no separate quarantine balance ledger yet.
+
+### APIs
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/returns` |
+| POST | `/api/orders/{orderId}/returns` |
+| POST | `/api/shipments/{shipmentId}/rto` |
+| GET | `/api/orders/{orderId}/return-eligibility` |
+| GET | `/api/returns/{id}` |
+| GET | `/api/returns/{id}/history` |
+| POST | `/api/returns/{id}/approve` |
+| POST | `/api/returns/{id}/mark-in-transit` |
+| POST | `/api/returns/{id}/reject` |
+| POST | `/api/returns/{id}/cancel` |
+| POST | `/api/returns/{id}/receive` |
+| POST | `/api/returns/{id}/inspect` |
+| POST | `/api/returns/{id}/complete` |
+
+### Known limitations
+
+- No courier pickup, external return labels, marketplace return APIs, or refunds.
+- Quarantine / damaged stock is not tracked as a separate inventory balance.
+
 ## Testing
 
-- Backend unit and integration tests cover inventory consume, fulfillment transitions, and the full confirm → fulfill → pick → pack → dispatch → cancel path on Testcontainers MySQL through V7.
-- Frontend Vitest tests cover fulfillment list filters, detail picking/dispatch flows, and route protection.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, and returns (customer + RTO) on Testcontainers MySQL through V8.
+- Frontend Vitest tests cover fulfillment and returns list/create/detail flows and route protection.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, courier integrations, shipping labels, and returns are not implemented.
+Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, courier integrations, shipping labels, and refunds are not implemented.

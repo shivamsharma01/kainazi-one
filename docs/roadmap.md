@@ -30,6 +30,7 @@ This roadmap records the planned build order. Completed items are in the reposit
 Completed:
 
 - Fulfillment Core (pick, pack, dispatch, reservation consumption / on-hand deduction)
+- Returns & RTO Management (customer returns, RTO, inspection, disposition, restock)
 
 Next:
 
@@ -43,9 +44,9 @@ Next:
 ## Phase 5 – Post-order operations
 
 - Cancellations refinements
-- Customer returns
-- RTO/RTV
-- Return updates
+- Refund processing
+- Marketplace return synchronization
+- RTV
 - Reconciliation
 
 ## Phase 6 – Operational readiness
