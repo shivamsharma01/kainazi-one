@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: kainazi-one
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/kainazi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${SPRING_DATASOURCE_USERNAME:kainazi}
+    password: ${SPRING_DATASOURCE_PASSWORD:kainazi}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        type:
+          preferred_uuid_jdbc_type: CHAR
+  flyway:
+    enabled: true
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+kainazi:
+  jwt:
+    secret: ${KAINAZI_JWT_SECRET:local-dev-only-change-me-32bytes!!}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+  cors:
+    allowed-origin: http://localhost:4200

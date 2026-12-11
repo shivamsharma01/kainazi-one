@@ -1,0 +1,16 @@
+kainazi:
+  jwt:
+    secret: test-secret-value-that-is-32bytes!
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+  cors:
+    allowed-origin: http://localhost:4200
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
