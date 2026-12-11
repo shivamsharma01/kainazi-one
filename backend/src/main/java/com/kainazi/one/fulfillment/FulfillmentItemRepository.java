@@ -48,5 +48,24 @@ public interface FulfillmentItemRepository extends JpaRepository<FulfillmentItem
         return sumDispatchedForOrder(tenantId, orderId, FulfillmentStatus.CANCELLED);
     }
 
+    @Query(
+            """
+            SELECT COALESCE(SUM(i.dispatchedQuantity), 0) FROM FulfillmentItem i
+            JOIN Fulfillment f ON f.id = i.fulfillmentId
+            WHERE i.tenantId = :tenantId
+              AND i.orderItemId = :orderItemId
+              AND f.status <> :cancelled
+            """)
+    int sumDispatchedForOrderItem(
+            @Param("tenantId") UUID tenantId,
+            @Param("orderItemId") UUID orderItemId,
+            @Param("cancelled") FulfillmentStatus cancelled);
+
+    default int sumDispatchedForOrderItem(UUID tenantId, UUID orderItemId) {
+        return sumDispatchedForOrderItem(tenantId, orderItemId, FulfillmentStatus.CANCELLED);
+    }
+
+    List<FulfillmentItem> findByTenantIdAndOrderItemId(UUID tenantId, UUID orderItemId);
+
     List<FulfillmentItem> findByTenantIdAndFulfillmentIdIn(UUID tenantId, Collection<UUID> fulfillmentIds);
 }

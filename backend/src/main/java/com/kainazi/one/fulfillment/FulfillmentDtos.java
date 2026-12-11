@@ -145,4 +145,19 @@ public final class FulfillmentDtos {
     public record ShipmentPageResponse(
             List<ShipmentResponse> items, int page, int size, long totalItems, int totalPages) {
     }
+
+    /** Dispatched quantity for one order line, used by returns eligibility checks. */
+    public record DispatchedOrderItem(
+            UUID orderItemId, UUID skuId, UUID warehouseId, UUID fulfillmentId, int dispatchedQuantity) {
+    }
+
+    /** Quantities on a dispatched shipment package, mapped back to order lines. */
+    public record ShipmentLine(
+            UUID orderItemId,
+            UUID skuId,
+            UUID warehouseId,
+            UUID fulfillmentId,
+            UUID fulfillmentItemId,
+            int quantity) {
+    }
 }

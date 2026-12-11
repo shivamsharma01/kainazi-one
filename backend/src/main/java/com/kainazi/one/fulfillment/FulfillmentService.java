@@ -477,6 +477,67 @@ public class FulfillmentService {
         return toShipment(shipment);
     }
 
+    @Transactional(readOnly = true)
+    public int dispatchedQuantityForOrderItem(UUID orderItemId) {
+        return items.sumDispatchedForOrderItem(TenantContext.tenantId(), orderItemId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FulfillmentDtos.DispatchedOrderItem> dispatchedLinesForOrder(UUID orderId) {
+        orders.get(orderId);
+        UUID tenantId = TenantContext.tenantId();
+        List<Fulfillment> orderFulfillments = fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(tenantId, orderId);
+        Map<UUID, FulfillmentDtos.DispatchedOrderItem> byOrderItem = new LinkedHashMap<>();
+        for (Fulfillment fulfillment : orderFulfillments) {
+            if (fulfillment.getStatus() == FulfillmentStatus.CANCELLED) {
+                continue;
+            }
+            for (FulfillmentItem item :
+                    items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), tenantId)) {
+                if (item.getDispatchedQuantity() <= 0) {
+                    continue;
+                }
+                byOrderItem.merge(
+                        item.getOrderItemId(),
+                        new FulfillmentDtos.DispatchedOrderItem(
+                                item.getOrderItemId(),
+                                item.getSkuId(),
+                                item.getWarehouseId(),
+                                fulfillment.getId(),
+                                item.getDispatchedQuantity()),
+                        (left, right) -> new FulfillmentDtos.DispatchedOrderItem(
+                                left.orderItemId(),
+                                left.skuId(),
+                                left.warehouseId(),
+                                left.fulfillmentId(),
+                                left.dispatchedQuantity() + right.dispatchedQuantity()));
+            }
+        }
+        return List.copyOf(byOrderItem.values());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FulfillmentDtos.ShipmentLine> linesForShipment(UUID shipmentId) {
+        Shipment shipment = shipments
+                .findByIdAndTenantId(shipmentId, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Shipment not found"));
+        UUID tenantId = TenantContext.tenantId();
+        List<PackageItem> pkgItems = packageItems.findByPackageIdAndTenantId(shipment.getPackageId(), tenantId);
+        List<FulfillmentDtos.ShipmentLine> lines = new ArrayList<>();
+        for (PackageItem pkgItem : pkgItems) {
+            FulfillmentItem item = items.findByIdAndTenantId(pkgItem.getFulfillmentItemId(), tenantId)
+                    .orElseThrow(() -> new ApiException(404, "Fulfillment item not found"));
+            lines.add(new FulfillmentDtos.ShipmentLine(
+                    item.getOrderItemId(),
+                    item.getSkuId(),
+                    item.getWarehouseId(),
+                    shipment.getFulfillmentId(),
+                    item.getId(),
+                    pkgItem.getQuantity()));
+        }
+        return lines;
+    }
+
     private Fulfillment requireFulfillment(UUID id) {
         return fulfillments
                 .findByIdAndTenantId(id, TenantContext.tenantId())

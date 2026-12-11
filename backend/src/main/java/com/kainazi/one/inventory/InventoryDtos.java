@@ -73,6 +73,15 @@ public final class InventoryDtos {
             @Size(max = 500) String reason) {
     }
 
+    public record RestockRequest(
+            @NotNull UUID skuId,
+            @NotNull UUID warehouseId,
+            @Min(1) int quantity,
+            @NotNull InventoryMovementType movementType,
+            @NotBlank @Size(max = 120) String referenceId,
+            @Size(max = 500) String reason) {
+    }
+
     public record ReservationResponse(
             UUID id,
             UUID tenantId,

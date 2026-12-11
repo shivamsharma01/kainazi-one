@@ -8,5 +8,7 @@ public enum InventoryMovementType {
     ADJUSTMENT_OUT,
     RESERVATION,
     RESERVATION_RELEASE,
-    ORDER_DEDUCTION
+    ORDER_DEDUCTION,
+    CUSTOMER_RETURN,
+    RTO_RESTOCK
 }

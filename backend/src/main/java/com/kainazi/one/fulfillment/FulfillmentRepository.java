@@ -17,6 +17,8 @@ public interface FulfillmentRepository extends JpaRepository<Fulfillment, UUID> 
 
     List<Fulfillment> findByTenantIdAndOrderIdAndStatusNot(UUID tenantId, UUID orderId, FulfillmentStatus status);
 
+    List<Fulfillment> findByTenantIdAndOrderIdOrderByCreatedAtAsc(UUID tenantId, UUID orderId);
+
     @Query(
             """
             SELECT f FROM Fulfillment f

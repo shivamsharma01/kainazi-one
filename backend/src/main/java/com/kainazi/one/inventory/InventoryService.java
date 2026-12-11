@@ -205,6 +205,30 @@ public class InventoryService {
     }
 
     /**
+     * Restocks sellable on-hand inventory for an approved return disposition.
+     * Only CUSTOMER_RETURN and RTO_RESTOCK movement types are allowed.
+     */
+    @Transactional
+    public InventoryDtos.BalanceResponse restock(InventoryDtos.RestockRequest request) {
+        if (request.movementType() != InventoryMovementType.CUSTOMER_RETURN
+                && request.movementType() != InventoryMovementType.RTO_RESTOCK) {
+            throw new ApiException(400, "Restock movement type must be CUSTOMER_RETURN or RTO_RESTOCK");
+        }
+        return applyOnHand(
+                new InventoryDtos.StockMoveRequest(
+                        request.skuId(),
+                        request.warehouseId(),
+                        request.quantity(),
+                        blankToNull(request.reason()),
+                        requireText(request.referenceId(), "Restock reference is required")),
+                request.movementType(),
+                true,
+                blankToNull(request.reason()),
+                requireText(request.referenceId(), "Restock reference is required"),
+                false);
+    }
+
+    /**
      * Atomically consumes reserved stock for an order reference: reduces reserved and on-hand together,
      * records ORDER_DEDUCTION, and never releases consumed quantity back to available.
      */
