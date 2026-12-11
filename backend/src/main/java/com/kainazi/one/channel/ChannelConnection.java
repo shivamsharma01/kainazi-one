@@ -8,8 +8,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
+/**
+ * DynamicUpdate: marketplace adapters may rotate encrypted credentials (e.g. Myntra access tokens) in a
+ * separate transaction while a caller still holds a stale copy of this entity; only changed columns may be written.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "channel_connections")
 public class ChannelConnection {
 
@@ -188,6 +194,14 @@ public class ChannelConnection {
         this.tokenExpiresAt = tokenExpiresAt;
         this.integrationVersion = integrationVersion;
         this.lastAuthAt = at;
+        this.updatedAt = at;
+    }
+
+    /** Replaces only the encrypted credential blob (token rotation) without touching auth status. */
+    public void rotateCredentials(String credentialsCiphertext, Instant tokenExpiresAt, Instant at) {
+        this.credentialsCiphertext = credentialsCiphertext;
+        this.credentialsConfigured = credentialsCiphertext != null && !credentialsCiphertext.isBlank();
+        this.tokenExpiresAt = tokenExpiresAt;
         this.updatedAt = at;
     }
 

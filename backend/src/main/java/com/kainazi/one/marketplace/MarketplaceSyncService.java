@@ -106,7 +106,11 @@ public class MarketplaceSyncService {
         return operation;
     }
 
-    @Transactional
+    /**
+     * Failure bookkeeping (attempt/operation FAILED rows) must survive the rethrown exception when this is
+     * the outermost transaction, hence noRollbackFor. Callers that are themselves transactional still roll back.
+     */
+    @Transactional(noRollbackFor = RuntimeException.class)
     public <T> T complete(
             MarketplaceSyncOperation operation,
             Function<MarketplaceSyncAttempt, T> work,

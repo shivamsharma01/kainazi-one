@@ -39,3 +39,23 @@ kainazi:
     encryption-key: ${KAINAZI_SECRETS_KEY:local-dev-only-shipping-secret-key!!}
   shipping:
     storage-dir: ${KAINAZI_SHIPPING_STORAGE:./.data/shipping-labels}
+  myntra:
+    # Myntra PPMP V4 integration. Nothing here is a secret; per-connection credentials are stored encrypted.
+    connect-timeout: 5s
+    read-timeout: ${KAINAZI_MYNTRA_READ_TIMEOUT:30s}
+    # Outbound requests per connection per minute. Excess calls wait up to rate-limit-max-wait, then fail with 429.
+    rate-limit-per-minute: ${KAINAZI_MYNTRA_RATE_LIMIT_PER_MINUTE:100}
+    rate-limit-max-wait: 5s
+    # SKUs per inventory call; values above 10 are clamped to 10 (Myntra limit from the integration assignment).
+    inventory-batch-size: ${KAINAZI_MYNTRA_INVENTORY_BATCH_SIZE:10}
+    token-refresh-skew: 60s
+    # Used when a connection has no processingSlaDefault. 3 is the value in the workbook sample.
+    default-processing-sla: 3
+    # Workbook staging host (plain HTTP). Only valid for MOCKIFY connections; PRODUCTION refuses it.
+    staging-base-url: http://pretrtest-neo.myntapi.com
+    # eventTime default for accept/reject (format yyyy-MM-dd HH:mm:ss). Timezone is an assumption, not verified.
+    event-time-zone: Asia/Kolkata
+    max-response-bytes: 10485760
+    max-callback-bytes: 1048576
+    # Optional SSRF guard: when non-empty, connection base URLs must use one of these hosts.
+    allowed-base-url-hosts: ${KAINAZI_MYNTRA_ALLOWED_HOSTS:}

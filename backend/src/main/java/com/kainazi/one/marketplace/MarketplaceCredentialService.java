@@ -20,12 +20,17 @@ public class MarketplaceCredentialService {
     private final ChannelConnectionService channels;
     private final CredentialCipher cipher;
     private final MarketplaceAdapterRegistry adapters;
+    private final java.util.List<MarketplaceCredentialEnricher> enrichers;
 
     public MarketplaceCredentialService(
-            ChannelConnectionService channels, CredentialCipher cipher, MarketplaceAdapterRegistry adapters) {
+            ChannelConnectionService channels,
+            CredentialCipher cipher,
+            MarketplaceAdapterRegistry adapters,
+            java.util.List<MarketplaceCredentialEnricher> enrichers) {
         this.channels = channels;
         this.cipher = cipher;
         this.adapters = adapters;
+        this.enrichers = enrichers;
     }
 
     @Transactional
@@ -48,7 +53,16 @@ public class MarketplaceCredentialService {
 
     @Transactional(readOnly = true)
     public String decryptCredentials(ChannelConnection connection) {
-        return cipher.decrypt(connection.getCredentialsCiphertext());
+        String json = cipher.decrypt(connection.getCredentialsCiphertext());
+        if (json == null) {
+            return null;
+        }
+        for (MarketplaceCredentialEnricher enricher : enrichers) {
+            if (enricher.supports(connection)) {
+                json = enricher.enrich(connection, json);
+            }
+        }
+        return json;
     }
 
     @Transactional

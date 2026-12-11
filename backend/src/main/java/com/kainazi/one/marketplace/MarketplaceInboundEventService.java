@@ -87,9 +87,40 @@ public class MarketplaceInboundEventService {
         return processEnvelope(connection, envelope, null);
     }
 
+    /** Event types ending with this suffix are durable raw captures with no defined processing/mapping. */
+    public static final String RAW_EVENT_SUFFIX = "_RAW";
+
+    /**
+     * Durable raw capture for marketplaces whose callback schema is not (yet) a verified contract.
+     * Works without a {@link TenantContext} (tenant comes from the already-authenticated connection),
+     * leaves the event in RECEIVED and never triggers order import.
+     */
+    @Transactional
+    public MarketplaceInboundEvent captureRaw(ChannelConnection connection, String eventType, String rawBody) {
+        if (eventType == null || !eventType.endsWith(RAW_EVENT_SUFFIX)) {
+            throw new IllegalArgumentException("Raw capture event types must end with " + RAW_EVENT_SUFFIX);
+        }
+        Instant now = Instant.now();
+        return events.save(new MarketplaceInboundEvent(
+                UUID.randomUUID(),
+                connection.getTenantId(),
+                connection.getId(),
+                connection.getChannelType().name(),
+                eventType,
+                null,
+                null,
+                now,
+                digest(rawBody),
+                truncatePayload(rawBody),
+                now));
+    }
+
     @Transactional
     public MarketplaceDtos.InboundEventResponse replay(UUID eventId) {
         MarketplaceInboundEvent event = require(eventId);
+        if (event.getEventType().endsWith(RAW_EVENT_SUFFIX)) {
+            throw new ApiException(409, "Raw captured events have no processing mapping and cannot be replayed");
+        }
         if (event.getProcessingStatus() != InboundEventStatus.FAILED
                 && event.getProcessingStatus() != InboundEventStatus.RECEIVED) {
             throw new ApiException(409, "Only failed or received events can be replayed");

@@ -38,6 +38,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
                         .permitAll()
+                        // Myntra pushes callbacks without our JWT; the controller authenticates via the
+                        // per-connection x-api-key and resolves the tenant from the connection itself.
+                        .requestMatchers(HttpMethod.POST, "/api/marketplace/myntra/callbacks/*")
+                        .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**")
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**")
