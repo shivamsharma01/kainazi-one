@@ -1,0 +1,69 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <a routerLink="/marketplace">Marketplace</a>
+    <a routerLink="/marketplace/myntra">Myntra</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Myntra PPMP V4</h1>
+      <p class="muted">
+        Select a tenant-owned Myntra channel connection. Simulator success is not production approval.
+      </p>
+    </div>
+    <a class="button secondary" routerLink="/channels/new">New channel</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading Myntra connections…</p>
+  } @else if (error()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (!connections().length) {
+    <section class="card">
+      <p class="muted">No MYNTRA channel connections yet. Create one under Channels with type MYNTRA.</p>
+      <a class="button" routerLink="/channels/new">Create connection</a>
+    </section>
+  } @else {
+    <section class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Auth</th>
+            <th>Sync health</th>
+            <th>Last sync</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (connection of connections(); track connection.id) {
+            <tr>
+              <td>{{ connection.displayName }}</td>
+              <td><span class="status">{{ connection.status }}</span></td>
+              <td><span class="status">{{ connection.authStatus }}</span></td>
+              <td>{{ connection.syncHealth }}</td>
+              <td>{{ connection.lastSyncAt || '—' }}</td>
+              <td>
+                <button type="button" (click)="open(connection)">Open</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>

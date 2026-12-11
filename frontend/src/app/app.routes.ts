@@ -184,6 +184,18 @@ export const routes: Routes = [
       import('./features/marketplace/marketplace-ops').then((m) => m.MarketplaceOpsPage),
   },
   {
+    path: 'marketplace/myntra',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/marketplace/myntra-list').then((m) => m.MyntraListPage),
+  },
+  {
+    path: 'marketplace/myntra/:connectionId',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/marketplace/myntra-detail').then((m) => m.MyntraDetailPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),

@@ -69,5 +69,6 @@ describe('MarketplaceOpsPage', () => {
     expect(el.textContent).toContain('MOCK');
     expect(el.textContent).toContain('ORDER_IMPORT');
     expect(el.querySelector('nav a[href="/marketplace"]')).toBeTruthy();
+    expect(el.querySelector('nav a[href="/marketplace/myntra"]')).toBeTruthy();
   });
 });

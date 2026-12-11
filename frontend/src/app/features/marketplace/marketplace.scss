@@ -110,3 +110,17 @@ button.secondary {
   border: 1px solid var(--line);
   font-size: 0.85rem;
 }
+
+pre {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  background: #f7f7f7;
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+  max-height: 320px;
+}
+
+.actions.card {
+  margin: 0;
+}

@@ -1,0 +1,591 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/products">Products</a>
+    <a routerLink="/warehouses">Warehouses</a>
+    <a routerLink="/inventory">Inventory</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <a routerLink="/shipping">Shipping</a>
+    <a routerLink="/returns">Returns</a>
+    <a routerLink="/channels">Channels</a>
+    <a routerLink="/marketplace">Marketplace</a>
+    <a routerLink="/marketplace/myntra">Myntra</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>{{ connection()?.displayName || 'Myntra connection' }}</h1>
+      <p class="muted">
+        PPMP V4 · Environment
+        <span class="status">{{ credentials()?.environment || 'unknown' }}</span>
+        · Auth
+        <span class="status">{{ connection()?.authStatus || '—' }}</span>
+      </p>
+    </div>
+    <a class="button secondary" routerLink="/marketplace/myntra">All Myntra connections</a>
+  </div>
+
+  @if (loading()) {
+    <p class="card" role="status">Loading Myntra integration…</p>
+  } @else if (error() && !connection()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else {
+    <nav class="actions card" aria-label="Myntra sections">
+      <button type="button" [class.secondary]="tab() !== 'dashboard'" (click)="setTab('dashboard')">Dashboard</button>
+      <button type="button" [class.secondary]="tab() !== 'config'" (click)="setTab('config')">Configuration</button>
+      <button type="button" [class.secondary]="tab() !== 'inventory'" (click)="setTab('inventory')">Inventory</button>
+      <button type="button" [class.secondary]="tab() !== 'orders'" (click)="setTab('orders')">Orders &amp; packets</button>
+      @if (isMockify()) {
+        <button type="button" [class.secondary]="tab() !== 'simulator'" (click)="setTab('simulator')">
+          Mockify testing
+        </button>
+      }
+    </nav>
+
+    @if (message()) {
+      <p class="card ok" role="status">{{ message() }}</p>
+    }
+    @if (error()) {
+      <p class="card error" role="alert">{{ error() }}</p>
+    }
+    @if (productionBlocked()) {
+      <p class="card error" role="alert">
+        PRODUCTION is selected but productionBaseUrlConfigured is false. Activation requires a verified partner URL.
+      </p>
+    }
+
+    @if (tab() === 'dashboard') {
+      <section class="card">
+        <h2>Connection health</h2>
+        <table>
+          <tbody>
+            <tr>
+              <th>Environment</th>
+              <td>{{ credentials()?.environment || '—' }}</td>
+            </tr>
+            <tr>
+              <th>Base URL</th>
+              <td>{{ credentials()?.baseUrl || '—' }}</td>
+            </tr>
+            <tr>
+              <th>Access token</th>
+              <td>{{ credentials()?.accessTokenPresent ? 'Present (masked)' : 'Missing' }}</td>
+            </tr>
+            <tr>
+              <th>Token expires</th>
+              <td>{{ credentials()?.tokenExpiresAt || '—' }}</td>
+            </tr>
+            <tr>
+              <th>Last inventory success</th>
+              <td>{{ lastInventorySync() }}</td>
+            </tr>
+            <tr>
+              <th>Failed / retrying ops</th>
+              <td>{{ failedOps() }}</td>
+            </tr>
+            <tr>
+              <th>Order links</th>
+              <td>{{ links().length }}</td>
+            </tr>
+            <tr>
+              <th>Packet refs</th>
+              <td>{{ packets().length }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>Recent sync operations</h2>
+        @if (!syncPage()?.items?.length) {
+          <p class="muted">No sync history yet.</p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Operation</th>
+                <th>Status</th>
+                <th>Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (op of syncPage()!.items; track op.id) {
+                <tr>
+                  <td>{{ op.createdAt }}</td>
+                  <td>{{ op.operationType }}</td>
+                  <td><span class="status">{{ op.status }}</span></td>
+                  <td>{{ op.resultSummary || op.lastErrorMessage || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <section class="card">
+        <h2>Inbound callbacks</h2>
+        <p class="muted">
+          Raw events are stored durably. Event-to-order mapping stays blocked until Myntra supplies verified callback
+          schemas.
+        </p>
+        @if (!eventPage()?.items?.length) {
+          <p class="muted">No inbound events yet.</p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th>Received</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Error</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (event of eventPage()!.items; track event.id) {
+                <tr>
+                  <td>{{ event.receivedAt }}</td>
+                  <td>{{ event.eventType }}</td>
+                  <td><span class="status">{{ event.processingStatus }}</span></td>
+                  <td>{{ event.processingError || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+    }
+
+    @if (tab() === 'config') {
+      <section class="card">
+        <h2>Credentials</h2>
+        @if (!isOwner()) {
+          <p class="muted">Only OWNER can view or edit Myntra credentials.</p>
+        } @else {
+          <p class="muted">
+            Secrets are encrypted with CredentialCipher. Only masked values are shown after save.
+            @if (credentials()?.secretKeyConfigured) {
+              Current secret: {{ credentials()?.secretKeyMasked }}
+            }
+          </p>
+          <label>
+            Merchant ID
+            <input name="merchantId" [(ngModel)]="form.merchantId" autocomplete="off" />
+          </label>
+          <label>
+            Secret key
+            <input
+              name="secretKey"
+              type="password"
+              [(ngModel)]="form.secretKey"
+              autocomplete="new-password"
+              placeholder="Leave blank to keep existing"
+            />
+          </label>
+          <label>
+            Environment
+            <select name="environment" [(ngModel)]="form.environment">
+              <option value="MOCKIFY">MOCKIFY / STAGING</option>
+              <option value="PRODUCTION">PRODUCTION</option>
+            </select>
+          </label>
+          <label>
+            Partner API base URL
+            <input name="baseUrl" [(ngModel)]="form.baseUrl" />
+          </label>
+          <label>
+            Mockify base URL (optional, separate host)
+            <input name="mockifyBaseUrl" [(ngModel)]="form.mockifyBaseUrl" />
+          </label>
+          <label>
+            Production base URL
+            <input name="productionBaseUrl" [(ngModel)]="form.productionBaseUrl" />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="productionBaseUrlConfigured"
+              [(ngModel)]="form.productionBaseUrlConfigured"
+            />
+            Production base URL verified (required to use PRODUCTION)
+          </label>
+          <label>
+            Partner store (x-partner-store)
+            <input name="partnerStore" [(ngModel)]="form.partnerStore" />
+          </label>
+          <label>
+            mocking-partner-name (stage only)
+            <input name="mockingPartnerName" [(ngModel)]="form.mockingPartnerName" />
+          </label>
+          <label>
+            Callback API key
+            <input
+              name="callbackApiKey"
+              type="password"
+              [(ngModel)]="form.callbackApiKey"
+              autocomplete="new-password"
+              placeholder="Leave blank to keep existing"
+            />
+          </label>
+          <label>
+            Inventory available mode
+            <select name="inventoryAvailableMode" [(ngModel)]="form.inventoryAvailableMode">
+              <option value="ON_HAND_MINUS_RESERVED">ON_HAND_MINUS_RESERVED</option>
+              <option value="ON_HAND">ON_HAND</option>
+            </select>
+          </label>
+          <label>
+            Default processing SLA
+            <input
+              name="processingSlaDefault"
+              type="number"
+              [(ngModel)]="form.processingSlaDefault"
+            />
+          </label>
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="saveCredentials()">Save credentials</button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="generateToken()">
+              Generate token
+            </button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="refreshToken()">
+              Refresh token
+            </button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (tab() === 'inventory') {
+      <section class="card">
+        <h2>Inventory update</h2>
+        <p class="muted">
+          Quantities may be left blank to derive from internal stock using the connection's inventoryAvailableMode.
+          Batches default to 10 SKUs / call.
+        </p>
+        @for (item of inventoryItems; track $index) {
+          <div class="actions">
+            <label>
+              SKU
+              <input [(ngModel)]="item.sku" name="invSku{{ $index }}" />
+            </label>
+            <label>
+              Store code
+              <input [(ngModel)]="item.storeCode" name="invStore{{ $index }}" />
+            </label>
+            <label>
+              Quantity
+              <input type="number" [(ngModel)]="item.quantity" name="invQty{{ $index }}" />
+            </label>
+            <label>
+              Processing SLA
+              <input type="number" [(ngModel)]="item.processingSla" name="invSla{{ $index }}" />
+            </label>
+          </div>
+        }
+        <label>
+          <input type="checkbox" [(ngModel)]="inventoryAsync" name="inventoryAsync" />
+          Asynchronous update
+        </label>
+        <div class="actions">
+          <button type="button" class="secondary" (click)="addInventoryRow()">Add row</button>
+          <button type="button" [disabled]="busy()" (click)="submitInventory()">Submit inventory</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Inventory search</h2>
+        <label>
+          SKUs (comma-separated)
+          <input [(ngModel)]="searchSkus" name="searchSkus" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="searchInventory()">Search</button>
+      </section>
+
+      <section class="card">
+        <h2>SKU / warehouse setup</h2>
+        <label>
+          SKU
+          <input [(ngModel)]="skuSetup" name="skuSetup" />
+        </label>
+        <label>
+          Price
+          <input type="number" [(ngModel)]="skuPrice" name="skuPrice" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="submitSkuSetup()">Upsert SKU</button>
+        <label>
+          Warehouse name
+          <input [(ngModel)]="warehouseName" name="warehouseName" />
+        </label>
+        <label>
+          SKUs for warehouse
+          <input [(ngModel)]="warehouseSkus" name="warehouseSkus" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="submitWarehouseSetup()">Upsert warehouse</button>
+      </section>
+    }
+
+    @if (tab() === 'orders') {
+      <section class="card">
+        <h2>Order retrieval &amp; link</h2>
+        <label>
+          Seller order ID
+          <input [(ngModel)]="sellerOrderId" name="sellerOrderId" />
+        </label>
+        <label>
+          Internal order ID (for link)
+          <input [(ngModel)]="linkOrderId" name="linkOrderId" />
+        </label>
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="retrieveOrder()">Retrieve order</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="linkOrder()">Link order</button>
+        </div>
+        @if (links().length) {
+          <table>
+            <thead>
+              <tr>
+                <th>Seller order</th>
+                <th>Internal order</th>
+                <th>Linked</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (link of links(); track link.id) {
+                <tr>
+                  <td>{{ link.sellerOrderId }}</td>
+                  <td>{{ link.orderId }}</td>
+                  <td>{{ link.createdAt }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <section class="card">
+        <h2>Ready to dispatch</h2>
+        <p class="muted">PPMP proceeds to packing/RTD without OMNI-style acceptance.</p>
+        <label>
+          Warehouse
+          <input [(ngModel)]="rtdWarehouse" name="rtdWarehouse" />
+        </label>
+        <label>
+          <input type="checkbox" [(ngModel)]="sellerInvoice" name="sellerInvoice" />
+          Seller-generated invoice mode
+        </label>
+        @for (line of rtdLines; track $index) {
+          <div class="actions">
+            <label>
+              Seller order ID
+              <input [(ngModel)]="line.sellerOrderId" name="rtdSeller{{ $index }}" />
+            </label>
+            <label>
+              Order line ID
+              <input [(ngModel)]="line.orderLineId" name="rtdLine{{ $index }}" />
+            </label>
+            @if (sellerInvoice) {
+              <label>
+                Invoice #
+                <input [(ngModel)]="line.invoiceNumber" name="rtdInv{{ $index }}" />
+              </label>
+              <label>
+                Invoice date
+                <input [(ngModel)]="line.invoiceDate" name="rtdInvDate{{ $index }}" />
+              </label>
+              <label>
+                Unit total
+                <input type="number" [(ngModel)]="line.unitTotalAmount" name="rtdAmt{{ $index }}" />
+              </label>
+              <label>
+                Tax rate
+                <input type="number" [(ngModel)]="line.taxRate" name="rtdTaxRate{{ $index }}" />
+              </label>
+              <label>
+                Tax type
+                <input [(ngModel)]="line.taxType" name="rtdTaxType{{ $index }}" />
+              </label>
+              <label>
+                Unit tax
+                <input type="number" [(ngModel)]="line.unitTaxAmount" name="rtdUnitTax{{ $index }}" />
+              </label>
+              <label>
+                Taxable
+                <input type="number" [(ngModel)]="line.unitTaxableAmount" name="rtdTaxable{{ $index }}" />
+              </label>
+            }
+          </div>
+        }
+        <div class="actions">
+          <button type="button" class="secondary" (click)="addRtdLine()">Add line</button>
+          <button type="button" [disabled]="busy()" (click)="submitRtd()">Submit RTD</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Ready to ship / cancel</h2>
+        <label>
+          Tracking number
+          <input [(ngModel)]="trackingNumber" name="trackingNumber" />
+        </label>
+        <button type="button" [disabled]="busy()" (click)="submitReadyToShip()">Ready to ship</button>
+        <label>
+          Cancel order line ID
+          <input [(ngModel)]="cancelLineId" name="cancelLineId" />
+        </label>
+        <label>
+          Comment
+          <input [(ngModel)]="cancelComment" name="cancelComment" />
+        </label>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancelItems()">
+          Seller cancel items
+        </button>
+      </section>
+
+      <section class="card">
+        <h2>Packets &amp; documents</h2>
+        <label>
+          Packet ID
+          <input [(ngModel)]="packetId" name="packetId" />
+        </label>
+        <label>
+          Tracking (register)
+          <input [(ngModel)]="registerTracking" name="registerTracking" />
+        </label>
+        <label>
+          Internal order ID (register)
+          <input [(ngModel)]="registerOrderId" name="registerOrderId" />
+        </label>
+        <div class="actions">
+          <button type="button" class="secondary" [disabled]="busy()" (click)="registerPacket()">Register packet</button>
+          <button type="button" [disabled]="busy()" (click)="fetchPacket()">Get packet</button>
+          <button type="button" [disabled]="busy()" (click)="fetchInvoice()">Download invoice</button>
+          <button type="button" [disabled]="busy()" (click)="fetchLabel()">Download shipping label</button>
+        </div>
+        @if (packets().length) {
+          <table>
+            <thead>
+              <tr>
+                <th>Packet</th>
+                <th>Tracking</th>
+                <th>Status</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (packet of packets(); track packet.id) {
+                <tr>
+                  <td>{{ packet.packetId }}</td>
+                  <td>{{ packet.trackingNumber || '—' }}</td>
+                  <td><span class="status">{{ packet.status }}</span></td>
+                  <td>{{ packet.updatedAt }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+    }
+
+    @if (tab() === 'simulator') {
+      @if (!isMockify()) {
+        <section class="card error">
+          <h2>Simulator unavailable</h2>
+          <p>Mockify controls are hidden for PRODUCTION connections.</p>
+        </section>
+      } @else {
+        <section class="card">
+          <h2>Mockify testing console</h2>
+          <p class="muted">
+            STAGING only. These operations generate test traffic via Mockify and are not production marketplace APIs.
+            Assignment Update is unavailable per workbook.
+          </p>
+          <label>
+            Callback URL (pushed to Mockify endpoint.url)
+            <input [(ngModel)]="callbackUrl" name="callbackUrl" />
+          </label>
+          <label>
+            Callback x-api-key header value
+            <input [(ngModel)]="callbackApiKeyHeader" name="callbackApiKeyHeader" autocomplete="off" />
+          </label>
+          <label>
+            SKUs
+            <input [(ngModel)]="mockSkus" name="mockSkus" />
+          </label>
+          <label>
+            Warehouse
+            <input [(ngModel)]="mockWarehouse" name="mockWarehouse" />
+          </label>
+          <label>
+            Processing time
+            <input type="number" [(ngModel)]="mockProcessingTime" name="mockProcessingTime" />
+          </label>
+          <button type="button" [disabled]="busy()" (click)="createMockOrder()">Create mock order</button>
+        </section>
+
+        <section class="card">
+          <h2>Post-pack simulator events</h2>
+          <label>
+            Packet ID
+            <input [(ngModel)]="simPacketId" name="simPacketId" />
+          </label>
+          <label>
+            Seller order ID
+            <input [(ngModel)]="simSellerOrderId" name="simSellerOrderId" />
+          </label>
+          <label>
+            Order line IDs (required for item cancellation)
+            <input [(ngModel)]="simOrderLineIds" name="simOrderLineIds" />
+          </label>
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="simPacket('shipped')">Shipped</button>
+            <button type="button" [disabled]="busy()" (click)="simPacket('delivered')">Delivered</button>
+            <button type="button" [disabled]="busy()" (click)="simPacket('lost')">Lost</button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="simItemCancel()">
+              Customer cancel
+            </button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="simOnHold()">On hold</button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="simUnhold()">Unhold</button>
+          </div>
+          <p class="muted">Shipped / Delivered / Lost always send orderLineIds as [].</p>
+        </section>
+
+        <section class="card">
+          <h2>Return / RTO simulator</h2>
+          <label>
+            Return ID (cus_…)
+            <input [(ngModel)]="simReturnId" name="simReturnId" />
+          </label>
+          <label>
+            RTV order line ID
+            <input [(ngModel)]="simRtvOrderLineId" name="simRtvOrderLineId" />
+          </label>
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="simRto()">RTO create</button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="simRtoUpdate()">RTO update</button>
+            <button type="button" [disabled]="busy()" (click)="simRtv()">RTV create</button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="simRtvUpdate()">RTV update</button>
+          </div>
+        </section>
+      }
+    }
+
+    @if (lastResult()) {
+      <section class="card">
+        <h2>Last provider result</h2>
+        <p>
+          Sync {{ lastResult()!.syncOperationId || '—' }} ·
+          <span class="status">{{ lastResult()!.syncStatus || '—' }}</span>
+          · HTTP {{ lastResult()!.httpStatus ?? '—' }}
+        </p>
+        @if (lastResult()!.notes?.length) {
+          <p class="muted">{{ lastResult()!.notes!.join(' · ') }}</p>
+        }
+        <pre>{{ resultPreview() }}</pre>
+      </section>
+    }
+  }
+</main>

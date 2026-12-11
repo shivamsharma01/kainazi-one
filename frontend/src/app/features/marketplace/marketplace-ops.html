@@ -11,6 +11,7 @@
     <a routerLink="/returns">Returns</a>
     <a routerLink="/channels">Channels</a>
     <a routerLink="/marketplace">Marketplace</a>
+    <a routerLink="/marketplace/myntra">Myntra</a>
     <button type="button" (click)="logout()">Sign out</button>
   </nav>
 </header>
@@ -20,11 +21,14 @@
     <div>
       <h1>Marketplace operations</h1>
       <p class="muted">
-        Integration foundation for sync history and inbound events. Real Myntra/Amazon/Flipkart APIs are stubbed until
-        official contracts are wired.
+        Integration foundation for sync history and inbound events. Myntra PPMP V4 uses the dedicated Myntra console;
+        Amazon and Flipkart remain stubbed until official contracts are wired.
       </p>
     </div>
-    <a class="button secondary" routerLink="/channels">Channel connections</a>
+    <div class="actions">
+      <a class="button" routerLink="/marketplace/myntra">Myntra PPMP V4</a>
+      <a class="button secondary" routerLink="/channels">Channel connections</a>
+    </div>
   </div>
 
   <section class="card">
@@ -54,7 +58,12 @@
         <tbody>
           @for (adapter of adapters(); track adapter.marketplaceCode) {
             <tr>
-              <td>{{ adapter.marketplaceCode }}</td>
+              <td>
+                {{ adapter.marketplaceCode }}
+                @if (adapter.marketplaceCode === 'MYNTRA') {
+                  <a routerLink="/marketplace/myntra">Open</a>
+                }
+              </td>
               <td>{{ adapter.integrationVersion }}</td>
               <td>{{ adapter.authenticationType }}</td>
               <td>{{ adapter.capabilities.join(', ') }}</td>
