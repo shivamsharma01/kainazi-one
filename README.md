@@ -6,7 +6,7 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 
 | Path | What |
 | --- | --- |
-| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1 and Phase 2 complete, Phase 3 order operations next |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–2 complete, Phase 3 order core in progress |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |
@@ -67,7 +67,7 @@ npx ng serve
 
 The dev server listens on `http://localhost:4200` and proxies `/api` to `http://localhost:8081`.
 
-Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Products for the catalog, Warehouses for locations, Inventory for stock balances and movements, and Channels for marketplace connection records. Endpoints are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+Open `http://localhost:4200/register` to create a company and its owner account. After signing in, open Products, Warehouses, Inventory, Orders, and Channels. Endpoints are described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tests
 
@@ -78,7 +78,7 @@ cd backend
 ./mvnw test
 ```
 
-The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration, including channel connections, the product catalog, warehouses, and inventory, on a clean database.
+The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration through orders (V6) on a clean database.
 
 Frontend tests:
 

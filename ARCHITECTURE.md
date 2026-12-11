@@ -1,6 +1,6 @@
 # Kainazi One architecture
 
-This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, warehouses, inventory, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
+This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, warehouses, inventory, orders, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
 
 ## Versions
 
@@ -15,7 +15,7 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, and inventory live in their own packages. Order, marketplace adapters, batch, fulfilment, document, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, and order management live in their own packages. Marketplace adapters, batch fulfilment workflows, documents, and automation packages are not part of this application yet.
 
 ## Repository layout
 
@@ -44,7 +44,8 @@ Base package: `com.kainazi.one`.
 | `channel` | Tenant-owned marketplace channel connection metadata. It does not call marketplace APIs or store credentials. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
-| `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation foundation for future orders. Does not synchronize marketplace inventory. |
+| `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
+| `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -61,13 +62,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/products` | Product list and search, product form, product details with SKUs, and SKU details with channel mappings |
 | `src/app/features/warehouses` | Warehouse list with search and status filter, create and edit form, details, and channel warehouse mappings |
 | `src/app/features/inventory` | Inventory balances, receive/issue/adjust forms, reservations, and movement history |
+| `src/app/features/orders` | Order list with filters and bulk actions, manual create form, and order detail with lifecycle actions |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__channel_connections.sql`, `V3__products.sql`, `V4__warehouses.sql`, and `V5__inventory.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V6__orders.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -83,6 +85,9 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql`, `V2__cha
 | `inventory_balances` | UUID id, tenant id, SKU id, warehouse id, on-hand quantity, reserved quantity, optimistic lock version, timestamps. Unique per tenant + SKU + warehouse. Available quantity is derived as on-hand minus reserved. |
 | `inventory_movements` | Immutable stock history: UUID id, tenant id, SKU id, warehouse id, balance id, movement type, quantity, on-hand and reserved before/after, optional reason and reference id, performing user id, created-at. No update or delete API. |
 | `inventory_reservations` | Reservation rows keyed by tenant, SKU, warehouse, and reference id. Active reservations are unique via a generated `active_ref` column so released references can be reused later. |
+| `orders` | Tenant order header: channel connection, optional external order id, internal number, source (`MANUAL`/`CHANNEL`), status, customer and address fields, decimal money totals, timestamps. |
+| `order_items` | Line items with SKU and warehouse, seller SKU code and product name snapshots, quantity, decimal prices, and line total. |
+| `order_status_history` | Immutable status transitions with previous/new status, reason, performing user, and timestamp. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -226,18 +231,77 @@ Unauthenticated requests return 401. A balance, SKU, warehouse, or reservation t
 
 ### Known limitations
 
-- Order management does not yet call reservation or `ORDER_DEDUCTION`.
 - Marketplace inventory synchronization (Myntra, Amazon, Flipkart) is out of scope.
 - There is no purchase-order, supplier, returns, or fulfillment stock flow yet.
-- Reservation UI is a foundation tester keyed by free-form reference ids, not orders.
+- Manual inventory reservation UI remains available for foundation testing; orders use the order UUID as the reservation reference.
+- `ORDER_DEDUCTION` is reserved for fulfilment and is not applied on confirmation.
+
+## Order management
+
+The `order` package owns `orders`, `order_items`, and `order_status_history`. Tenant id and performing user always come from the authenticated request context.
+
+### Model decisions
+
+- Every order, including manual ones, requires a tenant-owned channel connection so marketplace-imported and manual orders share one model.
+- Each line item requires a warehouse id so confirmation can reserve stock through `InventoryService`.
+- Product name and seller SKU code are snapshotted on the line item.
+- Monetary fields use `DECIMAL(19,2)` / `BigDecimal`. The API recalculates line totals, subtotal, and order total; client totals are not trusted.
+- Entity class is `SalesOrder` mapped to table `orders` (JPQL `Order` is reserved).
+
+### Lifecycle
+
+Statuses: `NEW`, `ON_HOLD`, `CONFIRMED`, `CANCELLED`.
+
+| From | To |
+| --- | --- |
+| NEW | ON_HOLD, CONFIRMED, CANCELLED |
+| ON_HOLD | NEW (reopen), CONFIRMED, CANCELLED |
+| CONFIRMED | CANCELLED |
+| CANCELLED | (none) |
+
+Dedicated endpoints perform transitions. There is no generic status update API. Every transition appends immutable history.
+
+### Inventory integration
+
+- Confirmation aggregates quantities by SKU + warehouse and calls `InventoryService.reserve` with reference id = order UUID.
+- Reservation runs in the same transaction as the status change. Failure rolls back both.
+- Hold does not reserve. Confirming from ON_HOLD reserves.
+- Cancelling a CONFIRMED order calls `InventoryService.releaseAllForReference`.
+- Release no longer requires an active SKU or warehouse so cancellations still work after archive/deactivation.
+- Duplicate confirmation is blocked by lifecycle rules and by rejecting when active reservations already exist for the order reference.
+
+### Bulk actions
+
+`POST /api/orders/bulk-action` accepts up to 50 order ids and action `CONFIRM`, `HOLD`, or `CANCEL`. Each order runs in its own transaction via a self-invoked service proxy. The response lists per-order success/failure and message. One failure does not roll back other successful orders.
+
+### APIs
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/orders?q=&status=&channelConnectionId=&source=&fromDate=&toDate=&sort=&page=&size=` | Authenticated owner or member |
+| GET | `/api/orders/{id}` | Authenticated owner or member |
+| POST | `/api/orders` | Authenticated owner or member (manual create, starts NEW) |
+| POST | `/api/orders/{id}/confirm` | Authenticated owner or member |
+| POST | `/api/orders/{id}/hold` | Authenticated owner or member |
+| POST | `/api/orders/{id}/reopen` | Authenticated owner or member (ON_HOLD → NEW) |
+| POST | `/api/orders/{id}/cancel` | Authenticated owner or member (reason required) |
+| GET | `/api/orders/{id}/history` | Authenticated owner or member |
+| POST | `/api/orders/bulk-action` | Authenticated owner or member |
+
+### Known limitations
+
+- No marketplace order import, polling, or webhooks.
+- No shipping, packing, invoices, labels, or returns.
+- CHANNEL source is modeled for future imports; the create API currently creates MANUAL orders only.
+- Confirmation reserves stock but does not deduct on-hand (`ORDER_DEDUCTION` deferred to fulfilment).
 
 ## Testing
 
-- Backend unit tests cover token creation, password rules, slug suffixing, channel creation, updates, status rules, validation, duplicate marketplace accounts, product and SKU validation, seller SKU uniqueness, product update and archive, mapping creation, duplicate external SKUs, invalid mapping relationships, warehouse creation and updates, duplicate warehouse codes, warehouse status changes, warehouse mapping creation, duplicate external warehouse ids, cross-tenant mapping validation, available quantity calculation, stock receipt/issue/adjustment, reservation and release, insufficient stock, invalid quantities, archived SKU rejection, inactive warehouse rejection, tenant ownership validation, and duplicate reservation handling.
-- Spring Boot tests with Testcontainers MySQL apply Flyway on a clean database. They cover identity flows, channel isolation, product catalog isolation, warehouse isolation, and inventory flows including balance creation, movement history, reservation lifecycle, concurrent reservation races, owner and member access, unauthorized access, and tenant isolation.
-- Frontend Vitest tests cover the auth guard, login form validation, channel and product flows, warehouse listing with search and status filters, warehouse form validation and editing, warehouse status confirmation, warehouse mapping creation and editing, inventory list filters and loading or error states, stock adjustment validation and submission, reservation and release flows, movement history filters, and inventory route protection.
+- Backend unit tests cover identity, channels, products, warehouses, inventory, order money calculations, status transitions, creation, confirmation reservation, insufficient stock, cancellation release, duplicate confirmation, hold-then-confirm, and bulk result aggregation.
+- Spring Boot tests with Testcontainers MySQL apply Flyway through V6. They cover tenant isolation and order confirmation/cancellation/bulk flows against real MySQL transactions.
+- Frontend Vitest tests cover auth, channels, products, warehouses, inventory, order list filters and bulk results, create validation, detail lifecycle actions, and order route protection.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Order ingest, batches, tag loops, packing, documents, manifests, marketplace adapters, OAuth, credential storage, product publication, and marketplace inventory synchronization are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.
+Marketplace order ingest, adapters, OAuth, credential storage, product publication, marketplace inventory synchronization, packing, documents, manifests, and returns are not implemented. Those capabilities should follow the module boundaries in the architecture decision document when they are implemented.

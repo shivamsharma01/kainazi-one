@@ -19,11 +19,16 @@ This roadmap records the planned build order. Completed items are in the reposit
 
 ## Phase 3 – Order operations
 
-- Order ingestion
-- Unified order model
-- Order lifecycle management
-- Order-driven inventory reservation and deduction
-- Bulk order processing
+**Status:** In progress
+
+Completed:
+
+- Order Management Core (unified order model, lifecycle, inventory reservation on confirm, bulk actions)
+
+Next:
+
+- Marketplace order ingestion / channel adapters
+- Order-driven stock deduction at fulfilment
 - Batch management
 - Consolidated picklists
 - Channel inventory mapping / marketplace stock sync
