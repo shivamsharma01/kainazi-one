@@ -1,13 +1,15 @@
 package com.kainazi.one.marketplace;
 
 import com.kainazi.one.channel.ChannelConnection;
+import com.kainazi.one.orderops.OrderExceptionService;
+import com.kainazi.one.orderops.OrderExceptionType;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,11 +21,18 @@ public class MarketplaceSyncService {
 
     private final MarketplaceSyncOperationRepository operations;
     private final MarketplaceSyncAttemptRepository attempts;
+    private final MarketplaceSyncTx syncTx;
+    private final OrderExceptionService exceptions;
 
     public MarketplaceSyncService(
-            MarketplaceSyncOperationRepository operations, MarketplaceSyncAttemptRepository attempts) {
+            MarketplaceSyncOperationRepository operations,
+            MarketplaceSyncAttemptRepository attempts,
+            MarketplaceSyncTx syncTx,
+            @Lazy OrderExceptionService exceptions) {
         this.operations = operations;
         this.attempts = attempts;
+        this.syncTx = syncTx;
+        this.exceptions = exceptions;
     }
 
     @Transactional(readOnly = true)
@@ -66,76 +75,64 @@ public class MarketplaceSyncService {
                 .filter(op -> op.getStatus() == SyncStatus.SUCCEEDED);
     }
 
-    @Transactional
+    /**
+     * Persists PENDING→PROCESSING (with lease) in an independent transaction, then returns.
+     * Callers must run external HTTP outside any long-lived DB transaction and finish via {@link #complete}.
+     */
     public MarketplaceSyncOperation begin(
             ChannelConnection connection,
             SyncOperationType type,
             SyncDirection direction,
             String idempotencyKey,
             String correlationId) {
-        Optional<MarketplaceSyncOperation> existing =
-                operations.findByTenantIdAndIdempotencyKey(TenantContext.tenantId(), idempotencyKey);
-        if (existing.isPresent()) {
-            MarketplaceSyncOperation op = existing.get();
-            if (op.getStatus() == SyncStatus.SUCCEEDED) {
-                return op;
-            }
-            if (op.getStatus() == SyncStatus.PROCESSING) {
-                throw new ApiException(409, "Sync operation is already processing");
-            }
-        }
-        Instant now = Instant.now();
-        MarketplaceSyncOperation operation = existing.orElseGet(() -> operations.save(new MarketplaceSyncOperation(
-                UUID.randomUUID(),
-                TenantContext.tenantId(),
-                connection.getId(),
-                connection.getChannelType().name(),
-                type,
-                direction,
-                correlationId,
-                idempotencyKey,
-                now)));
-        operation.markProcessing(now);
-        operations.save(operation);
-        attempts.save(new MarketplaceSyncAttempt(
-                UUID.randomUUID(),
-                TenantContext.tenantId(),
-                operation.getId(),
-                operation.getAttemptCount(),
-                now));
-        return operation;
+        return syncTx.beginCommitted(
+                connection, type, direction, idempotencyKey, correlationId, UUID.randomUUID().toString());
     }
 
     /**
-     * Failure bookkeeping (attempt/operation FAILED rows) must survive the rethrown exception when this is
-     * the outermost transaction, hence noRollbackFor. Callers that are themselves transactional still roll back.
+     * Runs work outside the bookkeeping transactions. SUCCESS/FAILED are committed in separate
+     * {@code REQUIRES_NEW} transactions so external failures never erase operation history.
+     *
+     * <p>Expired PROCESSING leases are recovered to RETRY_SCHEDULED/FAILED via {@link MarketplaceSyncTx};
+     * reclaiming for a new attempt requires an explicit API retry with the same idempotency key.
+     * Lease expiry alone never re-invokes a non-idempotent external call.
      */
-    @Transactional(noRollbackFor = RuntimeException.class)
     public <T> T complete(
             MarketplaceSyncOperation operation,
             Function<MarketplaceSyncAttempt, T> work,
             Function<T, String> summaryFn) {
+        if (operation.getStatus() == SyncStatus.SUCCEEDED) {
+            throw new ApiException(409, "Sync operation already succeeded");
+        }
+        if (operation.getStatus() != SyncStatus.PROCESSING) {
+            throw new ApiException(409, "Sync operation is not processing");
+        }
         MarketplaceSyncAttempt attempt = currentAttempt(operation);
         try {
             T result = work.apply(attempt);
-            Instant now = Instant.now();
             String summary = summaryFn.apply(result);
-            attempt.markSucceeded(summary, now);
-            attempts.save(attempt);
-            operation.markSucceeded(summary, now);
-            operations.save(operation);
+            syncTx.markSucceeded(operation.getId(), operation.getAttemptCount(), summary);
+            operation.markSucceeded(summary, java.time.Instant.now());
             return result;
         } catch (RuntimeException ex) {
-            Instant now = Instant.now();
             boolean retryable = isRetryable(ex);
             String code = ex instanceof ApiException api ? String.valueOf(api.getStatus()) : "ERROR";
             String message = sanitize(ex.getMessage());
-            attempt.markFailed(code, message, retryable, now);
-            attempts.save(attempt);
-            operation.markFailed(code, message, retryable, now);
-            operations.save(operation);
+            syncTx.markFailed(operation.getId(), operation.getAttemptCount(), code, message, retryable);
+            operation.markFailed(code, message, retryable, java.time.Instant.now());
+            exceptions.ensureOpenForSource(
+                    OrderExceptionType.MARKETPLACE_SYNC_FAILED,
+                    null,
+                    operation.getChannelConnectionId(),
+                    "sync:" + operation.getId(),
+                    "Marketplace " + operation.getOperationType() + " failed: " + message);
             throw ex;
         }
+    }
+
+    /** Recovers a single abandoned PROCESSING operation after its lease expires (no external retry). */
+    public boolean recoverAbandoned(UUID operationId) {
+        return syncTx.expireAbandonedLease(operationId);
     }
 
     private MarketplaceSyncAttempt currentAttempt(MarketplaceSyncOperation operation) {
@@ -159,7 +156,11 @@ public class MarketplaceSyncService {
             return "Marketplace sync failed";
         }
         String lower = message.toLowerCase();
-        if (lower.contains("authorization") || lower.contains("apikey") || lower.contains("password") || lower.contains("secret")) {
+        if (lower.contains("authorization")
+                || lower.contains("apikey")
+                || lower.contains("password")
+                || lower.contains("secret")
+                || lower.contains("token")) {
             return "Marketplace sync failed (details redacted)";
         }
         return message.length() > 500 ? message.substring(0, 500) : message;

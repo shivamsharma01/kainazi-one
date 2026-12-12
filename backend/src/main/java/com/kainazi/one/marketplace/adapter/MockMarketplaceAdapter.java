@@ -138,6 +138,9 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
     @Override
     public OutboundResult pushInventory(String credentialsJson, List<InventoryUpdate> updates) {
         requireAuth(credentialsJson);
+        if (credentialsJson != null && credentialsJson.contains("\"failInventory\":true")) {
+            return new OutboundResult(false, true, "MOCK_FAIL", "Mock inventory push failed");
+        }
         return new OutboundResult(true, false, null, null);
     }
 

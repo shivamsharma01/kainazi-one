@@ -204,6 +204,14 @@ class MarketplaceFlowTest {
         mockMvc.perform(get("/api/orders?source=CHANNEL").header("Authorization", "Bearer " + seller.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(0)));
+
+        // Failed import must leave a durable FAILED/RETRY_SCHEDULED sync row (not rolled back).
+        mockMvc.perform(get("/api/marketplace/sync-operations?channelConnectionId=" + connectionId)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].status").value(org.hamcrest.Matchers.anyOf(
+                        org.hamcrest.Matchers.is("FAILED"), org.hamcrest.Matchers.is("RETRY_SCHEDULED"))));
     }
 
     @Test

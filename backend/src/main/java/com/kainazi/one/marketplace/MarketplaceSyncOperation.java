@@ -53,6 +53,12 @@ public class MarketplaceSyncOperation {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "processing_lease_expires_at")
+    private Instant processingLeaseExpiresAt;
+
+    @Column(name = "processing_owner", length = 80)
+    private String processingOwner;
+
     @Column(name = "last_error_code", length = 80)
     private String lastErrorCode;
 
@@ -107,17 +113,27 @@ public class MarketplaceSyncOperation {
     public int getAttemptCount() { return attemptCount; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getCompletedAt() { return completedAt; }
+    public Instant getProcessingLeaseExpiresAt() { return processingLeaseExpiresAt; }
+    public String getProcessingOwner() { return processingOwner; }
     public String getLastErrorCode() { return lastErrorCode; }
     public String getLastErrorMessage() { return lastErrorMessage; }
     public String getResultSummary() { return resultSummary; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    public void markProcessing(Instant at) {
+    public void markProcessing(Instant at, Instant leaseExpiresAt, String owner) {
         this.status = SyncStatus.PROCESSING;
         this.startedAt = at;
+        this.processingLeaseExpiresAt = leaseExpiresAt;
+        this.processingOwner = owner;
         this.attemptCount = this.attemptCount + 1;
+        this.completedAt = null;
         this.updatedAt = at;
+    }
+
+    /** @deprecated use {@link #markProcessing(Instant, Instant, String)} */
+    public void markProcessing(Instant at) {
+        markProcessing(at, at.plusSeconds(900), "legacy");
     }
 
     public void markSucceeded(String summary, Instant at) {
@@ -126,6 +142,8 @@ public class MarketplaceSyncOperation {
         this.lastErrorCode = null;
         this.lastErrorMessage = null;
         this.completedAt = at;
+        this.processingLeaseExpiresAt = null;
+        this.processingOwner = null;
         this.updatedAt = at;
     }
 
@@ -134,7 +152,21 @@ public class MarketplaceSyncOperation {
         this.lastErrorCode = truncate(errorCode, 80);
         this.lastErrorMessage = truncate(errorMessage);
         this.completedAt = at;
+        this.processingLeaseExpiresAt = null;
+        this.processingOwner = null;
         this.updatedAt = at;
+    }
+
+    public boolean leaseExpired(Instant now) {
+        return status == SyncStatus.PROCESSING
+                && processingLeaseExpiresAt != null
+                && !processingLeaseExpiresAt.isAfter(now);
+    }
+
+    /** Test/admin helper: shorten an active PROCESSING lease without starting a new attempt. */
+    public void overrideLeaseExpiresAt(Instant leaseExpiresAt) {
+        this.processingLeaseExpiresAt = leaseExpiresAt;
+        this.updatedAt = Instant.now();
     }
 
     private String truncate(String value) {

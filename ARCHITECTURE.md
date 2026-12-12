@@ -497,6 +497,15 @@ The `shipping` package extends the existing `shipments` row created on package d
 - Label bytes use `LabelStorage` (local directory `kainazi.shipping.storage-dir`). Clients never receive filesystem paths.
 - Providers today: `MANUAL` and `MOCK`. Real couriers can implement `CourierProvider` without changing fulfillment.
 
+### Marketplace sync and shipping reliability (Assignment H / V16)
+
+- **Sync transaction boundaries:** `MarketplaceSyncTx` commits PENDING→PROCESSING (with DB lease) and SUCCESS/FAILED in `REQUIRES_NEW` transactions. External HTTP runs outside those commits so FAILED history survives API errors. Outbound import/push services are not wrapped in a long outer DB transaction.
+- **PROCESSING lease:** `processing_lease_expires_at` / `processing_owner` (default 15 minutes). Concurrent claim of an active lease returns 409. Expired leases are recovered to `RETRY_SCHEDULED` with `LEASE_EXPIRED` **without** automatically re-invoking non-idempotent HTTP; a later API call with the same idempotency key starts a new attempt explicitly.
+- **Inbound events:** Persisted before processing; failures keep the row (`FAILED`). `ORDER_UPDATED` is `IGNORED` (unsupported — no verified payload→order mapping). Raw `*_RAW` captures stay receive-only. Replay is available for FAILED/RECEIVED/IGNORED and reuses order-import idempotency keys.
+- **Exceptions queue:** Actionable marketplace sync and courier booking failures open `order_exceptions` keyed by `source_reference` so retries do not duplicate OPEN rows.
+- **Tracking monotonicity:** Raw tracking events are retained; derived `shipments.status` only advances by `ShipmentStatusRank`. Stale events cannot reopen `CANCELLED`/`DELIVERED`. Missing timestamps do not affect rank (status rank + provider event id dedupe).
+- **Booking:** Idempotency keys are shipment-scoped (`ship:{shipmentId}:…`). Failures persist via `ShippingBookingTx`. Rebook allowed from `FAILED`/`CANCELLED` (not after `DELIVERED`). Labels are idempotent per `booking_version`; a new successful book increments the version and supersedes prior labels for generation.
+
 ### APIs
 
 | Method | Path | Access |
@@ -578,7 +587,7 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V15**.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, marketplace/shipping reliability (sync leases, inbound durability, tracking monotonicity, booking idempotency), Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V16**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.

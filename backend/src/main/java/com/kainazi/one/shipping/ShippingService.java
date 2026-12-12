@@ -18,6 +18,8 @@ import com.kainazi.one.shipping.provider.CourierProvider;
 import com.kainazi.one.shipping.provider.CourierProviderRegistry;
 import com.kainazi.one.shipping.provider.MockCourierProvider;
 import com.kainazi.one.shipping.storage.LabelStorage;
+import com.kainazi.one.orderops.OrderExceptionService;
+import com.kainazi.one.orderops.OrderExceptionType;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.time.Instant;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +47,8 @@ public class ShippingService {
     private final ShipmentLabelRepository labels;
     private final ShipmentTrackingEventRepository trackingEvents;
     private final LabelStorage labelStorage;
+    private final ShippingBookingTx bookingTx;
+    private final OrderExceptionService exceptions;
 
     public ShippingService(
             ShipmentRepository shipments,
@@ -55,7 +60,9 @@ public class ShippingService {
             ShippingProviderRequestRepository providerRequests,
             ShipmentLabelRepository labels,
             ShipmentTrackingEventRepository trackingEvents,
-            LabelStorage labelStorage) {
+            LabelStorage labelStorage,
+            ShippingBookingTx bookingTx,
+            @Lazy OrderExceptionService exceptions) {
         this.shipments = shipments;
         this.fulfillments = fulfillments;
         this.orders = orders;
@@ -66,6 +73,8 @@ public class ShippingService {
         this.labels = labels;
         this.trackingEvents = trackingEvents;
         this.labelStorage = labelStorage;
+        this.bookingTx = bookingTx;
+        this.exceptions = exceptions;
     }
 
     @Transactional(readOnly = true)
@@ -74,14 +83,20 @@ public class ShippingService {
         return toDetail(shipment);
     }
 
-    @Transactional
+    /**
+     * Books a shipment. Booking failure rows are committed via {@link ShippingBookingTx} so they survive
+     * the ApiException rollback. Idempotency keys are scoped as {@code ship:{shipmentId}:{clientKey}}.
+     */
     public ShippingDtos.ShipmentShippingResponse book(UUID shipmentId, ShippingDtos.BookShipmentRequest request) {
         Shipment shipment = requireShipment(shipmentId);
-        String idempotencyKey = normalizeIdempotency(request.idempotencyKey(), "book-" + shipmentId);
+        String idempotencyKey = shipmentScopedKey(shipmentId, request.idempotencyKey(), "book");
         Optional<ShippingProviderRequest> existing = providerRequests.findByTenantIdAndOperationAndIdempotencyKey(
                 TenantContext.tenantId(), ShippingOperation.BOOK, idempotencyKey);
         if (existing.isPresent() && existing.get().isSuccess()) {
-            return toDetail(shipment);
+            if (!existing.get().getShipmentId().equals(shipmentId)) {
+                throw new ApiException(409, "Idempotency key is bound to a different shipment");
+            }
+            return toDetail(requireShipment(shipmentId));
         }
 
         requireBookable(shipment);
@@ -94,11 +109,9 @@ public class ShippingService {
             throw new ApiException(400, "Use manual booking for MANUAL provider");
         }
 
-        Instant now = Instant.now();
-        shipment.markBookingPending(config.getId(), config.getProviderCode().name(), now);
-        shipments.save(shipment);
+        bookingTx.markBookingPending(shipmentId, config.getId(), config.getProviderCode().name());
 
-        ShippingProviderRequest audit = existing.orElseGet(() -> providerRequests.save(new ShippingProviderRequest(
+        ShippingProviderRequest audit = existing.orElseGet(() -> bookingTx.saveRequest(new ShippingProviderRequest(
                 UUID.randomUUID(),
                 TenantContext.tenantId(),
                 shipmentId,
@@ -107,7 +120,7 @@ public class ShippingService {
                 ShippingOperation.BOOK,
                 idempotencyKey,
                 "book",
-                now)));
+                Instant.now())));
 
         FulfillmentDtos.FulfillmentResponse fulfillment = fulfillments.get(shipment.getFulfillmentId());
         OrderDtos.OrderResponse order = orders.get(fulfillment.orderId());
@@ -128,52 +141,50 @@ public class ShippingService {
                     order.shippingAddress().country(),
                     credentials));
         } catch (RuntimeException ex) {
-            shipment.applyBookingFailure(safeError(ex.getMessage()), Instant.now());
-            shipments.save(shipment);
-            audit.markFailure(safeError(ex.getMessage()), Instant.now());
-            providerRequests.save(audit);
+            String err = safeError(ex.getMessage());
+            bookingTx.markBookingFailure(shipmentId, audit.getId(), err);
+            exceptions.ensureOpenForSource(
+                    OrderExceptionType.FULFILLMENT_FAILED,
+                    fulfillment.orderId(),
+                    null,
+                    "ship-book:" + shipmentId,
+                    "Courier booking failed: " + err);
             throw new ApiException(502, "Courier booking failed");
         }
 
         if (!result.success()) {
-            shipment.applyBookingFailure(safeError(result.errorMessage()), Instant.now());
-            shipments.save(shipment);
-            audit.markFailure(safeError(result.errorMessage()), Instant.now());
-            providerRequests.save(audit);
+            String err = safeError(result.errorMessage());
+            bookingTx.markBookingFailure(shipmentId, audit.getId(), err);
+            exceptions.ensureOpenForSource(
+                    OrderExceptionType.FULFILLMENT_FAILED,
+                    fulfillment.orderId(),
+                    null,
+                    "ship-book:" + shipmentId,
+                    "Courier booking failed: " + err);
             throw new ApiException(502, result.errorMessage() == null ? "Courier booking failed" : result.errorMessage());
         }
 
-        Instant bookedAt = Instant.now();
-        shipment.applyBookingSuccess(
+        bookingTx.markBookingSuccess(
+                shipmentId,
+                audit.getId(),
                 config.getId(),
                 config.getProviderCode().name(),
                 result.providerBookingReference(),
                 result.trackingNumber(),
-                result.carrierName(),
-                bookedAt);
-        shipments.save(shipment);
-        audit.markSuccess("booked:" + result.trackingNumber(), bookedAt);
-        providerRequests.save(audit);
-        recordTracking(
-                shipment,
-                "book-" + shipment.getId(),
-                "BOOKED",
-                TrackingStatus.BOOKED,
-                "Shipment booked with " + config.getProviderCode(),
-                null,
-                bookedAt,
-                TrackingEventSource.API,
-                null);
-        return toDetail(shipment);
+                result.carrierName());
+        return toDetail(requireShipment(shipmentId));
     }
 
     @Transactional
     public ShippingDtos.ShipmentShippingResponse bookManual(UUID shipmentId, ShippingDtos.ManualBookRequest request) {
         Shipment shipment = requireShipment(shipmentId);
-        String idempotencyKey = normalizeIdempotency(request.idempotencyKey(), "manual-" + shipmentId);
+        String idempotencyKey = shipmentScopedKey(shipmentId, request.idempotencyKey(), "manual");
         Optional<ShippingProviderRequest> existing = providerRequests.findByTenantIdAndOperationAndIdempotencyKey(
                 TenantContext.tenantId(), ShippingOperation.BOOK, idempotencyKey);
         if (existing.isPresent() && existing.get().isSuccess()) {
+            if (!existing.get().getShipmentId().equals(shipmentId)) {
+                throw new ApiException(409, "Idempotency key is bound to a different shipment");
+            }
             return toDetail(shipment);
         }
         requireBookable(shipment);
@@ -196,7 +207,7 @@ public class ShippingService {
         providerRequests.save(audit);
         recordTracking(
                 shipment,
-                "manual-book-" + shipment.getId(),
+                "manual-book-" + shipment.getId() + "-v" + shipment.getBookingVersion(),
                 "BOOKED",
                 TrackingStatus.BOOKED,
                 "Manual AWB assigned",
@@ -210,6 +221,9 @@ public class ShippingService {
     @Transactional
     public ShippingDtos.ShipmentShippingResponse cancelBooking(UUID shipmentId) {
         Shipment shipment = requireShipment(shipmentId);
+        if ("DELIVERED".equalsIgnoreCase(shipment.getStatus())) {
+            throw new ApiException(409, "Cannot cancel booking after delivery");
+        }
         if (!"BOOKED".equals(shipment.getBookingStatus()) && !"FAILED".equals(shipment.getBookingStatus())) {
             throw new ApiException(409, "Shipment booking cannot be cancelled in status " + shipment.getBookingStatus());
         }
@@ -251,6 +265,11 @@ public class ShippingService {
         if (shipment.getProviderCode() == null) {
             throw new ApiException(409, "Shipment has no courier provider");
         }
+        Optional<ShipmentLabel> existingForBooking = labels.findFirstByTenantIdAndShipmentIdAndBookingVersionOrderByCreatedAtDesc(
+                TenantContext.tenantId(), shipmentId, shipment.getBookingVersion());
+        if (existingForBooking.isPresent()) {
+            return toLabel(existingForBooking.get());
+        }
         CourierProviderCode code = CourierProviderCode.valueOf(shipment.getProviderCode());
         CourierProvider provider = providers.require(code);
         if (!provider.supports(CourierCapability.LABEL)) {
@@ -282,6 +301,7 @@ public class ShippingService {
                 storageKey,
                 result.pdfBytes().length,
                 shipment.getProviderCode(),
+                shipment.getBookingVersion(),
                 TenantContext.userId(),
                 now));
         recordTracking(
@@ -444,17 +464,39 @@ public class ShippingService {
             case CANCELLED -> "CANCELLED";
             case UNKNOWN -> null;
         };
-        if (mapped != null) {
-            shipment.applyLogisticsStatus(mapped, at);
-            shipments.save(shipment);
+        if (mapped == null) {
+            return;
         }
+        // Keep raw history; only advance derived logistics status monotonically.
+        if (!ShipmentStatusRank.mayAdvance(shipment.getStatus(), status)) {
+            return;
+        }
+        // Do not reopen a cancelled booking via stale tracking.
+        if ("CANCELLED".equals(shipment.getBookingStatus())
+                && status != TrackingStatus.CANCELLED
+                && status != TrackingStatus.UNKNOWN) {
+            return;
+        }
+        shipment.applyLogisticsStatus(mapped, at);
+        shipments.save(shipment);
     }
 
     private void requireBookable(Shipment shipment) {
+        if ("DELIVERED".equalsIgnoreCase(shipment.getStatus())) {
+            throw new ApiException(409, "Cannot book a delivered shipment");
+        }
         String booking = shipment.getBookingStatus();
-        if (!"NOT_BOOKED".equals(booking) && !"FAILED".equals(booking)) {
+        // NOT_BOOKED / FAILED / CANCELLED may be (re)booked; BOOKED and PENDING may not.
+        if (!"NOT_BOOKED".equals(booking) && !"FAILED".equals(booking) && !"CANCELLED".equals(booking)) {
             throw new ApiException(409, "Shipment is not eligible for booking in status " + booking);
         }
+    }
+
+    /** Idempotency keys are always shipment-scoped to prevent cross-shipment replay. */
+    private String shipmentScopedKey(UUID shipmentId, String clientKey, String prefix) {
+        String raw = normalizeIdempotency(clientKey, prefix + "-" + shipmentId);
+        String scoped = "ship:" + shipmentId + ":" + raw;
+        return scoped.length() > 120 ? scoped.substring(0, 120) : scoped;
     }
 
     private Shipment requireShipment(UUID id) {

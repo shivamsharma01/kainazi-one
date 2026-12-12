@@ -54,6 +54,9 @@ public class Shipment {
     @Column(name = "booking_error", length = 500)
     private String bookingError;
 
+    @Column(name = "booking_version", nullable = false)
+    private int bookingVersion;
+
     @Column(name = "dispatched_at", nullable = false)
     private Instant dispatchedAt;
 
@@ -84,6 +87,7 @@ public class Shipment {
         this.trackingNumber = trackingNumber;
         this.status = "DISPATCHED";
         this.bookingStatus = "NOT_BOOKED";
+        this.bookingVersion = 0;
         this.dispatchedAt = dispatchedAt;
         this.createdAt = dispatchedAt;
         this.updatedAt = dispatchedAt;
@@ -165,6 +169,10 @@ public class Shipment {
         this.updatedAt = at;
     }
 
+    public int getBookingVersion() {
+        return bookingVersion;
+    }
+
     public void applyBookingSuccess(
             UUID courierConfigId,
             String providerCode,
@@ -182,6 +190,7 @@ public class Shipment {
         }
         this.bookedAt = at;
         this.bookingError = null;
+        this.bookingVersion = this.bookingVersion + 1;
         this.status = "BOOKED";
         this.updatedAt = at;
     }
@@ -198,6 +207,15 @@ public class Shipment {
         this.updatedAt = at;
     }
 
+    /** Clears courier booking so a new book can proceed after cancel or failure cleanup. */
+    public void resetBookingForRebook(Instant at) {
+        this.bookingStatus = "NOT_BOOKED";
+        this.providerBookingReference = null;
+        this.bookingError = null;
+        this.bookedAt = null;
+        this.updatedAt = at;
+    }
+
     public void applyLogisticsStatus(String status, Instant at) {
         this.status = status;
         this.updatedAt = at;
@@ -211,6 +229,7 @@ public class Shipment {
         this.carrierName = carrierName;
         this.bookedAt = at;
         this.bookingError = null;
+        this.bookingVersion = this.bookingVersion + 1;
         this.status = "BOOKED";
         this.updatedAt = at;
     }

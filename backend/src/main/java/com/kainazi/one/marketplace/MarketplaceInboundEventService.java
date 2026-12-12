@@ -7,7 +7,8 @@ import com.kainazi.one.marketplace.adapter.MarketplaceAdapterRegistry;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.InboundEventEnvelope;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.NormalizedOrder;
 import com.kainazi.one.marketplace.adapter.MockMarketplaceAdapter;
-import com.kainazi.one.order.OrderDtos;
+import com.kainazi.one.orderops.OrderExceptionService;
+import com.kainazi.one.orderops.OrderExceptionType;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.nio.charset.StandardCharsets;
@@ -16,9 +17,23 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Inbound marketplace events.
+ *
+ * <p>Lifecycle vocabulary:
+ * <ul>
+ *   <li><b>Received</b> — HTTP accepted and raw/sanitized payload persisted ({@link InboundEventStatus#RECEIVED}).</li>
+ *   <li><b>Authenticated</b> — caller/connection ownership verified before persistence (JWT or callback auth).</li>
+ *   <li><b>Persisted</b> — durable row exists; survives failed processing.</li>
+ *   <li><b>Processed</b> — supported handler completed ({@link InboundEventStatus#SUCCEEDED}).</li>
+ *   <li><b>Unsupported</b> — authenticated and persisted but no verified mapping ({@link InboundEventStatus#IGNORED}).</li>
+ *   <li><b>Failed</b> — processing threw; event retained for replay ({@link InboundEventStatus#FAILED}).</li>
+ * </ul>
+ */
 @Service
 public class MarketplaceInboundEventService {
 
@@ -26,25 +41,31 @@ public class MarketplaceInboundEventService {
     private final MarketplaceAdapterRegistry adapters;
     private final MarketplaceCredentialService credentials;
     private final MarketplaceInboundEventRepository events;
+    private final MarketplaceInboundEventTx eventTx;
     private final MarketplaceOrderIngestionService ingestion;
     private final MarketplaceSyncService syncs;
     private final MockMarketplaceAdapter mockAdapter;
+    private final OrderExceptionService exceptions;
 
     public MarketplaceInboundEventService(
             ChannelConnectionService channels,
             MarketplaceAdapterRegistry adapters,
             MarketplaceCredentialService credentials,
             MarketplaceInboundEventRepository events,
+            MarketplaceInboundEventTx eventTx,
             MarketplaceOrderIngestionService ingestion,
             MarketplaceSyncService syncs,
-            MockMarketplaceAdapter mockAdapter) {
+            MockMarketplaceAdapter mockAdapter,
+            @Lazy OrderExceptionService exceptions) {
         this.channels = channels;
         this.adapters = adapters;
         this.credentials = credentials;
         this.events = events;
+        this.eventTx = eventTx;
         this.ingestion = ingestion;
         this.syncs = syncs;
         this.mockAdapter = mockAdapter;
+        this.exceptions = exceptions;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +97,6 @@ public class MarketplaceInboundEventService {
      * Authenticated MOCK event path. Tenant ownership comes from the JWT + owned connection id,
      * never from an untrusted payload tenant field.
      */
-    @Transactional
     public MarketplaceDtos.InboundEventResponse ingestMockEvent(
             UUID connectionId, MarketplaceDtos.MockInboundEventRequest request) {
         ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);
@@ -125,20 +145,19 @@ public class MarketplaceInboundEventService {
                 now));
     }
 
-    @Transactional
     public MarketplaceDtos.InboundEventResponse replay(UUID eventId) {
         MarketplaceInboundEvent event = require(eventId);
         if (event.getEventType().endsWith(RAW_EVENT_SUFFIX)) {
             throw new ApiException(409, "Raw captured events have no processing mapping and cannot be replayed");
         }
         if (event.getProcessingStatus() != InboundEventStatus.FAILED
-                && event.getProcessingStatus() != InboundEventStatus.RECEIVED) {
-            throw new ApiException(409, "Only failed or received events can be replayed");
+                && event.getProcessingStatus() != InboundEventStatus.RECEIVED
+                && event.getProcessingStatus() != InboundEventStatus.IGNORED) {
+            throw new ApiException(409, "Only failed, received, or ignored events can be replayed");
         }
         ChannelConnection connection = channels.requireActiveOwnedEntity(event.getChannelConnectionId());
-        event.markProcessing(Instant.now());
-        events.save(event);
-        return processExisting(connection, event);
+        eventTx.markProcessing(event.getId());
+        return processExisting(connection, event.getId());
     }
 
     private MarketplaceDtos.InboundEventResponse processEnvelope(
@@ -156,10 +175,13 @@ public class MarketplaceInboundEventService {
                 if (dup.getProcessingStatus() == InboundEventStatus.PROCESSING) {
                     throw new ApiException(409, "Event is already processing");
                 }
+                // FAILED / RECEIVED / IGNORED: reuse row for replay-style processing
+                eventTx.markProcessing(dup.getId());
+                return processExisting(connection, dup.getId());
             }
         }
 
-        MarketplaceInboundEvent event = events.save(new MarketplaceInboundEvent(
+        MarketplaceInboundEvent event = eventTx.saveNew(new MarketplaceInboundEvent(
                 UUID.randomUUID(),
                 TenantContext.tenantId(),
                 connection.getId(),
@@ -171,17 +193,21 @@ public class MarketplaceInboundEventService {
                 digest(envelope.sanitizedPayload()),
                 truncatePayload(envelope.sanitizedPayload()),
                 now));
-        event.markProcessing(now);
-        events.save(event);
-        return processExisting(connection, event);
+        eventTx.markProcessing(event.getId());
+        return processExisting(connection, event.getId());
     }
 
-    private MarketplaceDtos.InboundEventResponse processExisting(
-            ChannelConnection connection, MarketplaceInboundEvent event) {
-        Instant now = Instant.now();
+    private MarketplaceDtos.InboundEventResponse processExisting(ChannelConnection connection, UUID eventId) {
+        MarketplaceInboundEvent event = require(eventId);
         try {
-            if ("ORDER_CREATED".equalsIgnoreCase(event.getEventType())
-                    || "ORDER_UPDATED".equalsIgnoreCase(event.getEventType())) {
+            if ("ORDER_UPDATED".equalsIgnoreCase(event.getEventType())) {
+                // No verified mapping from marketplace ORDER_UPDATED payloads to internal order transitions.
+                eventTx.markIgnored(
+                        eventId,
+                        "ORDER_UPDATED is unsupported: no verified payload-to-order mapping; preserved for audit");
+                return toResponse(require(eventId));
+            }
+            if ("ORDER_CREATED".equalsIgnoreCase(event.getEventType())) {
                 if (event.getExternalResourceId() == null || event.getExternalResourceId().isBlank()) {
                     throw new ApiException(422, "ORDER events require externalResourceId");
                 }
@@ -193,7 +219,11 @@ public class MarketplaceInboundEventService {
                         SyncDirection.INBOUND,
                         idempotencyKey,
                         event.getId().toString());
-                OrderDtos.OrderResponse order = syncs.complete(
+                if (operation.getStatus() == SyncStatus.SUCCEEDED) {
+                    eventTx.markSucceeded(eventId, operation.getId());
+                    return toResponse(require(eventId));
+                }
+                syncs.complete(
                         operation,
                         attempt -> {
                             MarketplaceAdapter adapter = adapters.require(connection.getChannelType());
@@ -203,16 +233,19 @@ public class MarketplaceInboundEventService {
                             return ingestion.ingestNormalized(connection, normalized);
                         },
                         o -> "Event imported order " + o.internalOrderNumber());
-                event.markSucceeded(operation.getId(), Instant.now());
-                events.save(event);
-                return toResponse(event);
+                eventTx.markSucceeded(eventId, operation.getId());
+                return toResponse(require(eventId));
             }
-            event.markSucceeded(null, Instant.now());
-            events.save(event);
-            return toResponse(event);
+            eventTx.markIgnored(eventId, "Unsupported event type: " + event.getEventType());
+            return toResponse(require(eventId));
         } catch (RuntimeException ex) {
-            event.markFailed(ex.getMessage(), Instant.now());
-            events.save(event);
+            eventTx.markFailed(eventId, ex.getMessage());
+            exceptions.ensureOpenForSource(
+                    OrderExceptionType.INVALID_PAYLOAD,
+                    null,
+                    connection.getId(),
+                    "inbound:" + eventId,
+                    "Inbound event " + event.getEventType() + " failed: " + sanitize(ex.getMessage()));
             throw ex;
         }
     }
@@ -237,6 +270,13 @@ public class MarketplaceInboundEventService {
             return null;
         }
         return payload.length() > 4000 ? payload.substring(0, 4000) : payload;
+    }
+
+    private static String sanitize(String message) {
+        if (message == null || message.isBlank()) {
+            return "processing failed";
+        }
+        return message.length() > 200 ? message.substring(0, 200) : message;
     }
 
     private MarketplaceDtos.InboundEventResponse toResponse(MarketplaceInboundEvent event) {

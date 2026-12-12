@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MarketplaceOutboundSyncService {
@@ -36,7 +35,7 @@ public class MarketplaceOutboundSyncService {
         this.syncs = syncs;
     }
 
-    @Transactional
+    /** Not transactional: begin/complete use REQUIRES_NEW; HTTP must not hold a DB transaction. */
     public MarketplaceDtos.SyncOperationResponse pushInventory(
             UUID connectionId, MarketplaceDtos.PushInventoryRequest request) {
         ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);
@@ -74,7 +73,6 @@ public class MarketplaceOutboundSyncService {
         return syncs.get(operation.getId());
     }
 
-    @Transactional
     public MarketplaceDtos.SyncOperationResponse pushFulfillment(
             UUID connectionId, MarketplaceDtos.PushFulfillmentRequest request) {
         ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);
@@ -114,7 +112,6 @@ public class MarketplaceOutboundSyncService {
         return syncs.get(operation.getId());
     }
 
-    @Transactional
     public MarketplaceDtos.SyncOperationResponse pushShipment(
             UUID connectionId, String externalOrderId, String trackingNumber, String carrierName, String status) {
         ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);

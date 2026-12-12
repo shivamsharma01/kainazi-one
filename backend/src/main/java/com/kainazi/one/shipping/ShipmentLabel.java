@@ -36,6 +36,9 @@ public class ShipmentLabel {
     @Column(name = "provider_code", length = 32)
     private String providerCode;
 
+    @Column(name = "booking_version", nullable = false)
+    private int bookingVersion;
+
     @Column(name = "created_by_user_id", nullable = false, length = 36)
     private UUID createdByUserId;
 
@@ -54,6 +57,7 @@ public class ShipmentLabel {
             String storageKey,
             int byteSize,
             String providerCode,
+            int bookingVersion,
             UUID createdByUserId,
             Instant createdAt) {
         this.id = id;
@@ -64,6 +68,7 @@ public class ShipmentLabel {
         this.storageKey = storageKey;
         this.byteSize = byteSize;
         this.providerCode = providerCode;
+        this.bookingVersion = bookingVersion;
         this.createdByUserId = createdByUserId;
         this.createdAt = createdAt;
     }
@@ -76,6 +81,7 @@ public class ShipmentLabel {
     public String getStorageKey() { return storageKey; }
     public int getByteSize() { return byteSize; }
     public String getProviderCode() { return providerCode; }
+    public int getBookingVersion() { return bookingVersion; }
     public UUID getCreatedByUserId() { return createdByUserId; }
     public Instant getCreatedAt() { return createdAt; }
 }

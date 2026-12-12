@@ -139,12 +139,23 @@ The guide divides testing into **data preparation** then **order processing**. S
 
 The guide notes that **OMNI requires accepting an order, but PPMP may skip accept and call packing (RTD) directly**.
 This integration still exposes Accept (`#10`) and Reject (`#11`) because the workbook marks them CORE; callers choose
-whether to use them for PPMP.
+whether to use them for PPMP. **OMNI acceptance is not required for PPMP.**
+
+#### Internal order state (verified HTTP only)
+
+- Accept/reject HTTP contracts are workbook-verified. After a **successful** external accept/reject, if an explicit
+  `myntra_order_links` row maps `sellerOrderId` → internal order, the service confirms (from `NEW` / after hold release)
+  or cancels that order. No link → no internal transition.
+- Internal success is never recorded before the external call succeeds; sync SUCCESS/FAILED rows use independent
+  transactions (`MarketplaceSyncTx`).
+- Ready to dispatch (`#12`) has a verified request/response contract but **does not** auto-transition internal order
+  status (PPMP may RTD without accept). Sellers manage confirm/processing separately.
+- Callbacks remain raw-capture only (`*_RAW`); they are not mapped into order creation or state transitions.
 
 A positive PPMP-oriented path (workbook + guide):
 
 1. Create mock order (`#9`) — use the `sellerOrderId` from that response for later steps.
-2. Optionally accept (`#10`).
+2. Optionally accept (`#10`) — and optionally link the seller order to an internal order for confirm wiring.
 3. Ready to dispatch (`#12`) — Myntra invoice (no invoice fields) or seller invoice (invoice fields + `taxEntries`).
 4. Get order (`#14`) / get packet (`#15`) / invoice details (`#16`).
 5. Download invoice (`#17`) and shipping label (`#18`).

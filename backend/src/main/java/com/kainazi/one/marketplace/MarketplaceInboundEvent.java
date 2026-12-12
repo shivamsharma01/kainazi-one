@@ -130,6 +130,13 @@ public class MarketplaceInboundEvent {
         this.updatedAt = at;
     }
 
+    public void markIgnored(String reason, Instant at) {
+        this.processingStatus = InboundEventStatus.IGNORED;
+        this.processingError = truncate(reason);
+        this.processedAt = at;
+        this.updatedAt = at;
+    }
+
     public void markDuplicate(Instant at) {
         this.processingStatus = InboundEventStatus.DUPLICATE;
         this.processedAt = at;

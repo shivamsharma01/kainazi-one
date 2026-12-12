@@ -41,6 +41,9 @@ public class MockCourierProvider implements CourierProvider {
 
     @Override
     public CourierBookingResult book(CourierBookingCommand command) {
+        if (command.credentialsJson() != null && command.credentialsJson().contains("\"failBook\":true")) {
+            return new CourierBookingResult(false, null, null, null, "Mock courier refused booking");
+        }
         String awb = "MOCK-" + command.shipmentId().toString().substring(0, 8).toUpperCase();
         return new CourierBookingResult(true, "MOCK-BOOK-" + command.shipmentReference(), awb, "Mock Courier", null);
     }

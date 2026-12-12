@@ -9,5 +9,8 @@ public interface ShipmentLabelRepository extends JpaRepository<ShipmentLabel, UU
 
     Optional<ShipmentLabel> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    Optional<ShipmentLabel> findFirstByTenantIdAndShipmentIdAndBookingVersionOrderByCreatedAtDesc(
+            UUID tenantId, UUID shipmentId, int bookingVersion);
+
     List<ShipmentLabel> findByShipmentIdAndTenantIdOrderByCreatedAtDesc(UUID shipmentId, UUID tenantId);
 }

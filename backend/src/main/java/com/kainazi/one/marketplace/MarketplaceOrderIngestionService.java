@@ -49,7 +49,7 @@ public class MarketplaceOrderIngestionService {
         this.warehouses = warehouses;
     }
 
-    @Transactional
+    /** Not transactional around HTTP: sync begin/complete commit independently; order create uses its own TX. */
     public MarketplaceDtos.ImportOrderResponse importOrder(UUID connectionId, String externalOrderId) {
         ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);
         MarketplaceAdapter adapter = adapters.require(connection.getChannelType());

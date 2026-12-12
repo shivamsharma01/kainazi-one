@@ -67,6 +67,59 @@ public class OrderExceptionService {
         return toResponse(entity);
     }
 
+    /**
+     * Creates an OPEN exception for an actionable failure, or returns the existing OPEN one with the same
+     * {@code sourceReference} so retries do not spam the queue.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public OrderOpsDtos.ExceptionResponse ensureOpenForSource(
+            OrderExceptionType type,
+            UUID orderId,
+            UUID channelConnectionId,
+            String sourceReference,
+            String description) {
+        UUID tenantId = TenantContext.tenantId();
+        String ref = sourceReference == null || sourceReference.isBlank() ? null : sourceReference.trim();
+        if (ref != null) {
+            var existing = exceptions.findFirstByTenantIdAndSourceReferenceAndStatus(
+                    tenantId, ref, ExceptionStatus.OPEN);
+            if (existing.isPresent()) {
+                return toResponse(existing.get());
+            }
+        }
+        Instant now = Instant.now();
+        String desc = description == null || description.isBlank() ? type.name() : description.trim();
+        if (desc.length() > 1000) {
+            desc = desc.substring(0, 1000);
+        }
+        OrderExceptionEntity entity = new OrderExceptionEntity(
+                UUID.randomUUID(),
+                tenantId,
+                orderId,
+                channelConnectionId,
+                type,
+                desc,
+                ref,
+                now);
+        exceptions.save(entity);
+        history.save(new OrderExceptionHistory(
+                UUID.randomUUID(),
+                tenantId,
+                entity.getId(),
+                null,
+                ExceptionStatus.OPEN.name(),
+                "Exception created from operational failure",
+                TenantContext.userId(),
+                now));
+        if (orderId != null) {
+            activity.record(
+                    orderId,
+                    "EXCEPTION_CREATED",
+                    Map.of("type", type.name(), "exceptionId", entity.getId().toString()));
+        }
+        return toResponse(entity);
+    }
+
     @Transactional(readOnly = true)
     public OrderOpsDtos.ExceptionPageResponse list(
             ExceptionStatus status, OrderExceptionType type, UUID orderId, int page, int size) {

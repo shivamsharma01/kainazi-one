@@ -305,25 +305,88 @@ public class MyntraOperationsService {
     public CallResult acceptOrder(UUID connectionId, String sellerOrderId, AcceptOrderRequest request) {
         Ctx ctx = context(connectionId);
         String key = idempotencyKey(connectionId, "accept:" + sellerOrderId, null, request);
-        return run(ctx, SyncOperationType.ORDER_ACKNOWLEDGEMENT, "order/accept", key, false,
-                        creds -> List.of(client.acceptOrder(creds, sellerOrderId, request)), null)
+        // External accept must succeed and be recorded before any internal confirm.
+        CallResult result = run(
+                        ctx,
+                        SyncOperationType.ORDER_ACKNOWLEDGEMENT,
+                        "order/accept",
+                        key,
+                        false,
+                        creds -> List.of(client.acceptOrder(creds, sellerOrderId, request)),
+                        null)
                 .result();
+        applyLinkedAccept(ctx, sellerOrderId);
+        return result;
     }
 
     public CallResult rejectOrder(UUID connectionId, String sellerOrderId, RejectOrderRequest request) {
         Ctx ctx = context(connectionId);
         String key = idempotencyKey(connectionId, "reject:" + sellerOrderId, null, request);
-        return run(ctx, SyncOperationType.ORDER_ACKNOWLEDGEMENT, "order/reject", key, false,
-                        creds -> List.of(client.rejectOrder(creds, sellerOrderId, request)), null)
+        CallResult result = run(
+                        ctx,
+                        SyncOperationType.ORDER_ACKNOWLEDGEMENT,
+                        "order/reject",
+                        key,
+                        false,
+                        creds -> List.of(client.rejectOrder(creds, sellerOrderId, request)),
+                        null)
                 .result();
+        applyLinkedReject(ctx, sellerOrderId);
+        return result;
     }
 
+    /**
+     * RTD request/response contract is verified for PPMP HTTP, but PPMP may skip accept and call RTD
+     * directly. No automatic internal order status transition is applied here — sellers manage
+     * confirm/processing separately unless an explicit product rule is later verified.
+     */
     public CallResult readyToDispatch(UUID connectionId, ReadyToDispatchRequest request) {
         Ctx ctx = context(connectionId);
         String key = idempotencyKey(connectionId, "rtd", null, request);
         return run(ctx, SyncOperationType.FULFILLMENT_SYNC, "order/readyToDispatch", key, false,
                         creds -> List.of(client.readyToDispatch(creds, request)), null)
                 .result();
+    }
+
+    private void applyLinkedAccept(Ctx ctx, String sellerOrderId) {
+        links.findByTenantIdAndChannelConnectionIdAndSellerOrderId(
+                        ctx.tenantId(), ctx.connection().getId(), sellerOrderId)
+                .ifPresent(link -> {
+                    OrderDtos.OrderResponse order = orders.get(link.getOrderId());
+                    if (order.status() == com.kainazi.one.order.OrderStatus.ON_HOLD) {
+                        orders.releaseHold(link.getOrderId(), new OrderDtos.TransitionRequest("Myntra accept"));
+                        order = orders.get(link.getOrderId());
+                    }
+                    if (order.status() == com.kainazi.one.order.OrderStatus.NEW) {
+                        orders.confirm(
+                                link.getOrderId(),
+                                new OrderDtos.TransitionRequest("Myntra accept succeeded"));
+                    }
+                });
+    }
+
+    private void applyLinkedReject(Ctx ctx, String sellerOrderId) {
+        links.findByTenantIdAndChannelConnectionIdAndSellerOrderId(
+                        ctx.tenantId(), ctx.connection().getId(), sellerOrderId)
+                .ifPresent(link -> {
+                    OrderDtos.OrderResponse order = orders.get(link.getOrderId());
+                    if (order.status() != com.kainazi.one.order.OrderStatus.CANCELLED) {
+                        try {
+                            orders.cancel(
+                                    link.getOrderId(),
+                                    new OrderDtos.CancelRequest("Myntra reject succeeded"));
+                        } catch (ApiException ex) {
+                            // Leave external reject SUCCESS; surface ambiguity for ops if cancel blocked.
+                            if (ex.getStatus() == 409) {
+                                throw new ApiException(
+                                        409,
+                                        "Myntra reject succeeded but internal order cannot be cancelled: "
+                                                + ex.getMessage());
+                            }
+                            throw ex;
+                        }
+                    }
+                });
     }
 
     public CallResult readyToShip(UUID connectionId, String trackingNumber) {

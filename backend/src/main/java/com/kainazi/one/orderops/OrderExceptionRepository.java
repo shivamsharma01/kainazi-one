@@ -35,4 +35,7 @@ public interface OrderExceptionRepository extends JpaRepository<OrderExceptionEn
     List<UUID> findOpenOrderIds(@Param("tenantId") UUID tenantId, @Param("orderIds") Collection<UUID> orderIds);
 
     long countByTenantIdAndOrderIdAndStatus(UUID tenantId, UUID orderId, ExceptionStatus status);
+
+    Optional<OrderExceptionEntity> findFirstByTenantIdAndSourceReferenceAndStatus(
+            UUID tenantId, String sourceReference, ExceptionStatus status);
 }
