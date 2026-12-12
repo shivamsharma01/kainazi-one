@@ -484,6 +484,7 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 - Keep `kainazi.marketplace.mock.enabled=false` outside local/test.
 - Configure `kainazi.myntra.allowed-base-url-hosts` to include verified partner hosts; keep `allow-local-destinations=false` in production.
 - Myntra callbacks always require a configured per-connection `callbackApiKey` / `x-api-key`; do not invent signature rules. PRODUCTION connections require verified `productionBaseUrl` and refuse Mockify simulator APIs.
+- Operational runbook (env catalog, health probes, backups, Compose deploy, single-instance limits): [docs/operations.md](docs/operations.md).
 
 ## Shipping and courier foundation
 

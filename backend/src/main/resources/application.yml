@@ -22,15 +22,28 @@ spring:
           preferred_uuid_jdbc_type: CHAR
   flyway:
     enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: ${SERVER_SHUTDOWN_TIMEOUT:30s}
 
 server:
   port: ${SERVER_PORT:8081}
+  shutdown: ${SERVER_SHUTDOWN:immediate}
 
 management:
   endpoints:
     web:
       exposure:
         include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
 
 kainazi:
   jwt:
@@ -47,7 +60,9 @@ kainazi:
     # Reuse of a rotated token after this delay revokes the token family (theft signal).
     refresh-reuse-family-revoke-after: 2s
   cors:
-    allowed-origin: http://localhost:4200
+    # Comma-separated exact browser origins. Credentials require explicit origins (no "*").
+    # Local default is the Angular dev server. Production must set KAINAZI_CORS_ALLOWED_ORIGINS.
+    allowed-origins: ${KAINAZI_CORS_ALLOWED_ORIGINS:http://localhost:4200}
   secrets:
     # No development default. Set KAINAZI_SECRETS_KEY, or activate the "local" profile.
     encryption-key: ${KAINAZI_SECRETS_KEY:}

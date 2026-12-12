@@ -10,13 +10,17 @@ docs/**/*.xlsx
 docs/**/*.pdf
 docs/**/[Mm]ockify*
 
-# Local environment (keep .env.example)
+# Local environment (keep .env.example / .env.production.example)
 .env
 .env.local
+.env.production
 *.pem
 
 # Local shipping label storage
 .data/
+
+# Local database / file backups
+backups/
 
 # Backend
 backend/target/

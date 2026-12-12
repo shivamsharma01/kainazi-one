@@ -10,7 +10,7 @@ kainazi:
     login-attempt-cache-max-size: 10000
     refresh-reuse-family-revoke-after: 2s
   cors:
-    allowed-origin: http://localhost:4200
+    allowed-origins: http://localhost:4200
   secrets:
     encryption-key: test-shipping-secret-key-32bytes!!
     allow-development-defaults: true

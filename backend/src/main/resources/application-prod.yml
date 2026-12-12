@@ -1,16 +1,66 @@
 # Production profile: SPRING_PROFILES_ACTIVE=prod
-# Secrets must come from the environment. Development defaults are rejected.
+# Secrets and origins must come from the environment. Development defaults are rejected.
+#
+# Required environment variables (see docs/operations.md):
+#   KAINAZI_JWT_SECRET, KAINAZI_SECRETS_KEY, KAINAZI_CORS_ALLOWED_ORIGINS
+#   SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD
+# Recommended:
+#   KAINAZI_SHIPPING_STORAGE (durable volume or object-store mount)
+#   KAINAZI_COOKIE_SECURE=true (forced below)
+
+server:
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    # Prefer TLS in production. Override URL entirely via SPRING_DATASOURCE_URL.
+    # Do not rely on the base application.yml local defaults (password "kainazi", useSSL=false).
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web: WARN
+    org.hibernate.SQL: WARN
+    # Never enable TRACE on security/crypto packages in production.
+
 kainazi:
   auth:
     refresh-cookie-secure: true
+  cors:
+    # Comma-separated exact origins. Wildcard "*" is rejected at startup when credentials are used.
+    allowed-origins: ${KAINAZI_CORS_ALLOWED_ORIGINS}
   secrets:
     allow-development-defaults: false
   marketplace:
     mock:
       enabled: false
+  shipping:
+    storage-dir: ${KAINAZI_SHIPPING_STORAGE:/var/lib/kainazi/shipping-labels}
   myntra:
     allow-local-destinations: false
-    # Keep the safe defaults; override/extend with real partner hostnames in deployment config.
+    # Staging hosts remain for documented Mockify/pre-prod partner URLs only.
+    # Add the verified production partner host via deployment config / env override list.
     allowed-base-url-hosts:
       - mockify.myntrainfo.com
       - pretrtest-neo.myntapi.com

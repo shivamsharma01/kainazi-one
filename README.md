@@ -10,6 +10,7 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 | [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Authoritative Myntra PPMP V4 + Tag Loops contract coverage and gaps |
 | [docs/modules/order-operations.md](docs/modules/order-operations.md) | Order ops lifecycle, batches, bulk actions, exceptions |
 | [docs/accessibility.md](docs/accessibility.md) | Keyboard, drawer focus, responsive tables, manual a11y checks |
+| [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback |
 
 Competitive research (not build contracts):
 
@@ -61,9 +62,9 @@ export JAVA_HOME=/path/to/jdk-21
 ./mvnw spring-boot:run
 ```
 
-The API listens on `http://localhost:8081` by default (`SERVER_PORT` overrides it). Flyway applies migrations on startup. Health is at `/actuator/health`.
+The API listens on `http://localhost:8081` by default (`SERVER_PORT` overrides it). Flyway applies migrations on startup. Liveness/readiness are at `/actuator/health/liveness` and `/actuator/health/readiness` (details never exposed).
 
-Without the `local` profile, `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` are required (at least 32 bytes each). Known development defaults are rejected when `kainazi.secrets.allow-development-defaults` is false (the default outside `local`/`test`). Use `SPRING_PROFILES_ACTIVE=prod` only with unique production secrets; never combine `local` with `prod`.
+Without the `local` profile, `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` are required (at least 32 bytes each). Known development defaults are rejected when `kainazi.secrets.allow-development-defaults` is false (the default outside `local`/`test`). Use `SPRING_PROFILES_ACTIVE=prod` only with unique production secrets; never combine `local` with `prod`. Full production variable catalog: [docs/operations.md](docs/operations.md).
 
 Useful environment variables, matching `.env.example`:
 
@@ -73,7 +74,8 @@ Useful environment variables, matching `.env.example`:
 - `SPRING_DATASOURCE_PASSWORD`
 - `KAINAZI_JWT_SECRET` (at least 32 bytes; required outside the local profile)
 - `KAINAZI_SECRETS_KEY` (AES key material for courier/marketplace credentials at rest; required outside local)
-- `KAINAZI_SHIPPING_STORAGE` (local directory for shipping label PDFs)
+- `KAINAZI_SHIPPING_STORAGE` (local directory for shipping label PDFs and Tag Loop workbooks)
+- `KAINAZI_CORS_ALLOWED_ORIGINS` (required in `prod`; comma-separated https origins)
 
 ## Frontend
 
@@ -97,7 +99,19 @@ cd backend
 ./mvnw test
 ```
 
-The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration through **V13** (Tag Loops) on a clean database.
+The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration through **V18** on a clean database (`FlywayMigrationFlowTest` asserts the latest version).
+
+## Production Compose (optional)
+
+Single-host stack (MySQL + API + nginx SPA). Secrets come from `.env.production` — never from the image:
+
+```bash
+cp .env.production.example .env.production
+# edit secrets, then:
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+Backup/restore scripts and single-instance limits: [docs/operations.md](docs/operations.md).
 
 Frontend tests:
 

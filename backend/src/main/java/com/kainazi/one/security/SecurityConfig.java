@@ -3,6 +3,7 @@ package com.kainazi.one.security;
 import com.kainazi.one.identity.AuthProperties;
 import com.kainazi.one.web.ApiErrorCodes;
 import com.kainazi.one.web.ApiErrorWriter;
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -69,9 +70,21 @@ public class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${kainazi.cors.allowed-origin}") String allowedOrigin) {
+            @Value("${kainazi.cors.allowed-origins}") String allowedOrigins) {
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        if (origins.isEmpty()) {
+            throw new IllegalStateException(
+                    "kainazi.cors.allowed-origins must list at least one exact origin (credentials cannot use *)");
+        }
+        if (origins.stream().anyMatch(origin -> "*".equals(origin))) {
+            throw new IllegalStateException(
+                    "kainazi.cors.allowed-origins must not include '*' when credentials are enabled");
+        }
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(allowedOrigin));
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "X-Retry"));
         configuration.setExposedHeaders(List.of("X-Request-Id"));
