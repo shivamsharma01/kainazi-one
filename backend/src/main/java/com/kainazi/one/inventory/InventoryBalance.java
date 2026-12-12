@@ -104,14 +104,17 @@ public class InventoryBalance {
     }
 
     public void applyOnHandDelta(int delta, Instant updatedAt) {
-        int next = onHandQuantity + delta;
+        long next = (long) onHandQuantity + (long) delta;
         if (next < 0) {
             throw new IllegalArgumentException("On-hand quantity cannot be negative");
+        }
+        if (next > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("On-hand quantity would overflow the supported integer range");
         }
         if (next < reservedQuantity) {
             throw new IllegalArgumentException("On-hand quantity cannot fall below reserved quantity");
         }
-        this.onHandQuantity = next;
+        this.onHandQuantity = (int) next;
         this.updatedAt = updatedAt;
     }
 

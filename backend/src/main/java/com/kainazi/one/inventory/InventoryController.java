@@ -68,6 +68,12 @@ public class InventoryController {
         return inventoryService.adjust(request);
     }
 
+    @PostMapping("/api/inventory/write-off")
+    @ResponseStatus(HttpStatus.CREATED)
+    public InventoryDtos.BalanceResponse writeOff(@Valid @RequestBody InventoryDtos.WriteOffRequest request) {
+        return inventoryService.writeOff(request);
+    }
+
     @PostMapping("/api/inventory/reservations")
     @ResponseStatus(HttpStatus.CREATED)
     public InventoryDtos.ReservationResponse reserve(@Valid @RequestBody InventoryDtos.ReserveRequest request) {

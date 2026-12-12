@@ -536,8 +536,9 @@ The `returns` package owns customer returns and Return to Origin. It reads order
 
 - Only dispatched quantities may be returned.
 - Cumulative requested quantities on non-REJECTED / non-CANCELLED returns cannot exceed dispatched quantity per order item.
-- Multiple return records against one order are allowed within that cap.
+- Multiple **customer** returns against one order are allowed within that cap.
 - Partially dispatched orders may only return already-dispatched units.
+- **RTO** is shipment-scoped: one RTO per shipment (`uk_returns_rto_shipment`). Rejected for `DELIVERED` or `CANCELLED` shipment logistics status (409).
 
 ### Lifecycle
 
@@ -545,18 +546,34 @@ Customer return: `REQUESTED → APPROVED → IN_TRANSIT → RECEIVED → INSPECT
 
 RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING → COMPLETED`.
 
+### Concurrency and quantity accounting (Assignment I / V17)
+
+- Mutating return APIs lock the return row with tenant-scoped `SELECT … FOR UPDATE` plus `@Version` on `returns`.
+- Duplicate receive is rejected (status must be `IN_TRANSIT`; item already received → 409).
+- Completion requires every item fully accounted: `accepted + rejected == received`, and for `RESTOCK` disposition `restocked == accepted`.
+- **Reinspection policy (immutability):** after a return item has been restocked, disposition and accepted/rejected quantities cannot change. Compensating stock uses `InventoryService.writeOff` (or a new restock with a new reference); historical movements are never rewritten or deleted.
+- Concurrent completion: exactly one succeeds; the other gets 409.
+
 ### Receiving and inspection
 
 - Receive records actual quantities and receiving warehouse (short receipts allowed).
 - Inspection sets accepted/rejected, disposition, and optional restock quantity.
-- Rules: accepted + rejected ≤ received; restock ≤ accepted; only `RESTOCK` may increase sellable stock.
+- Rules: accepted + rejected ≤ received (DB check); restock ≤ accepted; only `RESTOCK` may increase sellable stock.
 - Duplicate restock on the same return item is rejected (409).
 
 ### Inventory restoration
 
-- `RESTOCK` calls `InventoryService.restock` with `CUSTOMER_RETURN` or `RTO_RESTOCK` and reference id = return UUID.
+- `RESTOCK` calls `InventoryService.restock` with `CUSTOMER_RETURN` or `RTO_RESTOCK` and reference id = `{returnId}:{returnItemId}` (idempotent).
+- Archived SKUs may still be restocked / written off; they remain non-orderable (`requireActiveSku` blocks reservations and new stock-in).
 - `DAMAGED`, `DEFECTIVE`, `MISSING_PARTS`, `DISPOSE`, and `QUARANTINE` do not increase sellable on-hand stock.
 - Quarantine is recorded as a disposition only; there is no separate quarantine balance ledger yet.
+- `POST /api/inventory/write-off` permanently reduces sellable on-hand (`WRITE_OFF`); idempotent by reference id.
+
+### Quantity precision
+
+- Inventory and return quantities are **integer units only** (no fractional stock).
+- Single-mutation maximum: `1_000_000_000`. Overflow of on-hand arithmetic returns 409 (not 500).
+- Manual `STOCK_IN` / `STOCK_OUT` / adjustments are **not** globally unique by reference (repeated legitimate receipts allowed). Restock/write-off use DB idempotency keys.
 
 ### APIs
 
@@ -587,7 +604,7 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, marketplace/shipping reliability (sync leases, inbound durability, tracking monotonicity, booking idempotency), Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V16**.
+- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment, returns integrity (concurrency, accounting, RTO eligibility, archived SKU), shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V17**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.

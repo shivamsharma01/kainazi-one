@@ -17,9 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -181,6 +183,11 @@ public class ReturnService {
     @Transactional
     public ReturnDtos.ReturnResponse createRto(UUID shipmentId, ReturnDtos.CreateRtoRequest request) {
         FulfillmentDtos.ShipmentResponse shipment = fulfillments.getShipment(shipmentId);
+        requireRtoEligibleShipment(shipment);
+        UUID tenantId = TenantContext.tenantId();
+        if (returns.existsByTenantIdAndShipmentIdAndReturnType(tenantId, shipmentId, ReturnType.RTO)) {
+            throw new ApiException(409, "An RTO already exists for this shipment");
+        }
         FulfillmentDtos.FulfillmentResponse fulfillment = fulfillments.get(shipment.fulfillmentId());
         OrderDtos.OrderResponse order = orders.get(fulfillment.orderId());
         List<FulfillmentDtos.ShipmentLine> shipmentLines = fulfillments.linesForShipment(shipmentId);
@@ -215,7 +222,6 @@ public class ReturnService {
         }
 
         Instant now = Instant.now();
-        UUID tenantId = TenantContext.tenantId();
         UUID returnId = UUID.randomUUID();
         SalesReturn salesReturn = new SalesReturn(
                 returnId,
@@ -230,7 +236,11 @@ public class ReturnService {
                 blankToNull(request.notes()),
                 TenantContext.userId(),
                 now);
-        returns.save(salesReturn);
+        try {
+            returns.saveAndFlush(salesReturn);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(409, "An RTO already exists for this shipment");
+        }
         recordHistory(salesReturn, null, ReturnStatus.IN_TRANSIT, request.reason(), now);
 
         Map<UUID, OrderDtos.OrderItemResponse> orderItems = new HashMap<>();
@@ -254,9 +264,23 @@ public class ReturnService {
         return toDetail(salesReturn);
     }
 
+    private void requireRtoEligibleShipment(FulfillmentDtos.ShipmentResponse shipment) {
+        String status = shipment.status() == null ? "" : shipment.status().trim().toUpperCase();
+        if ("DELIVERED".equals(status)) {
+            throw new ApiException(409, "Cannot create RTO for a delivered shipment");
+        }
+        if ("CANCELLED".equals(status)) {
+            throw new ApiException(409, "Cannot create RTO for a cancelled shipment");
+        }
+        String booking = shipment.bookingStatus() == null ? "" : shipment.bookingStatus().trim().toUpperCase();
+        if ("CANCELLED".equals(booking) && "CANCELLED".equals(status)) {
+            throw new ApiException(409, "Cannot create RTO for a cancelled shipment");
+        }
+    }
+
     @Transactional
     public ReturnDtos.ReturnResponse approve(UUID id, ReturnDtos.TransitionRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         if (salesReturn.getReturnType() != ReturnType.CUSTOMER_RETURN) {
             throw new ApiException(409, "Only customer returns require approval");
         }
@@ -267,7 +291,7 @@ public class ReturnService {
 
     @Transactional
     public ReturnDtos.ReturnResponse markInTransit(UUID id, ReturnDtos.TransitionRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         Instant now = Instant.now();
         transition(salesReturn, ReturnStatus.IN_TRANSIT, blankToNull(request == null ? null : request.reason()), now);
         return toDetail(salesReturn);
@@ -275,7 +299,7 @@ public class ReturnService {
 
     @Transactional
     public ReturnDtos.ReturnResponse reject(UUID id, ReturnDtos.RejectRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         Instant now = Instant.now();
         transition(salesReturn, ReturnStatus.REJECTED, requireText(request.reason(), "Rejection reason is required"), now);
         return toDetail(salesReturn);
@@ -283,7 +307,7 @@ public class ReturnService {
 
     @Transactional
     public ReturnDtos.ReturnResponse cancel(UUID id, ReturnDtos.CancelRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         Instant now = Instant.now();
         transition(salesReturn, ReturnStatus.CANCELLED, requireText(request.reason(), "Cancellation reason is required"), now);
         return toDetail(salesReturn);
@@ -291,7 +315,7 @@ public class ReturnService {
 
     @Transactional
     public ReturnDtos.ReturnResponse receive(UUID id, ReturnDtos.ReceiveRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         if (salesReturn.getStatus() != ReturnStatus.IN_TRANSIT) {
             throw new ApiException(409, "Only in-transit returns can be received");
         }
@@ -305,6 +329,11 @@ public class ReturnService {
             ReturnItem item = byId.get(line.returnItemId());
             if (item == null) {
                 throw new ApiException(400, "Return item does not belong to this return");
+            }
+            // Duplicate receipt: once received quantities are set under IN_TRANSIT→RECEIVED, status lock blocks
+            // a second receive. Guard item-level rewrites if somehow still IN_TRANSIT.
+            if (item.getReceivedQuantity() > 0) {
+                throw new ApiException(409, "Return item has already been received");
             }
             try {
                 item.receive(line.receivedQuantity(), request.receivingWarehouseId(), now);
@@ -331,9 +360,14 @@ public class ReturnService {
         return toDetail(salesReturn);
     }
 
+    /**
+     * Inspection policy: once a return item has been restocked, its accepted/rejected quantities,
+     * disposition, and receiving warehouse are immutable. Corrections require a separate compensating
+     * InventoryService.writeOff (or future compensating restock) — historical movements are never rewritten.
+     */
     @Transactional
     public ReturnDtos.ReturnResponse inspect(UUID id, ReturnDtos.InspectRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
         if (salesReturn.getStatus() != ReturnStatus.RECEIVED && salesReturn.getStatus() != ReturnStatus.INSPECTING) {
             throw new ApiException(409, "Only received returns can be inspected");
         }
@@ -343,6 +377,18 @@ public class ReturnService {
             ReturnItem item = byId.get(line.returnItemId());
             if (item == null) {
                 throw new ApiException(400, "Return item does not belong to this return");
+            }
+            if (item.getRestockedQuantity() > 0) {
+                boolean unchanged = item.getDisposition() == line.disposition()
+                        && item.getAcceptedQuantity() == line.acceptedQuantity()
+                        && item.getRejectedQuantity() == line.rejectedQuantity()
+                        && line.restockQuantity() == 0;
+                if (!unchanged) {
+                    throw new ApiException(
+                            409,
+                            "Restocked return items are immutable; disposition and quantities cannot be changed");
+                }
+                continue;
             }
             if (item.getReceivedQuantity() <= 0 && (line.acceptedQuantity() > 0 || line.rejectedQuantity() > 0)) {
                 throw new ApiException(409, "Cannot inspect quantities when nothing was received");
@@ -379,12 +425,14 @@ public class ReturnService {
                 InventoryMovementType movementType = salesReturn.getReturnType() == ReturnType.RTO
                         ? InventoryMovementType.RTO_RESTOCK
                         : InventoryMovementType.CUSTOMER_RETURN;
+                // Per-item reference keeps multi-line restocks unique and idempotent.
+                String restockRef = salesReturn.getId() + ":" + item.getId();
                 inventory.restock(new InventoryDtos.RestockRequest(
                         item.getSkuId(),
                         receivingWarehouseId,
                         line.restockQuantity(),
                         movementType,
-                        salesReturn.getId().toString(),
+                        restockRef,
                         "Return restock " + salesReturn.getReturnNumber()));
                 try {
                     item.markRestocked(line.restockQuantity(), now);
@@ -429,19 +477,35 @@ public class ReturnService {
 
     @Transactional
     public ReturnDtos.ReturnResponse complete(UUID id, ReturnDtos.TransitionRequest request) {
-        SalesReturn salesReturn = requireReturn(id);
+        SalesReturn salesReturn = requireReturnForUpdate(id);
+        if (salesReturn.getStatus() == ReturnStatus.COMPLETED) {
+            throw new ApiException(409, "Return is already completed");
+        }
         List<ReturnItem> returnItems =
                 items.findByReturnIdAndTenantIdOrderByCreatedAtAsc(salesReturn.getId(), salesReturn.getTenantId());
         for (ReturnItem item : returnItems) {
             if (item.getDisposition() == null) {
                 throw new ApiException(409, "All return items must be inspected before completion");
             }
-            if (item.getAcceptedQuantity() + item.getRejectedQuantity() > item.getReceivedQuantity()) {
-                throw new ApiException(409, "Inspection quantities exceed received quantities");
+            if (!ReturnQuantities.isFullyInspected(
+                    item.getReceivedQuantity(), item.getAcceptedQuantity(), item.getRejectedQuantity())) {
+                throw new ApiException(
+                        409,
+                        "Received quantity must be fully accounted for by accepted and rejected dispositions");
+            }
+            if (item.getDisposition() == ReturnDisposition.RESTOCK
+                    && item.getAcceptedQuantity() > 0
+                    && item.getRestockedQuantity() != item.getAcceptedQuantity()) {
+                throw new ApiException(
+                        409, "RESTOCK disposition requires restocked quantity to equal accepted quantity");
             }
         }
         Instant now = Instant.now();
-        transition(salesReturn, ReturnStatus.COMPLETED, blankToNull(request == null ? null : request.reason()), now);
+        try {
+            transition(salesReturn, ReturnStatus.COMPLETED, blankToNull(request == null ? null : request.reason()), now);
+        } catch (ObjectOptimisticLockingFailureException ex) {
+            throw new ApiException(409, "Return was updated concurrently; retry the completion");
+        }
         return toDetail(salesReturn);
     }
 
@@ -470,6 +534,11 @@ public class ReturnService {
 
     private SalesReturn requireReturn(UUID id) {
         return returns.findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Return not found"));
+    }
+
+    private SalesReturn requireReturnForUpdate(UUID id) {
+        return returns.findForUpdate(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Return not found"));
     }
 
@@ -532,9 +601,14 @@ public class ReturnService {
         List<ReturnItem> returnItems =
                 items.findByReturnIdAndTenantIdOrderByCreatedAtAsc(salesReturn.getId(), salesReturn.getTenantId());
         OrderDtos.OrderResponse order = orders.get(salesReturn.getOrderId());
-        List<InventoryDtos.MovementResponse> movements = inventory
-                .listMovements(null, null, null, salesReturn.getId().toString(), 0, 100)
-                .items();
+        List<InventoryDtos.MovementResponse> movements = new ArrayList<>();
+        for (ReturnItem item : returnItems) {
+            if (item.getRestockedQuantity() > 0) {
+                movements.addAll(inventory
+                        .listMovements(null, null, null, salesReturn.getId() + ":" + item.getId(), 0, 20)
+                        .items());
+            }
+        }
         return new ReturnDtos.ReturnResponse(
                 salesReturn.getId(),
                 salesReturn.getTenantId(),

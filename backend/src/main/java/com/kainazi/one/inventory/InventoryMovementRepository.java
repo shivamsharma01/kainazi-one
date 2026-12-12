@@ -1,5 +1,6 @@
 package com.kainazi.one.inventory;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +9,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InventoryMovementRepository extends JpaRepository<InventoryMovement, UUID> {
+
+    boolean existsByTenantIdAndMovementTypeAndReferenceId(
+            UUID tenantId, InventoryMovementType movementType, String referenceId);
+
+    Optional<InventoryMovement> findFirstByTenantIdAndMovementTypeAndReferenceIdOrderByCreatedAtAsc(
+            UUID tenantId, InventoryMovementType movementType, String referenceId);
 
     @Query(
             """

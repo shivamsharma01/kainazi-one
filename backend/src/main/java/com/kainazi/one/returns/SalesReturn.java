@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -60,6 +61,10 @@ public class SalesReturn {
 
     @Column(name = "completed_at")
     private Instant completedAt;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     protected SalesReturn() {
     }

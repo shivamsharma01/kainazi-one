@@ -116,7 +116,7 @@ class InventoryRestockTest {
     }
 
     private void stubActiveSkuAndWarehouse() {
-        when(products.requireActiveSku(skuId))
+        when(products.getSku(skuId))
                 .thenReturn(new ProductDtos.SkuResponse(
                         skuId,
                         UUID.randomUUID(),
@@ -146,5 +146,6 @@ class InventoryRestockTest {
                         0,
                         Instant.now(),
                         Instant.now()));
+        when(movements.existsByTenantIdAndMovementTypeAndReferenceId(any(), any(), any())).thenReturn(false);
     }
 }

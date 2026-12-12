@@ -1,11 +1,13 @@
 package com.kainazi.one.returns;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,7 +15,14 @@ public interface SalesReturnRepository extends JpaRepository<SalesReturn, UUID> 
 
     Optional<SalesReturn> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM SalesReturn r WHERE r.id = :id AND r.tenantId = :tenantId")
+    Optional<SalesReturn> findForUpdate(@Param("id") UUID id, @Param("tenantId") UUID tenantId);
+
     boolean existsByTenantIdAndReturnNumber(UUID tenantId, String returnNumber);
+
+    boolean existsByTenantIdAndShipmentIdAndReturnType(
+            UUID tenantId, UUID shipmentId, ReturnType returnType);
 
     @Query(
             """

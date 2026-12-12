@@ -1,5 +1,6 @@
 package com.kainazi.one.inventory;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -35,7 +36,7 @@ public final class InventoryDtos {
     public record StockMoveRequest(
             @NotNull UUID skuId,
             @NotNull UUID warehouseId,
-            @Min(1) int quantity,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
             @Size(max = 500) String reason,
             @Size(max = 120) String referenceId) {
     }
@@ -43,7 +44,7 @@ public final class InventoryDtos {
     public record AdjustStockRequest(
             @NotNull UUID skuId,
             @NotNull UUID warehouseId,
-            @Min(1) int quantity,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
             @NotNull InventoryMovementType direction,
             @NotBlank @Size(max = 500) String reason,
             @Size(max = 120) String referenceId) {
@@ -52,7 +53,7 @@ public final class InventoryDtos {
     public record ReserveRequest(
             @NotNull UUID skuId,
             @NotNull UUID warehouseId,
-            @Min(1) int quantity,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
             @NotBlank @Size(max = 120) String referenceId,
             @Size(max = 500) String reason) {
     }
@@ -67,7 +68,7 @@ public final class InventoryDtos {
     public record ConsumeReservationRequest(
             @NotNull UUID skuId,
             @NotNull UUID warehouseId,
-            @Min(1) int quantity,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
             @NotBlank @Size(max = 120) String referenceId,
             @Size(max = 120) String movementReferenceId,
             @Size(max = 500) String reason) {
@@ -76,10 +77,18 @@ public final class InventoryDtos {
     public record RestockRequest(
             @NotNull UUID skuId,
             @NotNull UUID warehouseId,
-            @Min(1) int quantity,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
             @NotNull InventoryMovementType movementType,
             @NotBlank @Size(max = 120) String referenceId,
             @Size(max = 500) String reason) {
+    }
+
+    public record WriteOffRequest(
+            @NotNull UUID skuId,
+            @NotNull UUID warehouseId,
+            @Min(1) @Max(InventoryService.MAX_QUANTITY) int quantity,
+            @NotBlank @Size(max = 120) String referenceId,
+            @NotBlank @Size(max = 500) String reason) {
     }
 
     public record ReservationResponse(

@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InventoryService {
 
+    /** Inventory quantities are integer units only; inclusive upper bound for a single mutation. */
+    public static final int MAX_QUANTITY = 1_000_000_000;
+
     private final InventoryBalanceRepository balances;
     private final InventoryMovementRepository movements;
     private final InventoryReservationRepository reservations;
@@ -221,6 +224,8 @@ public class InventoryService {
     /**
      * Restocks sellable on-hand inventory for an approved return disposition.
      * Only CUSTOMER_RETURN and RTO_RESTOCK movement types are allowed.
+     * Archived SKUs are allowed (previously sold stock returning). Idempotent on
+     * {@code (movementType, referenceId)} — duplicate calls do not double-apply stock.
      */
     @Transactional
     public InventoryDtos.BalanceResponse restock(InventoryDtos.RestockRequest request) {
@@ -228,18 +233,45 @@ public class InventoryService {
                 && request.movementType() != InventoryMovementType.RTO_RESTOCK) {
             throw new ApiException(400, "Restock movement type must be CUSTOMER_RETURN or RTO_RESTOCK");
         }
+        String referenceId = requireText(request.referenceId(), "Restock reference is required");
         return applyOnHand(
                 new InventoryDtos.StockMoveRequest(
                         request.skuId(),
                         request.warehouseId(),
                         request.quantity(),
                         blankToNull(request.reason()),
-                        requireText(request.referenceId(), "Restock reference is required")),
+                        referenceId),
                 request.movementType(),
                 true,
                 blankToNull(request.reason()),
-                requireText(request.referenceId(), "Restock reference is required"),
-                false);
+                referenceId,
+                false,
+                true,
+                true);
+    }
+
+    /**
+     * Permanently reduces sellable on-hand for damaged/quarantine/write-off workflows.
+     * Allowed for archived SKUs. Idempotent on {@code referenceId}.
+     */
+    @Transactional
+    public InventoryDtos.BalanceResponse writeOff(InventoryDtos.WriteOffRequest request) {
+        String referenceId = requireText(request.referenceId(), "Write-off reference is required");
+        String reason = requireText(request.reason(), "Write-off reason is required");
+        return applyOnHand(
+                new InventoryDtos.StockMoveRequest(
+                        request.skuId(),
+                        request.warehouseId(),
+                        request.quantity(),
+                        reason,
+                        referenceId),
+                InventoryMovementType.WRITE_OFF,
+                false,
+                reason,
+                referenceId,
+                false,
+                true,
+                true);
     }
 
     /**
@@ -378,12 +410,35 @@ public class InventoryService {
             String reason,
             String referenceId,
             boolean allowOpeningStock) {
-        ProductDtos.SkuResponse sku = products.requireActiveSku(request.skuId());
+        return applyOnHand(request, type, increase, reason, referenceId, allowOpeningStock, false, false);
+    }
+
+    private InventoryDtos.BalanceResponse applyOnHand(
+            InventoryDtos.StockMoveRequest request,
+            InventoryMovementType type,
+            boolean increase,
+            String reason,
+            String referenceId,
+            boolean allowOpeningStock,
+            boolean allowArchivedSku,
+            boolean idempotentByReference) {
+        ProductDtos.SkuResponse sku =
+                allowArchivedSku ? products.getSku(request.skuId()) : products.requireActiveSku(request.skuId());
         WarehouseDtos.WarehouseResponse warehouse = warehouses.requireActiveWarehouse(request.warehouseId());
         int quantity = requirePositive(request.quantity());
         UUID tenantId = TenantContext.tenantId();
 
         InventoryBalance balance = lockOrCreateBalance(tenantId, sku.id(), warehouse.id());
+        if (idempotentByReference
+                && referenceId != null
+                && movements.existsByTenantIdAndMovementTypeAndReferenceId(tenantId, type, referenceId)) {
+            Map<UUID, ProductDtos.SkuResponse> skuCache = new HashMap<>();
+            skuCache.put(sku.id(), sku);
+            Map<UUID, WarehouseDtos.WarehouseResponse> warehouseCache = new HashMap<>();
+            warehouseCache.put(warehouse.id(), warehouse);
+            return toBalance(balance, skuCache, warehouseCache);
+        }
+
         Instant now = Instant.now();
         int onHandBefore = balance.getOnHandQuantity();
         int reservedBefore = balance.getReservedQuantity();
@@ -521,6 +576,9 @@ public class InventoryService {
     private int requirePositive(int quantity) {
         if (quantity < 1) {
             throw new ApiException(400, "Quantity must be at least 1");
+        }
+        if (quantity > MAX_QUANTITY) {
+            throw new ApiException(400, "Quantity exceeds maximum supported value of " + MAX_QUANTITY);
         }
         return quantity;
     }
