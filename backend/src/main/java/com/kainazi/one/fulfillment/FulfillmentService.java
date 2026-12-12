@@ -388,7 +388,15 @@ public class FulfillmentService {
             items.save(item);
         }
 
-        for (Map.Entry<String, Integer> entry : aggregates.entrySet()) {
+        // Deterministic inventory lock order: (skuId, warehouseId).
+        List<Map.Entry<String, Integer>> lockOrdered = aggregates.entrySet().stream()
+                .sorted(java.util.Comparator.comparing((Map.Entry<String, Integer> e) -> {
+                            FulfillmentItem sample = itemByKey.get(e.getKey());
+                            return sample.getSkuId();
+                        })
+                        .thenComparing(e -> itemByKey.get(e.getKey()).getWarehouseId()))
+                .toList();
+        for (Map.Entry<String, Integer> entry : lockOrdered) {
             FulfillmentItem sample = itemByKey.get(entry.getKey());
             inventory.consumeReservation(new InventoryDtos.ConsumeReservationRequest(
                     sample.getSkuId(),

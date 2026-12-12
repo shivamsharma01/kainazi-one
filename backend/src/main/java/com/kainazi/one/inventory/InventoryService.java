@@ -1,5 +1,6 @@
 package com.kainazi.one.inventory;
 
+import com.kainazi.one.order.SalesOrderRepository;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
 import com.kainazi.one.tenancy.TenantContext;
@@ -7,12 +8,11 @@ import com.kainazi.one.warehouse.WarehouseDtos;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,18 +27,24 @@ public class InventoryService {
     private final InventoryReservationRepository reservations;
     private final ProductService products;
     private final WarehouseService warehouses;
+    private final SalesOrderRepository orders;
+    private final InventoryBalanceInitializer balanceInitializer;
 
     public InventoryService(
             InventoryBalanceRepository balances,
             InventoryMovementRepository movements,
             InventoryReservationRepository reservations,
             ProductService products,
-            WarehouseService warehouses) {
+            WarehouseService warehouses,
+            SalesOrderRepository orders,
+            InventoryBalanceInitializer balanceInitializer) {
         this.balances = balances;
         this.movements = movements;
         this.reservations = reservations;
         this.products = products;
         this.warehouses = warehouses;
+        this.orders = orders;
+        this.balanceInitializer = balanceInitializer;
     }
 
     @Transactional(readOnly = true)
@@ -176,13 +182,9 @@ public class InventoryService {
         WarehouseDtos.WarehouseResponse warehouse = warehouses.get(request.warehouseId());
         String referenceId = requireText(request.referenceId(), "Reservation reference is required");
         UUID tenantId = TenantContext.tenantId();
+        assertManualReleaseAllowed(tenantId, referenceId);
 
-        InventoryReservation reservation = reservations
-                .findByTenantIdAndSkuIdAndWarehouseIdAndReferenceIdAndStatus(
-                        tenantId, sku.id(), warehouse.id(), referenceId, ReservationStatus.ACTIVE)
-                .orElseThrow(() -> new ApiException(404, "Active reservation not found"));
-
-        return releaseReservation(reservation, blankToNull(request.reason()));
+        return releaseLocked(tenantId, sku.id(), warehouse.id(), referenceId, blankToNull(request.reason()));
     }
 
     @Transactional
@@ -190,8 +192,20 @@ public class InventoryService {
         String ref = requireText(referenceId, "Reservation reference is required");
         List<InventoryReservation> active = reservations.findByTenantIdAndReferenceIdAndStatus(
                 TenantContext.tenantId(), ref, ReservationStatus.ACTIVE);
+        // Deterministic lock order across SKUs/warehouses.
+        List<InventoryReservation> ordered = active.stream()
+                .sorted(Comparator.comparing(InventoryReservation::getSkuId)
+                        .thenComparing(InventoryReservation::getWarehouseId))
+                .toList();
         String releaseReason = blankToNull(reason);
-        return active.stream().map(reservation -> releaseReservation(reservation, releaseReason)).toList();
+        return ordered.stream()
+                .map(reservation -> releaseLocked(
+                        reservation.getTenantId(),
+                        reservation.getSkuId(),
+                        reservation.getWarehouseId(),
+                        reservation.getReferenceId(),
+                        releaseReason))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -240,14 +254,13 @@ public class InventoryService {
         String referenceId = requireText(request.referenceId(), "Reservation reference is required");
         UUID tenantId = TenantContext.tenantId();
 
-        InventoryReservation reservation = reservations
-                .findByTenantIdAndSkuIdAndWarehouseIdAndReferenceIdAndStatus(
-                        tenantId, sku.id(), warehouse.id(), referenceId, ReservationStatus.ACTIVE)
-                .orElseThrow(() -> new ApiException(404, "Active reservation not found"));
-
+        // Lock order: balance first, then reservation. Re-read reservation under lock.
         InventoryBalance balance = balances
                 .findForUpdate(tenantId, sku.id(), warehouse.id())
                 .orElseThrow(() -> new ApiException(404, "Inventory balance not found"));
+        InventoryReservation reservation = reservations
+                .findActiveForUpdate(tenantId, sku.id(), warehouse.id(), referenceId, ReservationStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(409, "Active reservation is no longer available"));
 
         Instant now = Instant.now();
         int onHandBefore = balance.getOnHandQuantity();
@@ -283,30 +296,36 @@ public class InventoryService {
         return toBalance(balance, skuCache, warehouseCache);
     }
 
-    private InventoryDtos.ReservationResponse releaseReservation(InventoryReservation reservation, String reason) {
+    private InventoryDtos.ReservationResponse releaseLocked(
+            UUID tenantId, UUID skuId, UUID warehouseId, String referenceId, String reason) {
+        // Lock order: balance first, then reservation. Re-read reservation under lock.
         InventoryBalance balance = balances
-                .findForUpdate(reservation.getTenantId(), reservation.getSkuId(), reservation.getWarehouseId())
+                .findForUpdate(tenantId, skuId, warehouseId)
                 .orElseThrow(() -> new ApiException(404, "Inventory balance not found"));
+        InventoryReservation reservation = reservations
+                .findActiveForUpdate(tenantId, skuId, warehouseId, referenceId, ReservationStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(409, "Active reservation is no longer available"));
 
         Instant now = Instant.now();
         int reservedBefore = balance.getReservedQuantity();
         int onHandBefore = balance.getOnHandQuantity();
-        if (reservation.getQuantity() > balance.getReservedQuantity()) {
+        int releaseQty = reservation.getQuantity();
+        if (releaseQty > balance.getReservedQuantity()) {
             throw new ApiException(409, "Cannot release more than the outstanding reserved quantity");
         }
         try {
-            balance.applyReservedDelta(-reservation.getQuantity(), now);
+            balance.applyReservedDelta(-releaseQty, now);
+            reservation.release(now);
         } catch (IllegalArgumentException ex) {
             throw new ApiException(409, ex.getMessage());
         }
         balances.save(balance);
-        reservation.release(now);
         reservations.save(reservation);
 
         recordMovement(
                 balance,
                 InventoryMovementType.RESERVATION_RELEASE,
-                reservation.getQuantity(),
+                releaseQty,
                 onHandBefore,
                 balance.getOnHandQuantity(),
                 reservedBefore,
@@ -315,6 +334,18 @@ public class InventoryService {
                 reservation.getReferenceId());
 
         return toReservation(reservation);
+    }
+
+    private void assertManualReleaseAllowed(UUID tenantId, String referenceId) {
+        try {
+            UUID maybeOrderId = UUID.fromString(referenceId);
+            if (orders.existsByIdAndTenantId(maybeOrderId, tenantId)) {
+                throw new ApiException(
+                        409, "Order-owned reservations must be released through order cancellation");
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Non-UUID references are treated as manual reservation keys.
+        }
     }
 
     @Transactional(readOnly = true)
@@ -384,16 +415,10 @@ public class InventoryService {
     }
 
     private InventoryBalance lockOrCreateBalance(UUID tenantId, UUID skuId, UUID warehouseId) {
-        return balances.findForUpdate(tenantId, skuId, warehouseId).orElseGet(() -> {
-            Instant now = Instant.now();
-            try {
-                return balances.saveAndFlush(new InventoryBalance(
-                        UUID.randomUUID(), tenantId, skuId, warehouseId, 0, 0, now, now));
-            } catch (DataIntegrityViolationException | OptimisticLockingFailureException ex) {
-                return balances.findForUpdate(tenantId, skuId, warehouseId)
-                        .orElseThrow(() -> new ApiException(409, "Could not create inventory balance"));
-            }
-        });
+        // Insert-if-absent commits in REQUIRES_NEW, then this TX locks the row for update.
+        balanceInitializer.ensureExists(tenantId, skuId, warehouseId);
+        return balances.findForUpdate(tenantId, skuId, warehouseId)
+                .orElseThrow(() -> new ApiException(409, "Could not create inventory balance"));
     }
 
     private void recordMovement(

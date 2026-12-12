@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.kainazi.one.order.SalesOrderRepository;
 import com.kainazi.one.product.CatalogStatus;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
@@ -44,6 +45,12 @@ class InventoryServiceTest {
     @Mock
     private WarehouseService warehouses;
 
+    @Mock
+    private SalesOrderRepository orders;
+
+    @Mock
+    private InventoryBalanceInitializer balanceInitializer;
+
     private InventoryService service;
     private final UUID tenantId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -52,7 +59,8 @@ class InventoryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InventoryService(balances, movements, reservations, products, warehouses);
+        service = new InventoryService(
+                balances, movements, reservations, products, warehouses, orders, balanceInitializer);
         TenantContext.set(new TenantContext.TenantPrincipal(userId, tenantId, "OWNER", "owner@example.com"));
     }
 
@@ -64,8 +72,8 @@ class InventoryServiceTest {
     @Test
     void receivesStockAndRecordsOpeningMovement() {
         stubActiveSkuAndWarehouse();
-        when(balances.findForUpdate(tenantId, skuId, warehouseId)).thenReturn(Optional.empty());
-        when(balances.saveAndFlush(any(InventoryBalance.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        InventoryBalance created = balance(0, 0);
+        when(balances.findForUpdate(tenantId, skuId, warehouseId)).thenReturn(Optional.of(created));
         when(balances.save(any(InventoryBalance.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(movements.save(any(InventoryMovement.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -75,6 +83,7 @@ class InventoryServiceTest {
         assertEquals(10, response.onHandQuantity());
         assertEquals(0, response.reservedQuantity());
         assertEquals(10, response.availableQuantity());
+        verify(balanceInitializer).ensureExists(tenantId, skuId, warehouseId);
         ArgumentCaptor<InventoryMovement> movement = ArgumentCaptor.forClass(InventoryMovement.class);
         verify(movements).save(movement.capture());
         assertEquals(InventoryMovementType.OPENING_STOCK, movement.getValue().getMovementType());
@@ -192,10 +201,9 @@ class InventoryServiceTest {
                 ReservationStatus.ACTIVE,
                 Instant.now(),
                 Instant.now());
-        when(reservations.findByTenantIdAndSkuIdAndWarehouseIdAndReferenceIdAndStatus(
-                        tenantId, skuId, warehouseId, "ORD-1", ReservationStatus.ACTIVE))
-                .thenReturn(Optional.of(reservation));
         when(balances.findForUpdate(tenantId, skuId, warehouseId)).thenReturn(Optional.of(existing));
+        when(reservations.findActiveForUpdate(tenantId, skuId, warehouseId, "ORD-1", ReservationStatus.ACTIVE))
+                .thenReturn(Optional.of(reservation));
         when(balances.save(existing)).thenReturn(existing);
         when(reservations.save(reservation)).thenReturn(reservation);
         when(movements.save(any(InventoryMovement.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -206,6 +214,22 @@ class InventoryServiceTest {
         assertEquals(ReservationStatus.RELEASED, response.status());
         assertEquals(0, existing.getReservedQuantity());
         assertEquals(10, existing.getAvailableQuantity());
+    }
+
+    @Test
+    void rejectsManualReleaseOfOrderOwnedReservation() {
+        when(products.getSku(skuId)).thenReturn(sku());
+        when(warehouses.get(warehouseId)).thenReturn(warehouse());
+        UUID orderId = UUID.randomUUID();
+        when(orders.existsByIdAndTenantId(orderId, tenantId)).thenReturn(true);
+
+        ApiException ex = assertThrows(
+                ApiException.class,
+                () -> service.release(new InventoryDtos.ReleaseReservationRequest(
+                        skuId, warehouseId, orderId.toString(), null)));
+        assertEquals(409, ex.getStatus());
+        verify(balances, never()).findForUpdate(any(), any(), any());
+        verify(reservations, never()).findActiveForUpdate(any(), any(), any(), any(), any());
     }
 
     @Test

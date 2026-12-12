@@ -14,6 +14,8 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     Optional<SalesOrder> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    boolean existsByIdAndTenantId(UUID id, UUID tenantId);
+
     Optional<SalesOrder> findByTenantIdAndChannelConnectionIdAndExternalOrderId(
             UUID tenantId, UUID channelConnectionId, String externalOrderId);
 

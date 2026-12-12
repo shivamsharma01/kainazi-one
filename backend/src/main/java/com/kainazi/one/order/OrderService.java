@@ -298,8 +298,8 @@ public class OrderService {
         if (!inventory.listActiveReservationsForReference(reference).isEmpty()) {
             throw new ApiException(409, "Stock is already reserved for this order");
         }
-        Map<String, AggregateLine> aggregates = aggregateItems(order.getId(), order.getTenantId());
-        for (AggregateLine line : aggregates.values()) {
+        List<AggregateLine> aggregates = aggregateItemsSorted(order.getId(), order.getTenantId());
+        for (AggregateLine line : aggregates) {
             inventory.reserve(new InventoryDtos.ReserveRequest(
                     line.skuId(),
                     line.warehouseId(),
@@ -556,7 +556,7 @@ public class OrderService {
         };
     }
 
-    private Map<String, AggregateLine> aggregateItems(UUID orderId, UUID tenantId) {
+    private List<AggregateLine> aggregateItemsSorted(UUID orderId, UUID tenantId) {
         Map<String, AggregateLine> aggregates = new LinkedHashMap<>();
         for (OrderItem item : items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, tenantId)) {
             String key = item.getSkuId() + "#" + item.getWarehouseId();
@@ -566,7 +566,10 @@ public class OrderService {
                     (left, right) -> new AggregateLine(
                             left.skuId(), left.warehouseId(), left.quantity() + right.quantity()));
         }
-        return aggregates;
+        // Deterministic inventory lock order: (skuId, warehouseId).
+        return aggregates.values().stream()
+                .sorted(java.util.Comparator.comparing(AggregateLine::skuId).thenComparing(AggregateLine::warehouseId))
+                .toList();
     }
 
     private SalesOrder requireOrder(UUID id) {

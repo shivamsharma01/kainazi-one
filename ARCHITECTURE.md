@@ -284,7 +284,25 @@ Movements are append-only. Supported types: `OPENING_STOCK`, `STOCK_IN`, `STOCK_
 - Stock-out and adjustment-out cannot reduce on-hand below reserved.
 - Reservations cannot exceed available quantity and cannot duplicate an active reference for the same SKU and warehouse.
 - Releases apply only to an active reservation and cannot release more than that reservation's quantity.
-- Concurrent updates use row-level `SELECT … FOR UPDATE` plus an optimistic `@Version` on balances.
+- Generic `POST /api/inventory/reservations/release` rejects references that match an existing sales order id for the tenant (HTTP 409). Order-owned stock must be released through order cancellation (or consumed through fulfillment dispatch).
+
+### Concurrency and locking
+
+Inventory correctness under concurrent requests relies on pessimistic row locks, a deterministic lock order, and insert-if-absent balance creation—not distributed locks.
+
+| Concern | Strategy |
+| --- | --- |
+| Balance updates | `SELECT … FOR UPDATE` on `inventory_balances` (tenant + SKU + warehouse) before mutating on-hand or reserved. Balances also carry `@Version` as a secondary guard. |
+| Reservation release / consume | Lock the **balance first**, then lock the matching **ACTIVE** reservation with `SELECT … FOR UPDATE`, re-read status under that lock, then transition. Only one concurrent request can successfully release or consume an ACTIVE reservation; losers get HTTP 409. |
+| Multi-item ops | Sort lock targets by `(skuId, warehouseId)` before acquiring balance locks. Applied in order confirmation aggregates, `releaseAllForReference`, and fulfillment dispatch consumption. |
+| First-time balance | `INSERT IGNORE` of a zero-quantity row in a short `REQUIRES_NEW` transaction (`InventoryBalanceInitializer`), then `SELECT … FOR UPDATE` in the caller transaction. Avoids catch-and-retry after uniqueness failure (which would mark the JPA TX rollback-only) and avoids holding uniqueness/gap locks across the full stock movement. Tenant/SKU/warehouse uniqueness remains enforced. |
+| Deadlocks / lock wait | Safe rollback; `OptimisticLockingFailureException` / `PessimisticLockingFailureException` map to HTTP 409 (`CONFLICT`) so clients can retry. |
+
+#### Aggregate-level follow-ups (not changed in this pass)
+
+- **Sales order confirm vs cancel:** lifecycle rules and reservation checks reduce races, but the order row itself is not pessimistically locked end-to-end. A dedicated order-row lock or optimistic `@Version` on `sales_orders` would harden concurrent confirm/cancel of the same order.
+- **Fulfillment dispatch:** package dispatch already serializes consumption via inventory locks; concurrent dispatch of the **same package** still depends on package status transitions—consider package-row locking if duplicate dispatch attempts become a production issue.
+- **Return restock / inventory adjust:** restock and adjust use the same balance `FOR UPDATE` path; return disposition aggregates are not versioned. Follow up only if concurrent restocks of the same return line are observed.
 
 `OWNER` and `MEMBER` can perform normal inventory operations, matching product and warehouse conventions.
 

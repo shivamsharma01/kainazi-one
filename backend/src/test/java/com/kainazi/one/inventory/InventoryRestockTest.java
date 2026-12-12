@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.kainazi.one.order.SalesOrderRepository;
 import com.kainazi.one.product.CatalogStatus;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
@@ -43,6 +44,12 @@ class InventoryRestockTest {
     @Mock
     private WarehouseService warehouses;
 
+    @Mock
+    private SalesOrderRepository orders;
+
+    @Mock
+    private InventoryBalanceInitializer balanceInitializer;
+
     private InventoryService inventory;
 
     private final UUID tenantId = UUID.randomUUID();
@@ -52,7 +59,8 @@ class InventoryRestockTest {
 
     @BeforeEach
     void setUp() {
-        inventory = new InventoryService(balances, movements, reservations, products, warehouses);
+        inventory = new InventoryService(
+                balances, movements, reservations, products, warehouses, orders, balanceInitializer);
         TenantContext.set(new TenantContext.TenantPrincipal(userId, tenantId, "OWNER", "owner@example.com"));
     }
 
