@@ -1,6 +1,11 @@
 spring:
   application:
     name: kainazi-one
+  servlet:
+    multipart:
+      # Align with Tag Loop workbook upload limit (5 MB) so oversized files become 413, not Boot defaults.
+      max-file-size: 5MB
+      max-request-size: 5MB
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/kainazi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${SPRING_DATASOURCE_USERNAME:kainazi}

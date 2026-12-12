@@ -146,8 +146,37 @@ Hibernate validates the schema. It does not create tables.
 - An `OWNER` can create a `MEMBER` in the same tenant. A member who calls that endpoint receives 403.
 - A user in another tenant is not readable. The API returns 404.
 - Passwords are hashed with BCrypt and must be 8 to 72 characters.
-- Public routes: register, login, refresh, logout, and actuator health. Other routes require a valid access token.
+- Public routes: register, login, refresh, logout, actuator health, and `/error`. Other routes require a valid access token.
 - CORS allows `http://localhost:4200` when the API is called directly. Local browser use goes through the Angular dev proxy.
+
+### HTTP error contract
+
+API failures return JSON (never stack traces or SQL):
+
+```json
+{
+  "error": "Human-readable message",
+  "status": 400,
+  "code": "VALIDATION_FAILED",
+  "fieldErrors": [{ "field": "email", "message": "must be a well-formed email address" }],
+  "requestId": "uuid"
+}
+```
+
+`error` is the message (kept for existing clients). `code` is stable. `fieldErrors` and `requestId` are omitted when empty. Responses also set `X-Request-Id`.
+
+| Situation | Status | Typical `code` |
+| --- | ---: | --- |
+| Invalid / malformed input | 400 | `BAD_REQUEST` / `VALIDATION_FAILED` |
+| Missing/invalid/expired authentication | 401 | `UNAUTHENTICATED` |
+| Authenticated but insufficient permissions | 403 | `FORBIDDEN` |
+| Missing resource or cross-tenant access | 404 | `NOT_FOUND` |
+| Business conflict / duplicate | 409 | `CONFLICT` |
+| Oversized upload / body | 413 | `PAYLOAD_TOO_LARGE` |
+| Unsupported media type | 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| Unexpected failure | 500 | `INTERNAL_ERROR` |
+
+Multipart limits are `spring.servlet.multipart.max-file-size` / `max-request-size` = **5MB**, matching Tag Loop workbook uploads. The Angular `authInterceptor` refreshes only on HTTP 401 and replays only safe methods (`GET`/`HEAD`/`OPTIONS`); 403/404/409/413/500 never trigger session refresh.
 
 Company slugs are derived from the company name. If a slug is already taken, a numeric suffix is appended.
 
