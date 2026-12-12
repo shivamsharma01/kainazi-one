@@ -181,7 +181,7 @@ public class FulfillmentService {
         PickTask task = pickTasks
                 .findByIdAndTenantId(pickTaskId, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Pick task not found"));
-        Fulfillment fulfillment = requireFulfillment(task.getFulfillmentId());
+        Fulfillment fulfillment = requireOpenFulfillment(task.getFulfillmentId());
         Instant now = Instant.now();
         if (fulfillment.getStatus() == FulfillmentStatus.CREATED) {
             transition(fulfillment, FulfillmentStatus.PICKING, "Picking started", now);
@@ -202,7 +202,7 @@ public class FulfillmentService {
         PickTask task = pickTasks
                 .findByIdAndTenantId(pickTaskId, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Pick task not found"));
-        Fulfillment fulfillment = requireFulfillment(task.getFulfillmentId());
+        Fulfillment fulfillment = requireOpenFulfillment(task.getFulfillmentId());
         Instant now = Instant.now();
         try {
             task.complete(now);
@@ -234,7 +234,7 @@ public class FulfillmentService {
 
     @Transactional
     public FulfillmentDtos.PackageResponse createPackage(UUID fulfillmentId, FulfillmentDtos.CreatePackageRequest request) {
-        Fulfillment fulfillment = requireFulfillment(fulfillmentId);
+        Fulfillment fulfillment = requireOpenFulfillment(fulfillmentId);
         if (fulfillment.getStatus() != FulfillmentStatus.PICKED
                 && fulfillment.getStatus() != FulfillmentStatus.PACKING
                 && fulfillment.getStatus() != FulfillmentStatus.PACKED) {
@@ -296,6 +296,7 @@ public class FulfillmentService {
     @Transactional
     public FulfillmentDtos.PackageResponse addPackageItem(UUID packageId, FulfillmentDtos.AddPackageItemRequest request) {
         FulfillmentPackage pkg = requirePackage(packageId);
+        requireOpenFulfillment(pkg.getFulfillmentId());
         if (pkg.getStatus() != PackageStatus.OPEN) {
             throw new ApiException(409, "Only open packages can receive items");
         }
@@ -331,6 +332,7 @@ public class FulfillmentService {
     @Transactional
     public FulfillmentDtos.PackageResponse markPacked(UUID packageId) {
         FulfillmentPackage pkg = requirePackage(packageId);
+        Fulfillment fulfillment = requireOpenFulfillment(pkg.getFulfillmentId());
         List<PackageItem> contents = packageItems.findByPackageIdAndTenantId(packageId, TenantContext.tenantId());
         if (contents.isEmpty()) {
             throw new ApiException(400, "Package must contain at least one item");
@@ -342,7 +344,6 @@ public class FulfillmentService {
             throw new ApiException(409, ex.getMessage());
         }
         packages.save(pkg);
-        Fulfillment fulfillment = requireFulfillment(pkg.getFulfillmentId());
         boolean allPacked = packages
                 .findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId())
                 .stream()
@@ -358,11 +359,17 @@ public class FulfillmentService {
         if (shipments.existsByPackageId(packageId)) {
             throw new ApiException(409, "Package has already been dispatched");
         }
-        FulfillmentPackage pkg = requirePackage(packageId);
+        // Lock package row before inventory consume to serialize concurrent dispatch.
+        FulfillmentPackage pkg = packages
+                .findByIdAndTenantIdForUpdate(packageId, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Package not found"));
         if (pkg.getStatus() != PackageStatus.PACKED) {
             throw new ApiException(409, "Only packed packages can be dispatched");
         }
-        Fulfillment fulfillment = requireFulfillment(pkg.getFulfillmentId());
+        if (shipments.existsByPackageId(packageId)) {
+            throw new ApiException(409, "Package has already been dispatched");
+        }
+        Fulfillment fulfillment = requireOpenFulfillment(pkg.getFulfillmentId());
         List<PackageItem> contents = packageItems.findByPackageIdAndTenantId(packageId, TenantContext.tenantId());
         if (contents.isEmpty()) {
             throw new ApiException(400, "Package has no items to dispatch");
@@ -550,6 +557,18 @@ public class FulfillmentService {
         return fulfillments
                 .findByIdAndTenantId(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Fulfillment not found"));
+    }
+
+    private Fulfillment requireOpenFulfillment(UUID id) {
+        Fulfillment fulfillment = requireFulfillment(id);
+        if (fulfillment.getStatus() == FulfillmentStatus.CANCELLED) {
+            throw new ApiException(409, "Fulfillment is cancelled");
+        }
+        if (fulfillment.getStatus() == FulfillmentStatus.DISPATCHED) {
+            throw new ApiException(409, "Fulfillment is already dispatched");
+        }
+        orders.requireActiveForFulfillmentWork(fulfillment.getOrderId());
+        return fulfillment;
     }
 
     private FulfillmentPackage requirePackage(UUID id) {

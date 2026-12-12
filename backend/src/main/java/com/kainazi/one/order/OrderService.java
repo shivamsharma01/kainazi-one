@@ -39,6 +39,7 @@ public class OrderService {
     private final WarehouseService warehouses;
     private final InventoryService inventory;
     private final OrderOpsHooks opsHooks;
+    private final OrderFulfillmentHooks fulfillmentHooks;
     private final OrderService self;
 
     public OrderService(
@@ -50,6 +51,8 @@ public class OrderService {
             WarehouseService warehouses,
             InventoryService inventory,
             @org.springframework.beans.factory.annotation.Autowired(required = false) OrderOpsHooks opsHooks,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+                    OrderFulfillmentHooks fulfillmentHooks,
             @Lazy OrderService self) {
         this.orders = orders;
         this.items = items;
@@ -59,6 +62,7 @@ public class OrderService {
         this.warehouses = warehouses;
         this.inventory = inventory;
         this.opsHooks = opsHooks == null ? OrderOpsHooks.NOOP : opsHooks;
+        this.fulfillmentHooks = fulfillmentHooks == null ? OrderFulfillmentHooks.NOOP : fulfillmentHooks;
         this.self = self;
     }
 
@@ -289,7 +293,8 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponse confirm(UUID id, OrderDtos.TransitionRequest request) {
-        SalesOrder order = requireOrder(id);
+        // Lock order row before inventory locks: (order) → sorted (skuId, warehouseId).
+        SalesOrder order = requireOrderForUpdate(id);
         OrderStatus previous = order.getStatus();
         OrderStatusTransitions.requireAllowed(previous, OrderStatus.CONFIRMED);
         Instant now = Instant.now();
@@ -317,7 +322,7 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponse hold(UUID id, OrderDtos.TransitionRequest request) {
-        SalesOrder order = requireOrder(id);
+        SalesOrder order = requireOrderForUpdate(id);
         OrderStatus previous = order.getStatus();
         Instant now = Instant.now();
         order.transitionTo(OrderStatus.ON_HOLD, now);
@@ -329,7 +334,7 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponse releaseHold(UUID id, OrderDtos.TransitionRequest request) {
-        SalesOrder order = requireOrder(id);
+        SalesOrder order = requireOrderForUpdate(id);
         OrderStatus previous = order.getStatus();
         Instant now = Instant.now();
         order.transitionTo(OrderStatus.NEW, now);
@@ -341,11 +346,15 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponse cancel(UUID id, OrderDtos.CancelRequest request) {
-        SalesOrder order = requireOrder(id);
+        SalesOrder order = requireOrderForUpdate(id);
         OrderStatus previous = order.getStatus();
         OrderStatusTransitions.requireAllowed(previous, OrderStatus.CANCELLED);
         Instant now = Instant.now();
         String reason = requireText(request.reason(), "Cancellation reason is required");
+        // Cancel open picking/packing work before releasing reservations.
+        // Partially dispatched orders may still cancel the remainder when every
+        // fulfillment with dispatched qty is already terminal (DISPATCHED).
+        fulfillmentHooks.cancelOpenForOrder(order.getId(), "Order cancelled: " + reason);
         if (OrderStatusTransitions.releasesReservationsOnCancel(previous)) {
             // Only ACTIVE reservations are released; already consumed dispatch quantities stay deducted.
             inventory.releaseAllForReference(reservationReference(order.getId()), "Order cancelled: " + reason);
@@ -357,18 +366,30 @@ public class OrderService {
         return toDetail(order);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public OrderDtos.OrderResponse requireFulfillableOrder(UUID id) {
-        SalesOrder order = requireOrder(id);
+        SalesOrder order = requireOrderForUpdate(id);
         if (!OrderStatusTransitions.canCreateFulfillment(order.getStatus())) {
             throw new ApiException(409, "Order is not eligible for fulfillment");
         }
         return toDetail(order);
     }
 
+    /** Locks the order and rejects cancelled orders for pick/pack/dispatch. */
+    @Transactional
+    public void requireActiveForFulfillmentWork(UUID id) {
+        SalesOrder order = requireOrderForUpdate(id);
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new ApiException(409, "Cannot continue fulfillment for a cancelled order");
+        }
+        if (order.getStatus() == OrderStatus.FULFILLED) {
+            throw new ApiException(409, "Order is already fulfilled");
+        }
+    }
+
     @Transactional
     public OrderDtos.OrderResponse markProcessing(UUID orderId, String reason) {
-        SalesOrder order = requireOrder(orderId);
+        SalesOrder order = requireOrderForUpdate(orderId);
         if (order.getStatus() != OrderStatus.CONFIRMED) {
             throw new ApiException(409, "Only CONFIRMED orders can move to processing");
         }
@@ -389,7 +410,7 @@ public class OrderService {
         if (dispatchedQuantity < 0 || dispatchedQuantity > orderedQuantity) {
             throw new ApiException(400, "Dispatched quantity is invalid for the order");
         }
-        SalesOrder order = requireOrder(orderId);
+        SalesOrder order = requireOrderForUpdate(orderId);
         if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
             return;
         }
@@ -542,8 +563,8 @@ public class OrderService {
             case CANCEL -> OrderStatusTransitions.canCancel(order.getStatus()) ? null : "Status " + order.getStatus() + " cannot be cancelled";
             case ASSIGN_WAREHOUSE -> {
                 if (warehouseId == null) yield "warehouseId is required";
-                if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
-                    yield "Cannot assign warehouse for " + order.getStatus();
+                if (order.getStatus() != OrderStatus.NEW && order.getStatus() != OrderStatus.ON_HOLD) {
+                    yield "Warehouse can only be assigned for NEW or ON_HOLD orders";
                 }
                 yield opsHooks.previewAssignWarehouse(order.getId(), warehouseId).orElse(null);
             }
@@ -574,6 +595,11 @@ public class OrderService {
 
     private SalesOrder requireOrder(UUID id) {
         return orders.findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Order not found"));
+    }
+
+    private SalesOrder requireOrderForUpdate(UUID id) {
+        return orders.findByIdAndTenantIdForUpdate(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Order not found"));
     }
 

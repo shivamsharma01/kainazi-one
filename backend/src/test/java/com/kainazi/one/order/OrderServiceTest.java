@@ -74,9 +74,11 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, null, null);
+        service = new OrderService(
+                orders, items, history, channels, products, warehouses, inventory, null, null, null);
         // Replace self with the same instance for unit tests that need direct calls.
-        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, null, service);
+        service = new OrderService(
+                orders, items, history, channels, products, warehouses, inventory, null, null, service);
         TenantContext.set(new TenantContext.TenantPrincipal(userId, tenantId, "OWNER", "owner@example.com"));
     }
 
@@ -136,7 +138,7 @@ class OrderServiceTest {
     @Test
     void confirmsAndReservesAggregatedStock() {
         SalesOrder order = sampleOrder(OrderStatus.NEW);
-        when(orders.findByIdAndTenantId(orderId, tenantId)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndTenantIdForUpdate(orderId, tenantId)).thenReturn(Optional.of(order));
         when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, tenantId))
                 .thenReturn(List.of(sampleItem(orderId), sampleItem(orderId)));
         when(inventory.listActiveReservationsForReference(orderId.toString())).thenReturn(List.of());
@@ -171,7 +173,7 @@ class OrderServiceTest {
     @Test
     void confirmationFailsWhenStockInsufficient() {
         SalesOrder order = sampleOrder(OrderStatus.NEW);
-        when(orders.findByIdAndTenantId(orderId, tenantId)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndTenantIdForUpdate(orderId, tenantId)).thenReturn(Optional.of(order));
         when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, tenantId))
                 .thenReturn(List.of(sampleItem(orderId)));
         when(inventory.listActiveReservationsForReference(orderId.toString())).thenReturn(List.of());
@@ -186,7 +188,7 @@ class OrderServiceTest {
     @Test
     void cancelsConfirmedOrderAndReleasesReservations() {
         SalesOrder order = sampleOrder(OrderStatus.CONFIRMED);
-        when(orders.findByIdAndTenantId(orderId, tenantId)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndTenantIdForUpdate(orderId, tenantId)).thenReturn(Optional.of(order));
         when(inventory.releaseAllForReference(orderId.toString(), "Order cancelled: Customer request"))
                 .thenReturn(List.of());
         when(orders.save(order)).thenReturn(order);
@@ -206,7 +208,7 @@ class OrderServiceTest {
     @Test
     void rejectsDuplicateConfirmation() {
         SalesOrder order = sampleOrder(OrderStatus.CONFIRMED);
-        when(orders.findByIdAndTenantId(orderId, tenantId)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndTenantIdForUpdate(orderId, tenantId)).thenReturn(Optional.of(order));
         ApiException ex = assertThrows(
                 ApiException.class, () -> service.confirm(orderId, new OrderDtos.TransitionRequest(null)));
         assertEquals(409, ex.getStatus());
@@ -216,7 +218,7 @@ class OrderServiceTest {
     @Test
     void holdsThenConfirms() {
         SalesOrder order = sampleOrder(OrderStatus.NEW);
-        when(orders.findByIdAndTenantId(orderId, tenantId)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndTenantIdForUpdate(orderId, tenantId)).thenReturn(Optional.of(order));
         when(orders.save(order)).thenReturn(order);
         when(history.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, tenantId))
@@ -252,8 +254,8 @@ class OrderServiceTest {
         UUID okId = UUID.randomUUID();
         UUID badId = UUID.randomUUID();
         OrderService spySelf = org.mockito.Mockito.mock(OrderService.class);
-        OrderService bulkService =
-                new OrderService(orders, items, history, channels, products, warehouses, inventory, null, spySelf);
+        OrderService bulkService = new OrderService(
+                orders, items, history, channels, products, warehouses, inventory, null, null, spySelf);
 
         when(spySelf.confirm(eq(okId), any()))
                 .thenReturn(detail(okId, OrderStatus.CONFIRMED));

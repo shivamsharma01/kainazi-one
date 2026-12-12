@@ -2,6 +2,8 @@ package com.kainazi.one.orderops;
 
 import com.kainazi.one.fulfillment.Fulfillment;
 import com.kainazi.one.fulfillment.FulfillmentRepository;
+import com.kainazi.one.fulfillment.FulfillmentStatus;
+import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.order.OrderItem;
 import com.kainazi.one.order.OrderItemRepository;
 import com.kainazi.one.order.OrderOpsHooks;
@@ -30,6 +32,7 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
     private final OrderItemRepository items;
     private final WarehouseService warehouses;
     private final FulfillmentRepository fulfillments;
+    private final InventoryService inventory;
 
     public OrderOpsHooksImpl(
             OrderActivityService activity,
@@ -38,7 +41,8 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
             SalesOrderRepository orders,
             OrderItemRepository items,
             WarehouseService warehouses,
-            FulfillmentRepository fulfillments) {
+            FulfillmentRepository fulfillments,
+            InventoryService inventory) {
         this.activity = activity;
         this.exceptions = exceptions;
         this.batches = batches;
@@ -46,6 +50,7 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
         this.items = items;
         this.warehouses = warehouses;
         this.fulfillments = fulfillments;
+        this.inventory = inventory;
     }
 
     @Override
@@ -97,11 +102,9 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
     @Transactional
     public void assignWarehouse(UUID orderId, UUID warehouseId) {
         SalesOrder order = orders
-                .findByIdAndTenantId(orderId, TenantContext.tenantId())
+                .findByIdAndTenantIdForUpdate(orderId, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Order not found"));
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
-            throw new ApiException(409, "Cannot assign warehouse for " + order.getStatus());
-        }
+        assertWarehouseAssignable(order, orderId);
         warehouses.requireActiveWarehouse(warehouseId);
         List<OrderItem> lines =
                 items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
@@ -124,13 +127,27 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
             SalesOrder order = orders
                     .findByIdAndTenantId(orderId, TenantContext.tenantId())
                     .orElseThrow(() -> new ApiException(404, "Order not found"));
-            if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
-                return Optional.of("Cannot assign warehouse for " + order.getStatus());
-            }
+            assertWarehouseAssignable(order, orderId);
             warehouses.requireActiveWarehouse(warehouseId);
             return Optional.empty();
         } catch (ApiException ex) {
             return Optional.of(ex.getMessage());
+        }
+    }
+
+    private void assertWarehouseAssignable(SalesOrder order, UUID orderId) {
+        if (order.getStatus() != OrderStatus.NEW && order.getStatus() != OrderStatus.ON_HOLD) {
+            throw new ApiException(409, "Warehouse can only be assigned for NEW or ON_HOLD orders");
+        }
+        if (!inventory.listActiveReservationsForReference(orderId.toString()).isEmpty()) {
+            throw new ApiException(409, "Cannot reassign warehouse while stock is reserved for this order");
+        }
+        boolean openFulfillment = fulfillments
+                .findByTenantIdAndOrderIdOrderByCreatedAtAsc(TenantContext.tenantId(), orderId)
+                .stream()
+                .anyMatch(f -> f.getStatus() != FulfillmentStatus.CANCELLED);
+        if (openFulfillment) {
+            throw new ApiException(409, "Cannot reassign warehouse while fulfillment work exists for this order");
         }
     }
 

@@ -88,7 +88,7 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V14__refresh_token_family.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V15__order_optimistic_lock.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -104,7 +104,7 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `inventory_balances` | UUID id, tenant id, SKU id, warehouse id, on-hand quantity, reserved quantity, optimistic lock version, timestamps. Unique per tenant + SKU + warehouse. Available quantity is derived as on-hand minus reserved. |
 | `inventory_movements` | Immutable stock history: UUID id, tenant id, SKU id, warehouse id, balance id, movement type, quantity, on-hand and reserved before/after, optional reason and reference id, performing user id, created-at. No update or delete API. |
 | `inventory_reservations` | Reservation rows keyed by tenant, SKU, warehouse, and reference id. Active reservations are unique via a generated `active_ref` column so released references can be reused later. |
-| `orders` | Tenant order header: channel connection, optional external order id, internal number, source (`MANUAL`/`CHANNEL`), status, customer and address fields, decimal money totals, timestamps. |
+| `orders` | Tenant order header: channel connection, optional external order id, internal number, source (`MANUAL`/`CHANNEL`), status, customer and address fields, decimal money totals, optimistic lock version, timestamps. |
 | `order_items` | Line items with SKU and warehouse, seller SKU code and product name snapshots, quantity, decimal prices, and line total. |
 | `order_status_history` | Immutable status transitions with previous/new status, reason, performing user, and timestamp. |
 | `fulfillments` | Fulfillment header for an order: number, status, created-by, timestamps. |
@@ -301,10 +301,9 @@ Inventory correctness under concurrent requests relies on pessimistic row locks,
 | First-time balance | `INSERT IGNORE` of a zero-quantity row in a short `REQUIRES_NEW` transaction (`InventoryBalanceInitializer`), then `SELECT … FOR UPDATE` in the caller transaction. Avoids catch-and-retry after uniqueness failure (which would mark the JPA TX rollback-only) and avoids holding uniqueness/gap locks across the full stock movement. Tenant/SKU/warehouse uniqueness remains enforced. |
 | Deadlocks / lock wait | Safe rollback; `OptimisticLockingFailureException` / `PessimisticLockingFailureException` map to HTTP 409 (`CONFLICT`) so clients can retry. |
 
-#### Aggregate-level follow-ups (not changed in this pass)
+#### Aggregate-level follow-ups
 
-- **Sales order confirm vs cancel:** lifecycle rules and reservation checks reduce races, but the order row itself is not pessimistically locked end-to-end. A dedicated order-row lock or optimistic `@Version` on `sales_orders` would harden concurrent confirm/cancel of the same order.
-- **Fulfillment dispatch:** package dispatch already serializes consumption via inventory locks; concurrent dispatch of the **same package** still depends on package status transitions—consider package-row locking if duplicate dispatch attempts become a production issue.
+- **Order / fulfillment:** order-row `FOR UPDATE` + `@Version`, package-row lock on dispatch, and cancel↔fulfillment coordination are implemented (Assignment E).
 - **Return restock / inventory adjust:** restock and adjust use the same balance `FOR UPDATE` path; return disposition aggregates are not versioned. Follow up only if concurrent restocks of the same return line are observed.
 
 `OWNER` and `MEMBER` can perform normal inventory operations, matching product and warehouse conventions.
@@ -358,6 +357,19 @@ Statuses: `NEW`, `ON_HOLD`, `CONFIRMED`, `PROCESSING`, `PARTIALLY_FULFILLED`, `F
 
 Dedicated endpoints perform transitions. There is no generic status update API. Every transition appends immutable history.
 
+**ON_HOLD → CONFIRMED** is an intentional product rule: sellers may confirm a held order directly (which reserves stock). `POST …/reopen` returns the order to `NEW` without confirming. Do not remove either path without a product-owner decision.
+
+### Concurrency and cancellation coordination
+
+| Concern | Strategy |
+| --- | --- |
+| Order lifecycle mutations | `SELECT … FOR UPDATE` on the tenant-scoped order row (`findByIdAndTenantIdForUpdate`) before confirm/cancel/hold/release/processing/fulfillment create. Orders also carry `@Version` as a secondary guard. |
+| Lock ordering | **Order row first**, then inventory locks sorted by `(skuId, warehouseId)`. Inventory locking alone does not protect the order aggregate. |
+| Confirm ∥ cancel | Only one transition succeeds; the loser gets HTTP 409 (lifecycle rejection or lock conflict). |
+| Warehouse reassignment | Allowed only for `NEW` / `ON_HOLD` orders with no active reservations and no non-cancelled fulfillments. Otherwise HTTP 409 (avoids stranded reservations). |
+| Cancel with open fulfillment | Open fulfillments with no dispatched qty → `CANCELLED`. Already-`DISPATCHED` fulfillments are left intact (history retained). Cancel is rejected (409) if a non-terminal fulfillment already has dispatched qty. Then ACTIVE reservations are released and the order becomes `CANCELLED`. Partially fulfilled remainder cancel is supported; inventory already consumed by dispatch is not reversed. |
+| Optimistic conflicts | `OptimisticLockingFailureException` / `PessimisticLockingFailureException` map to HTTP 409. |
+
 ### Inventory integration
 
 - Confirmation aggregates quantities by SKU + warehouse and calls `InventoryService.reserve` with reference id = order UUID.
@@ -370,7 +382,7 @@ Dedicated endpoints perform transitions. There is no generic status update API. 
 
 ### Bulk actions
 
-`POST /api/orders/bulk-action` accepts up to 50 order ids and action `CONFIRM`, `HOLD`, or `CANCEL`. Each order runs in its own transaction via a self-invoked service proxy. The response lists per-order success/failure and message. One failure does not roll back other successful orders.
+`POST /api/orders/bulk-action` accepts up to 50 order ids and actions including `CONFIRM`, `HOLD`, `RELEASE_HOLD`, `MOVE_TO_PROCESSING`, `CANCEL`, `ASSIGN_WAREHOUSE`, `ADD_TO_BATCH`, and `EXPORT`. Each order runs in its own transaction via a self-invoked service proxy and uses the same lifecycle validation as individual endpoints. The response lists per-order success/failure and message. One failure does not roll back other successful orders.
 
 ### APIs
 
@@ -400,7 +412,9 @@ The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls
 1. Create fulfillment from a fulfillable order (CONFIRMED / PROCESSING / PARTIALLY_FULFILLED), respecting each order item warehouse and outstanding quantities.
 2. Pick tasks record quantities; completing with less than requested marks SHORT. Unpicked reserved stock is not auto-released.
 3. Create packages, allocate picked quantities, mark packed.
-4. Dispatch a packed package: create shipment (unique per package), `consumeReservation` per SKU/warehouse aggregate, update dispatched quantities, sync order progress.
+4. Dispatch a packed package: lock the package row (`FOR UPDATE`), create shipment (unique per package), `consumeReservation` per SKU/warehouse aggregate, update dispatched quantities, sync order progress.
+
+Pick/pack/dispatch reject cancelled orders and cancelled fulfillments (HTTP 409). Concurrent fulfillment creation serializes on the order-row lock from `requireFulfillableOrder`. Duplicate dispatch returns 409 (exists check + unique shipment per package + package lock).
 
 ### APIs
 
@@ -551,8 +565,9 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V14**.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V15**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
+- Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
 - Docker must be running for the backend integration test.
 
