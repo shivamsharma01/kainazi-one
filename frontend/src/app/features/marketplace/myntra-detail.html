@@ -27,7 +27,12 @@
         <span class="status">{{ connection()?.authStatus || '—' }}</span>
       </p>
     </div>
-    <a class="button secondary" routerLink="/marketplace/myntra">All Myntra connections</a>
+    <div class="actions">
+      <a class="button secondary" [routerLink]="['/marketplace/myntra', connectionId, 'tag-loops']">
+        Bulk Order Tag Loops
+      </a>
+      <a class="button secondary" routerLink="/marketplace/myntra">All Myntra connections</a>
+    </div>
   </div>
 
   @if (loading()) {

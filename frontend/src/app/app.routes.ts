@@ -211,6 +211,12 @@ export const routes: Routes = [
       import('./features/marketplace/myntra-detail').then((m) => m.MyntraDetailPage),
   },
   {
+    path: 'marketplace/myntra/:connectionId/tag-loops',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/marketplace/tag-loop-workflow').then((m) => m.TagLoopWorkflowPage),
+  },
+  {
     path: 'channels',
     canActivate: [authGuard],
     loadComponent: () => import('./features/channels/channel-list').then((m) => m.ChannelListPage),
