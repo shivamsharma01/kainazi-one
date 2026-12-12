@@ -56,10 +56,17 @@ Next:
 - RTV beyond simulator
 - Reconciliation
 
-## Phase 6 – Operational readiness
+## Phase 6 – Order operations & operational readiness
+
+**Status:** In progress
+
+Completed:
+
+- Order Operations (enriched list/filters, bulk preview/actions, fulfillment batches, consolidated picklists, exception queue, activity timeline). See [docs/modules/order-operations.md](modules/order-operations.md).
+
+Next:
 
 - Dashboard and reporting
 - Integration monitoring
 - Automatic retries
-- Error handling
-- Audit logs
+- Error handling / audit expansion beyond order activity

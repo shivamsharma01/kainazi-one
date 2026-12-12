@@ -43,6 +43,7 @@ Base package: `com.kainazi.one`.
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
 | `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`. |
+| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, picklists, exceptions, activity timeline. Reuses `order` / `fulfillment` / `inventory`. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
@@ -71,13 +72,14 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
 | `src/app/features/shipping` | Shipment booking, labels, tracking, and owner courier configuration |
 | `src/app/features/marketplace` | Marketplace sync history, inbound events, adapter visibility, and Myntra PPMP V4 console |
+| `src/app/features/orders` | Order management, bulk ops, batches, picklists, and exception queue |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V11__myntra_ppmp.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V12__order_operations.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -117,6 +119,9 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `myntra_packet_refs` | Packet/tracking references from RTD and packet retrieval. |
 | `myntra_documents` | Invoice/shipping-label bytes via LabelStorage. |
 | `myntra_callback_payloads` | Full raw bodies for captured Myntra callbacks. |
+| `order_activity_events` | Sanitized operational timeline for orders. |
+| `order_exceptions` / `order_exception_history` | Exception queue and resolution history. |
+| `fulfillment_batches` / `fulfillment_batch_orders` | Warehouse-scoped fulfillment batches and membership. |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
