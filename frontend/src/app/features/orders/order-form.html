@@ -1,33 +1,15 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Create order</h1>
-      <p class="muted">Preview totals are helpful only. The API recalculates and stores authoritative amounts.</p>
-    </div>
-    <a class="button secondary" routerLink="/orders">Cancel</a>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Create order"
+    description="Preview totals are helpful only. The API recalculates and stores authoritative amounts."
+  >
+    <a class="btn secondary" routerLink="/orders">Cancel</a>
+  </app-page-header>
 
   @if (loading()) {
-    <p class="card" role="status">Loading form…</p>
+    <app-loading-block message="Loading form…" />
   } @else {
-    <form class="card" (ngSubmit)="submit()">
+    <form class="card order-form" (ngSubmit)="submit()">
       <label>
         Channel connection
         <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
@@ -131,17 +113,20 @@
             Tax
             <input [name]="'tax' + i" type="number" min="0" step="0.01" [(ngModel)]="item.tax" />
           </label>
-          <button type="button" class="secondary" (click)="removeItem(i)" [disabled]="items.length === 1">Remove</button>
+          <button type="button" class="btn secondary" (click)="removeItem(i)" [disabled]="items.length === 1">Remove</button>
         </div>
       }
       <div class="actions">
-        <button type="button" class="secondary" (click)="addItem()">Add item</button>
+        <button type="button" class="btn secondary" (click)="addItem()">Add item</button>
       </div>
-      <p>Preview total: {{ currency }} {{ previewTotal() }}</p>
+      <p class="order-total">Preview total: <strong>{{ currency }} {{ previewTotal() }}</strong></p>
       @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
+        <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
       }
-      <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Create order' }}</button>
+      <div class="actions">
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Create order' }}</button>
+        <a class="btn secondary" routerLink="/orders">Cancel</a>
+      </div>
     </form>
   }
 </main>

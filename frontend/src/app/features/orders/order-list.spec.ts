@@ -7,7 +7,7 @@ import { OrderListPage } from './order-list';
 import { OrderService } from './order.service';
 
 describe('OrderListPage', () => {
-  it('loads enriched filters and supports bulk preview confirmation', async () => {
+  async function setup() {
     const list = vi.fn(async () => ({
       items: [
         {
@@ -72,7 +72,15 @@ describe('OrderListPage', () => {
         },
         {
           provide: WarehouseService,
-          useValue: { list: async () => ({ items: [], page: 0, size: 100, totalItems: 0, totalPages: 0 }) },
+          useValue: {
+            list: async () => ({
+              items: [{ id: 'w1', name: 'Delhi' }],
+              page: 0,
+              size: 100,
+              totalItems: 1,
+              totalPages: 1,
+            }),
+          },
         },
       ],
     }).compileComponents();
@@ -81,12 +89,46 @@ describe('OrderListPage', () => {
     await fixture.componentInstance.bootstrap();
     await fixture.whenStable();
     fixture.detectChanges();
+    return { fixture, list, previewBulk, bulkAction };
+  }
+
+  it('loads enriched filters and supports bulk preview confirmation', async () => {
+    const { fixture, previewBulk, bulkAction } = await setup();
     expect(fixture.nativeElement.textContent).toContain('ORD-1');
     expect(fixture.nativeElement.textContent).toContain('MYNTRA');
     fixture.componentInstance.toggle('o1', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('1 selected');
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await fixture.componentInstance.bulk('CONFIRM');
     expect(previewBulk).toHaveBeenCalled();
     expect(bulkAction).toHaveBeenCalled();
+  });
+
+  it('collapses more filters and resets applied filters', async () => {
+    const { fixture, list } = await setup();
+    expect(fixture.componentInstance.showMoreFilters()).toBe(false);
+    fixture.componentInstance.showMoreFilters.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Fewer filters');
+
+    fixture.componentInstance.q = 'SO-1';
+    fixture.componentInstance.statusFilter = 'NEW';
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeFilterChips().some((c) => c.key === 'q')).toBe(true);
+
+    await fixture.componentInstance.resetFilters();
+    expect(fixture.componentInstance.q).toBe('');
+    expect(fixture.componentInstance.statusFilter).toBe('');
+    expect(list.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('requires confirmation before cancel bulk action', async () => {
+    const { fixture, bulkAction } = await setup();
+    fixture.componentInstance.toggle('o1', true);
+    fixture.componentInstance.cancelReason = 'customer request';
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await fixture.componentInstance.bulk('CANCEL');
+    expect(bulkAction).not.toHaveBeenCalled();
   });
 });

@@ -1,51 +1,45 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/order-ops/batches">Batches</a>
-    <a routerLink="/order-ops/exceptions">Exceptions</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-<main>
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading batch…</p>
+    <app-loading-block message="Loading batch…" />
   } @else if (error() && !detail()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (detail(); as current) {
-    <div class="toolbar">
-      <div>
-        <h1>{{ current.batch.batchNumber }}</h1>
-        <p class="muted">
-          {{ current.batch.warehouseName }} · <span class="status">{{ current.batch.status }}</span>
-        </p>
-      </div>
-      <a class="button secondary" routerLink="/order-ops/batches">All batches</a>
-    </div>
+    <app-page-header
+      [title]="current.batch.batchNumber"
+      [description]="(current.batch.warehouseName || 'Warehouse') + ' · pick and pack batch'"
+    >
+      <app-status-badge [value]="current.batch.status" />
+      <a class="btn secondary" routerLink="/order-ops/batches">All batches</a>
+      <a class="btn secondary" routerLink="/orders">Orders</a>
+    </app-page-header>
+
     @if (error()) {
-      <p class="card error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
+
     <section class="card actions">
       @if (current.batch.status === 'OPEN') {
         <label>
           Order ids to add
           <input name="orderIdsText" [(ngModel)]="orderIdsText" placeholder="uuid,uuid" />
         </label>
-        <button type="button" [disabled]="busy()" (click)="addOrders()">Add orders</button>
-        <button type="button" [disabled]="busy()" (click)="start()">Start processing</button>
+        <button type="button" class="btn" [disabled]="busy()" (click)="addOrders()">Add orders</button>
+        <button type="button" class="btn" [disabled]="busy()" (click)="start()">Start processing</button>
       }
       @if (current.batch.status === 'OPEN' || current.batch.status === 'PROCESSING') {
-        <button type="button" class="secondary" [disabled]="busy()" (click)="complete()">Complete</button>
-        <button type="button" class="danger" [disabled]="busy()" (click)="cancel()">Cancel batch</button>
+        <button type="button" class="btn secondary" [disabled]="busy()" (click)="complete()">Complete</button>
+        <button type="button" class="btn danger" [disabled]="busy()" (click)="cancel()">Cancel batch</button>
       }
-      <button type="button" class="secondary" [disabled]="busy()" (click)="loadPicklist()">Generate picklist</button>
+      <button type="button" class="btn secondary" [disabled]="busy()" (click)="loadPicklist()">
+        Generate picklist
+      </button>
       @if (printUrl(); as url) {
-        <a class="button secondary" [href]="url" target="_blank" rel="noopener">Printable picklist</a>
+        <a class="btn secondary" [href]="url" target="_blank" rel="noopener">Printable picklist</a>
       }
     </section>
-    <section class="card">
-      <h2>Orders in batch</h2>
-      <table>
+
+    <section class="table-wrap">
+      <table class="data-table">
         <thead>
           <tr>
             <th>Order</th>
@@ -60,11 +54,11 @@
             <tr>
               <td><a [routerLink]="['/orders', member.orderId]">{{ member.internalOrderNumber }}</a></td>
               <td>{{ member.externalOrderId || '—' }}</td>
-              <td>{{ member.status }}</td>
+              <td><app-status-badge [value]="member.status" /></td>
               <td>{{ member.addedAt }}</td>
               <td>
                 @if (current.batch.status === 'OPEN') {
-                  <button type="button" class="secondary" (click)="remove(member.orderId)">Remove</button>
+                  <button type="button" class="btn secondary" (click)="remove(member.orderId)">Remove</button>
                 }
               </td>
             </tr>
@@ -72,33 +66,36 @@
         </tbody>
       </table>
     </section>
+
     @if (picklist(); as list) {
       <section class="card">
         <h2>Consolidated picklist</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>SKU</th>
-              <th>Product</th>
-              <th>Qty</th>
-              <th>Orders</th>
-              <th>References</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (line of list.lines; track line.skuId) {
+        <div class="table-wrap" style="border: 0; box-shadow: none">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td>{{ line.sellerSkuCode }}</td>
-                <td>{{ line.productName }}</td>
-                <td>{{ line.totalQuantity }}</td>
-                <td>{{ line.orderCount }}</td>
-                <td>{{ line.orderReferences.join(', ') }}</td>
-                <td>{{ line.pickStatus }}</td>
+                <th>SKU</th>
+                <th>Product</th>
+                <th class="num">Qty</th>
+                <th class="num">Orders</th>
+                <th>References</th>
+                <th>Status</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (line of list.lines; track line.skuId) {
+                <tr>
+                  <td>{{ line.sellerSkuCode }}</td>
+                  <td>{{ line.productName }}</td>
+                  <td class="num">{{ line.totalQuantity }}</td>
+                  <td class="num">{{ line.orderCount }}</td>
+                  <td>{{ line.orderReferences.join(', ') }}</td>
+                  <td><app-status-badge [value]="line.pickStatus" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </section>
     }
   }

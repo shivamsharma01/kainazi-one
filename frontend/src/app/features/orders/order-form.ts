@@ -3,6 +3,7 @@ import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
 import { Sku } from '../products/product.models';
@@ -15,7 +16,7 @@ import { OrderService } from './order.service';
 
 @Component({
   selector: 'app-order-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, Alert, LoadingBlock],
   templateUrl: './order-form.html',
   styleUrl: './orders.scss',
 })
@@ -147,10 +148,5 @@ export class OrderFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

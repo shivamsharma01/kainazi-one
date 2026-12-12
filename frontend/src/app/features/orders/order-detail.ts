@@ -1,15 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { ActivityEvent, OrderDetail, OrderException, StatusHistoryEntry } from './order.models';
 import { OrderOpsService } from './order-ops.service';
 import { OrderService } from './order.service';
 
 @Component({
   selector: 'app-order-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, LoadingBlock],
   templateUrl: './order-detail.html',
   styleUrl: './orders.scss',
 })
@@ -32,7 +33,6 @@ export class OrderDetailPage implements OnInit {
     private readonly orders: OrderService,
     private readonly orderOps: OrderOpsService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -90,11 +90,6 @@ export class OrderDetailPage implements OnInit {
       return;
     }
     await this.run('cancel', () => this.orders.cancel(this.order()!.id, this.reason.trim()));
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private async run(action: string, work: () => Promise<OrderDetail>): Promise<void> {

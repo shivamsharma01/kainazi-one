@@ -2,6 +2,7 @@ import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { Warehouse } from '../warehouses/warehouse.models';
 import { WarehouseService } from '../warehouses/warehouse.service';
 import { BatchPage, BatchStatus } from './order.models';
@@ -9,7 +10,7 @@ import { OrderOpsService } from './order-ops.service';
 
 @Component({
   selector: 'app-batch-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, EmptyState, LoadingBlock],
   templateUrl: './batch-list.html',
   styleUrl: './orders.scss',
 })
@@ -71,10 +72,5 @@ export class BatchListPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

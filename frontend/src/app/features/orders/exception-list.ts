@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { ExceptionPage, ExceptionStatus } from './order.models';
 import { OrderOpsService } from './order-ops.service';
 
 @Component({
   selector: 'app-exception-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, EmptyState, LoadingBlock],
   templateUrl: './exception-list.html',
   styleUrl: './orders.scss',
 })
@@ -23,7 +24,6 @@ export class ExceptionListPage implements OnInit {
     readonly auth: AuthService,
     private readonly orderOps: OrderOpsService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -65,10 +65,5 @@ export class ExceptionListPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

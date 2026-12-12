@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { BatchDetail, Picklist } from './order.models';
 import { OrderOpsService } from './order-ops.service';
 
 @Component({
   selector: 'app-batch-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, LoadingBlock],
   templateUrl: './batch-detail.html',
   styleUrl: './orders.scss',
 })
@@ -23,7 +24,6 @@ export class BatchDetailPage implements OnInit {
     readonly auth: AuthService,
     private readonly orderOps: OrderOpsService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -124,11 +124,6 @@ export class BatchDetailPage implements OnInit {
   printUrl(): string | null {
     const id = this.detail()?.batch.id;
     return id ? this.orderOps.picklistHtmlUrl(id) : null;
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private async mutate(work: (id: string) => Promise<unknown>): Promise<void> {

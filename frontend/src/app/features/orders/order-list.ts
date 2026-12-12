@@ -1,7 +1,8 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
 import { Warehouse } from '../warehouses/warehouse.models';
@@ -18,7 +19,7 @@ import { OrderService } from './order.service';
 
 @Component({
   selector: 'app-order-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, EmptyState, LoadingBlock],
   templateUrl: './order-list.html',
   styleUrl: './orders.scss',
 })
@@ -39,6 +40,7 @@ export class OrderListPage implements OnInit {
   cancelReason = '';
   assignWarehouseId = '';
   addBatchId = '';
+  readonly showMoreFilters = signal(false);
   readonly selected = signal<Set<string>>(new Set());
   readonly channels = signal<ChannelConnection[]>([]);
   readonly warehouses = signal<Warehouse[]>([]);
@@ -49,12 +51,40 @@ export class OrderListPage implements OnInit {
   readonly bulkResults = signal<BulkActionItemResult[] | null>(null);
   readonly preview = signal<BulkPreviewItem[] | null>(null);
 
+  activeFilterChips(): { key: string; label: string }[] {
+    const chips: { key: string; label: string }[] = [];
+    if (this.q.trim()) chips.push({ key: 'q', label: `Search: ${this.q.trim()}` });
+    if (this.statusFilter) chips.push({ key: 'status', label: `Status: ${this.statusFilter}` });
+    if (this.warehouseId) {
+      const name = this.warehouses().find((w) => w.id === this.warehouseId)?.name || this.warehouseId;
+      chips.push({ key: 'warehouse', label: `Warehouse: ${name}` });
+    }
+    if (this.channelConnectionId) {
+      const name =
+        this.channels().find((c) => c.id === this.channelConnectionId)?.displayName ||
+        this.channelConnectionId;
+      chips.push({ key: 'channel', label: `Channel: ${name}` });
+    }
+    if (this.internalOrderId.trim()) {
+      chips.push({ key: 'internal', label: `Internal: ${this.internalOrderId.trim()}` });
+    }
+    if (this.externalOrderId.trim()) {
+      chips.push({ key: 'external', label: `Marketplace: ${this.externalOrderId.trim()}` });
+    }
+    if (this.sku.trim()) chips.push({ key: 'sku', label: `SKU: ${this.sku.trim()}` });
+    if (this.channelType) chips.push({ key: 'type', label: `Marketplace: ${this.channelType}` });
+    if (this.sourceFilter) chips.push({ key: 'source', label: `Source: ${this.sourceFilter}` });
+    if (this.fromDate) chips.push({ key: 'from', label: `From: ${this.fromDate}` });
+    if (this.toDate) chips.push({ key: 'to', label: `To: ${this.toDate}` });
+    if (this.slaBefore) chips.push({ key: 'sla', label: `SLA before: ${this.slaBefore}` });
+    return chips;
+  }
+
   constructor(
     readonly auth: AuthService,
     private readonly orders: OrderService,
     private readonly channelService: ChannelService,
     private readonly warehouseService: WarehouseService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -113,6 +143,23 @@ export class OrderListPage implements OnInit {
   }
 
   async search(): Promise<void> {
+    await this.load(0);
+  }
+
+  async resetFilters(): Promise<void> {
+    this.q = '';
+    this.internalOrderId = '';
+    this.externalOrderId = '';
+    this.sku = '';
+    this.warehouseId = '';
+    this.statusFilter = '';
+    this.channelConnectionId = '';
+    this.channelType = '';
+    this.sourceFilter = '';
+    this.fromDate = '';
+    this.toDate = '';
+    this.slaBefore = '';
+    this.sort = 'orderDate,desc';
     await this.load(0);
   }
 
@@ -181,7 +228,11 @@ export class OrderListPage implements OnInit {
     await this.previewAction(action);
     const preview = this.preview();
     const eligible = preview?.filter((item) => item.eligible).length ?? 0;
-    if (!confirm(`Apply ${action} to ${ids.length} order(s)? Eligible: ${eligible}.`)) {
+    const message =
+      action === 'CANCEL'
+        ? `Cancel ${ids.length} order(s)? Eligible: ${eligible}. This cannot be undone from the list.`
+        : `Apply ${action} to ${ids.length} order(s)? Eligible: ${eligible}.`;
+    if (!confirm(message)) {
       return;
     }
     this.busy.set(true);
@@ -213,10 +264,5 @@ export class OrderListPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }
