@@ -6,6 +6,11 @@ videos/
 evidence/
 .venv/
 
+# Vendor Mockify/Myntra contract workbooks and PDF guides (keep outside the repo)
+docs/**/*.xlsx
+docs/**/*.pdf
+docs/**/[Mm]ockify*
+
 # Local environment (keep .env.example)
 .env
 .env.local
