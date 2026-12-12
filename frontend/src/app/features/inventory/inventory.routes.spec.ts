@@ -1,8 +1,9 @@
 import { authGuard } from '../../core/auth.guard';
-import { routes } from '../../app.routes';
+import { findShellChild, shellRoute } from '../../app.routes.helpers';
 
 describe('inventory routes', () => {
   it('protects inventory feature routes with the auth guard', () => {
+    expect(shellRoute().canActivate).toEqual([authGuard]);
     const inventoryPaths = [
       'inventory',
       'inventory/receive',
@@ -14,9 +15,9 @@ describe('inventory routes', () => {
       'inventory/warehouses/:warehouseId',
     ];
     for (const path of inventoryPaths) {
-      const route = routes.find((entry) => entry.path === path);
+      const route = findShellChild(path);
       expect(route, path).toBeTruthy();
-      expect(route?.canActivate).toEqual([authGuard]);
+      expect(route?.loadComponent).toBeTruthy();
     }
   });
 });
