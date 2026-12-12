@@ -1,0 +1,85 @@
+.status-badge,
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-badge.neutral,
+.status.neutral {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.status-badge.info,
+.status.info,
+.status.NEW,
+.status.REQUESTED,
+.status.OPEN,
+.status.RECEIVED,
+.status.CREATED,
+.status.SOURCE_LOADED,
+.status.TEMPLATE_READY,
+.status.RECONCILED,
+.status.ASSIGNED,
+.status.GENERATED,
+.status.REUPLOAD_VALIDATED,
+.status.CONFIGURED,
+.status.MOCKIFY {
+  background: var(--info-subtle);
+  border-color: color-mix(in srgb, var(--info) 25%, var(--border));
+  color: var(--info);
+}
+
+.status-badge.success,
+.status.success,
+.status.CONFIRMED,
+.status.PROCESSING,
+.status.FULFILLED,
+.status.PARTIALLY_FULFILLED,
+.status.ACTIVE,
+.status.DELIVERED,
+.status.COMPLETED,
+.status.RESOLVED,
+.status.PACKED,
+.status.READY_TO_SHIP,
+.status.SHIPPED {
+  background: var(--success-subtle);
+  border-color: color-mix(in srgb, var(--success) 25%, var(--border));
+  color: var(--success);
+}
+
+.status-badge.warning,
+.status.warning,
+.status.ON_HOLD,
+.status.PENDING,
+.status.WARNING,
+.status.ELIGIBLE,
+.status.IN_TRANSIT {
+  background: var(--warning-subtle);
+  border-color: color-mix(in srgb, var(--warning) 25%, var(--border));
+  color: var(--warning);
+}
+
+.status-badge.danger,
+.status.danger,
+.status.CANCELLED,
+.status.FAILED,
+.status.REJECTED,
+.status.INACTIVE,
+.status.ERROR,
+.status.RTO {
+  background: var(--danger-subtle);
+  border-color: color-mix(in srgb, var(--danger) 25%, var(--border));
+  color: var(--danger);
+}

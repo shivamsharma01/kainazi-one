@@ -1,0 +1,73 @@
+<div class="shell" [class.nav-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()">
+  <div class="shell-backdrop" (click)="sidebarOpen.set(false)" aria-hidden="true"></div>
+
+  <aside class="sidebar" aria-label="Primary">
+    <div class="sidebar-brand">
+      <a routerLink="/home" class="brand-link">
+        <span class="brand-mark">Kainazi One</span>
+      </a>
+      <button
+        type="button"
+        class="icon-btn collapse-btn"
+        (click)="toggleCollapsed()"
+        [attr.aria-label]="sidebarCollapsed() ? 'Expand navigation' : 'Collapse navigation'"
+      >
+        {{ sidebarCollapsed() ? '»' : '«' }}
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a
+        routerLink="/home"
+        class="nav-link"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        [attr.aria-current]="path() === '/home' ? 'page' : null"
+      >
+        <span class="nav-label">Home</span>
+      </a>
+
+      @for (group of groups; track group.label) {
+        <div class="nav-group">
+          <p class="nav-group-label">{{ group.label }}</p>
+          @for (item of group.items; track item.path) {
+            <a
+              class="nav-link"
+              [routerLink]="item.path"
+              [class.active]="isActive(item)"
+              [attr.aria-current]="isActive(item) ? 'page' : null"
+            >
+              <span class="nav-label">{{ item.label }}</span>
+            </a>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-meta">
+        <strong>{{ userLabel() }}</strong>
+        <span class="muted">{{ tenantLabel() }}</span>
+      </div>
+      <button type="button" class="btn-secondary btn sign-out" (click)="logout()">Sign out</button>
+    </div>
+  </aside>
+
+  <div class="shell-main">
+    <header class="shell-topbar">
+      <button
+        type="button"
+        class="icon-btn sidebar-toggle"
+        (click)="toggleMobileNav()"
+        [attr.aria-expanded]="sidebarOpen()"
+        [attr.aria-label]="sidebarOpen() ? 'Close navigation' : 'Open navigation'"
+      >
+        Menu
+      </button>
+      <a routerLink="/home" class="top-brand">Kainazi One</a>
+    </header>
+    <div class="shell-content">
+      <router-outlet />
+    </div>
+  </div>
+</div>
