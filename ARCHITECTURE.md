@@ -375,7 +375,7 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 - `OrderService.createChannelImport` creates `OrderSource.CHANNEL` orders without confirming or reserving stock.
 - External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422 and do not create orders.
 - Duplicate external order ids are unique per channel connection (`uk_orders_channel_external_id`).
-- MOCK adapter demonstrates ingest/events/outbound. MYNTRA implements PPMP V4 against the supplied Mockify workbook (see `docs/integrations/myntra-ppmp-v4.md`). AMAZON/FLIPKART remain stubs.
+- MOCK adapter demonstrates ingest/events/outbound. MYNTRA implements PPMP V4 from the Mockify contract matrix documented in `docs/integrations/myntra-ppmp-v4.md` (vendor Excel/PDF sources are not kept in git). AMAZON/FLIPKART remain stubs.
 - Callback event schemas are not fully documented: Myntra callbacks are stored raw; order/return mapping is blocked until a verified payload example exists.
 - Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id.
 
@@ -493,7 +493,7 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, and Myntra PPMP V4 (Mockify-contract HTTP mocks) on Testcontainers MySQL through V11.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), and Tag Loop workbook flows on Testcontainers MySQL through V13.
 - Frontend Vitest tests cover fulfillment, returns, shipping, marketplace ops, and the Myntra console.
 - Docker must be running for the backend integration test.
 

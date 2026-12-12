@@ -5,13 +5,17 @@ Backend integration for Myntra's Partner Platform (PPMP V4), built on the shared
 `/api/marketplace/myntra`. The machine-readable form of the matrix below is `GET /api/marketplace/myntra/contract`
 (`MyntraContract`).
 
-Scope: PPMP V4 only. OMNI and IJIT are not implemented.
+Scope: PPMP V4 only. OMNI and IJIT are not implemented. The Mockify simulator also supports OMNI and IJIT; those
+business models are out of scope here.
 
 ## 1. What is verified and what is not
 
-The source is the Mockify contract workbook (`docs/Mockify Contracts-2 (2) (1) (4) (8).xlsx`).
+Implementation was driven by the Mockify API contract workbook (request samples, headers, paths) and the Neo-Mockify
+user guide (simulator workflow and environment notes). Those original Excel/PDF files are **not kept in this
+repository**; this document and the Java contract matrix are the maintainable sources of truth. Do not re-commit
+vendor workbooks or guides (see `.gitignore`).
 
-* **Request structures** of the populated rows are implemented exactly (headers, paths, JSON bodies).
+* **Request structures** of the populated workbook rows are implemented exactly (headers, paths, JSON bodies).
 * **Response schemas are almost all blank.** No response field is treated as verified. Responses are parsed as
   schema-agnostic `JsonNode` and returned raw to the caller. The only response facts taken from the workbook are the
   comments on *Create mock order*: `sellerOrderId` and `partnerResponse` exist (their nesting is unverified, so the
@@ -20,9 +24,10 @@ The source is the Mockify contract workbook (`docs/Mockify Contracts-2 (2) (1) (
   `access_token` | `accessToken` | `token`, `refresh_token` | `refreshToken` and `expires_in` | `expiresIn` from the root
   object or a direct child object. If no access token is found the call fails with `MYNTRA_AUTH_FAILED` and states that
   the parse is unverified. When the real schema is confirmed, only `MyntraTokenParser` needs to change.
-* **Callback (webhook) event schemas are missing.** Callbacks are captured raw and durably; nothing is parsed into
-  orders, returns or inventory. Order mapping is **blocked** until Myntra supplies the schemas
-  (`MYNTRA_MAPPING_BLOCKED`, HTTP 501, for adapter `fetchOrders` / `fetchOrderDetail`).
+* **Callback (webhook) event schemas are missing.** The guide states Mockify pushes events to a seller-supplied
+  endpoint (details were in the workbook request sheet) but does not document payload or signature schemas. Callbacks
+  are captured raw and durably; nothing is parsed into orders, returns or inventory. Order mapping is **blocked** until
+  Myntra supplies the schemas (`MYNTRA_MAPPING_BLOCKED`, HTTP 501, for adapter `fetchOrders` / `fetchOrderDetail`).
 * **Assignment Update** is "Not available currently" in the workbook. It is exposed as an unavailable capability
   (HTTP 501 `MYNTRA_CAPABILITY_UNAVAILABLE`) and never calls Myntra.
 
@@ -117,7 +122,52 @@ credentials discards cached tokens.
 * Optional hardening: `kainazi.myntra.allowed-base-url-hosts` (comma separated) restricts every target host.
   HTTP redirects are never followed; error messages never contain URLs, headers or secrets.
 
-## 4. Behaviour
+## 4. Mockify simulator workflow (from the Neo-Mockify guide)
+
+The guide divides testing into **data preparation** then **order processing**. Simulator APIs (`/storefront/...`) are
+`MOCKIFY_ONLY` and refused for `PRODUCTION` connections before any network use.
+
+### Data preparation
+
+1. Authenticate with merchant id + secret key (`Generate token` / `#1`; refresh via `#2`).
+2. Add/update SKUs (`#33`).
+3. Add/update warehouses (`#34`).
+4. Map inventory for SKU–warehouse combinations (`#3` / `#4`; search `#6`). Discount override (`#7`) is optional.
+5. Expiry update (`#8`) is optional and workbook-verified but not part of the guide’s minimum prep path.
+
+### Order processing (PPMP)
+
+The guide notes that **OMNI requires accepting an order, but PPMP may skip accept and call packing (RTD) directly**.
+This integration still exposes Accept (`#10`) and Reject (`#11`) because the workbook marks them CORE; callers choose
+whether to use them for PPMP.
+
+A positive PPMP-oriented path (workbook + guide):
+
+1. Create mock order (`#9`) — use the `sellerOrderId` from that response for later steps.
+2. Optionally accept (`#10`).
+3. Ready to dispatch (`#12`) — Myntra invoice (no invoice fields) or seller invoice (invoice fields + `taxEntries`).
+4. Get order (`#14`) / get packet (`#15`) / invoice details (`#16`).
+5. Download invoice (`#17`) and shipping label (`#18`).
+6. Ready to ship (`#13`) when applicable.
+
+### Post-pack and returns (simulator)
+
+* Ideal post-pack: simulate shipped (`#19`) then delivered (`#20`). Lost (`#21`), item cancellation (`#22`), on-hold /
+  unhold (`#23`/`#24`) are optional.
+* Returns: courier return / RTO (`#28` + update `#30`) or customer return / RTV (`#29` + update `#31`).
+* Seller cancel items (`#32`) is a partner CORE API (not Mockify-only).
+
+### Guide operational notes
+
+* Mockify inside the Myntra network may require **IP whitelisting**. Public Mockify host:
+  `https://mockify.myntrainfo.com`. Staging partner host used in samples:
+  `http://pretrtest-neo.myntapi.com` (see Environments above — these are different hosts).
+* SKU, warehouse, and order identifiers must already exist in Mockify from prior API steps. Guide guidance: HTTP **400**
+  usually means the referenced SKU, warehouse, order, or return is not present (missed prep step or wrong id).
+* Mockify is low capacity and **must not be used for load testing** or heavy ingestion.
+* Domain/host in samples may differ by environment; the guide states the rest of the contract remains the same.
+
+## 5. Behaviour
 
 * **Rate limit**: sliding window per connection, `kainazi.myntra.rate-limit-per-minute` (default 100). Calls wait up to
   `rate-limit-max-wait` and then fail with 429 `MYNTRA_RATE_LIMITED`.
@@ -143,7 +193,7 @@ credentials discards cached tokens.
   must belong to the same connection (create it with `POST /api/orders` or `OrderService.createChannelImport` once the
   order schema is known).
 
-## 5. Callbacks
+## 6. Callbacks
 
 `POST /api/marketplace/myntra/callbacks/{connectionId}` is public (no JWT) and authenticated by the `x-api-key` header
 compared with the connection's `callbackApiKey` (constant time). Rules:
@@ -155,8 +205,10 @@ compared with the connection's `callbackApiKey` (constant time). Rules:
 * the payload is stored RAW (`marketplace_inbound_events` with type `MYNTRA_CALLBACK_RAW`, status `RECEIVED`, plus the
   full body in `myntra_callback_payloads`). No parsing, no order creation, no replay (409). The tenant is taken from
   the connection. Owners read the full body with `GET /api/marketplace/myntra/callbacks/{eventId}/raw`.
+* **Gaps**: callback event body schemas and any production signature/HMAC rules are undocumented in the available
+  sources. Do not invent signature verification beyond the configured `x-api-key` until Myntra confirms the contract.
 
-## 6. Data model (V11)
+## 7. Data model (V11)
 
 * `myntra_order_links` (tenant, connection, order, `seller_order_id`; unique per connection on both ids)
 * `myntra_packet_refs` (tenant, connection, nullable order, `packet_id`, `tracking_number`, `status`, `raw_summary`)
@@ -166,14 +218,18 @@ compared with the connection's `callbackApiKey` (constant time). Rules:
 
 These are Myntra-specific reference tables only; business data stays in `orders`, `channel_connections` and friends.
 
-## 7. Configuration
+## 8. Configuration and production authorization
 
 `application.yml`, prefix `kainazi.myntra`: `connect-timeout`, `read-timeout`, `rate-limit-per-minute`,
 `rate-limit-max-wait`, `inventory-batch-size`, `token-refresh-skew`, `default-processing-sla`, `staging-base-url`,
 `event-time-zone`, `max-response-bytes`, `max-callback-bytes`, `allowed-base-url-hosts`. Per-connection secrets are
 never read from configuration or `.env`; see `.env.example`.
 
-## 8. Assumptions and open gaps
+Production go-live still requires partner-side authorization from Myntra (verified production base URL, credentials,
+and callback contracts). Staging/Mockify success is not production approval. This app enforces local production
+guards (https host, no staging/Mockify hosts, no simulator APIs) but cannot replace Myntra partner onboarding.
+
+## 9. Assumptions and open gaps
 
 * `event-time-zone` (default `Asia/Kolkata`) and `default-processing-sla` (default 3) are assumptions; the workbook
   gives only the `yyyy-MM-dd HH:mm:ss` format and sample values.
@@ -184,11 +240,11 @@ never read from configuration or `.env`; see `.env.example`.
 * The mock-order `sellerOrderId` is searched up to three levels deep because its position is only described in a comment.
 * The Mockify host is separate from the staging host. Without an explicit `mockifyBaseUrl`, simulator calls use
   `baseUrl`.
-* Blocked until Myntra provides schemas: callback event parsing, order import from Myntra order/packet responses,
-  return/RTO/RTV mapping, shipment status synchronisation. The generic adapter therefore advertises only
-  `AUTHENTICATE`, `REFRESH_CREDENTIALS`, `PUSH_INVENTORY` and `WEBHOOK_EVENTS`.
+* Blocked until Myntra provides schemas: callback event parsing (and any signature beyond `x-api-key`), order import
+  from Myntra order/packet responses, return/RTO/RTV mapping, shipment status synchronisation. The generic adapter
+  therefore advertises only `AUTHENTICATE`, `REFRESH_CREDENTIALS`, `PUSH_INVENTORY` and `WEBHOOK_EVENTS`.
 
-## 9. Implementation notes
+## 10. Implementation notes
 
 * `MarketplaceSyncService.complete` uses `noRollbackFor = RuntimeException` so the `FAILED` audit row survives when it is
   the outermost transaction (the Myntra operations service is deliberately non-transactional so HTTP calls never hold a
@@ -199,23 +255,77 @@ never read from configuration or `.env`; see `.env.example`.
   the generic `MarketplaceAdapter` methods persist rotated tokens without changing the adapter interface.
 * Secrets and tokens are never logged; `toString` of credentials and requests is masked.
 
-## 10. Frontend
+## 11. Bulk Order Tag Loops (seller workbook assistant)
+
+High-priority warehouse workflow observed outside Mockify: sellers download **Export Pack Log** and a **Bulk Order Tag
+Loops** template from the Myntra portal, copy rows, fill consecutive Tag Loop values from a physical roll, then upload
+the sheet back to the portal.
+
+| Concern | Status |
+|---|---|
+| Export Pack Log via verified Myntra API | **Not supported** — no verified contract; sellers import the portal `.xlsx` |
+| Official template via verified API | **Not supported** — sellers upload the portal template (cached by checksum) |
+| Tag Loop assignment rules in Mockify/PPMP workbook | **Not present** — no verified formatting/roll/API rules |
+| Sequence engine in Kainazi One | **Implemented & tested** as `SELLER_CONFIRMED_CONSECUTIVE` (see below) |
+| Generate / download / re-upload validate | **Implemented & tested** |
+| Final upload to Myntra | **Manual seller portal action** — no browser automation, no undocumented endpoint |
+
+### Seller-confirmed sequence rule
+
+`TagLoopSequenceService` proposes one value per eligible row from a seller-supplied start:
+
+* if the start is all digits, increment as a decimal integer (padding preserved when the start had leading zeros as a
+  digit string length);
+* if the start ends with a digit run (e.g. `MP00010`), keep prefix/suffix and increment that run with the same width;
+* otherwise assignment is rejected until the seller supplies an incrementable start;
+* sellers may edit any proposed cell before generation;
+* contiguity warnings are shown when edits break the sequence (portal bulk upload has been *observed* to prefer
+  contiguous serials — that observation is not a verified contract);
+* on job completion, values are reserved per connection to block accidental reuse.
+
+Package: `com.kainazi.one.marketplace.myntra.tagloops`. Routes under
+`/api/marketplace/myntra/connections/{id}/tag-loops/...`. UI: `/marketplace/myntra/:connectionId/tag-loops`.
+Flyway **V13**. Workbook bytes use existing `LabelStorage`. Sync type `TAG_LOOP_WORKBOOK` audits generation.
+
+### Troubleshooting
+
+* **400 missing columns** — headers must include Pack Log ID + SKU Code (source) and also Tag Loop (template); aliases
+  are documented in `TagLoopColumnMapper`.
+* **400 only .xlsx** — legacy `.xls` is refused.
+* **409 previously assigned** — complete reserved that Tag Loop for the connection; start a new roll range.
+* **409 job locked** — another request is processing the same job (short TTL lock).
+
+## 12. Frontend
 
 Angular routes (auth-guarded):
 
 * `/marketplace/myntra` — tenant MYNTRA channel connection picker
 * `/marketplace/myntra/:connectionId` — configuration, dashboard, inventory, orders/packets, and a MOCKIFY-only
   Mockify testing console
+* `/marketplace/myntra/:connectionId/tag-loops` — Bulk Order Tag Loops staged workflow
 
 Credentials are edited by OWNER only; secrets use password inputs and never echo back. The Mockify console is hidden
 and blocked when the connection environment is `PRODUCTION`. Navigation links appear under Marketplace.
 
-## 11. Tests
+## 13. Tests
 
 `./mvnw -Dtest='Myntra*' test` runs the unit tests (request construction, environment headers, batching, rate limit,
 production restrictions, credential masking, token manager concurrency) and `MyntraMarketplaceFlowTest`
 (Testcontainers MySQL plus a JDK `HttpServer` standing in for Myntra: tokens, inventory, mock order, RTD variants,
 documents, callbacks, simulator blocked in PRODUCTION, tenant isolation).
 
+`./mvnw -Dtest='TagLoop*' test` covers sequence formatting, workbook parse/generate, full multipart flow, tenant
+isolation, and Tag Loop reuse guards.
+
 Frontend: `npm test -- --watch=false` covers connection list filtering, credential masking, auth operations, inventory
-submit, order/packet views, Mockify visibility restrictions, and route protection. `npm run build` must succeed.
+submit, order/packet views, Mockify visibility restrictions, Tag Loop workflow stages, and route protection.
+`npm run build` must succeed.
+
+## 14. Source documents and credential hygiene
+
+* Do not store Mockify/Myntra contract Excel workbooks or PDF user guides in git. Keep personal copies outside the
+  repository if needed for partner discussions.
+* An earlier commit of the contract workbook contained sample `merchant_id`, `secret_key`, and `refresh_token` values
+  in request examples. Those values are **not** reproduced here. Treat them as potentially real staging credentials:
+  rotate/revoke with Myntra if they were issued for your partner account, and assume historical git objects still hold
+  the workbook until history is rewritten with explicit approval.

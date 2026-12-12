@@ -73,7 +73,7 @@ A `fulfillment_batches` row groups eligible orders for one warehouse.
 
 ## Consolidated picklists
 
-Generated from batch membership: aggregate quantity by SKU/warehouse with product description, order count, order references, and derived pick status. Printable HTML/text is available. No seller-specific tag-loop rules unless later confirmed and configurable.
+Generated from batch membership: aggregate quantity by SKU/warehouse with product description, order count, order references, and derived pick status. Printable HTML/text is available. Myntra Bulk Order Tag Loops Excel preparation lives under the Myntra marketplace area (`/marketplace/myntra/:connectionId/tag-loops`); see [docs/integrations/myntra-ppmp-v4.md](../integrations/myntra-ppmp-v4.md).
 
 ## Exceptions
 
