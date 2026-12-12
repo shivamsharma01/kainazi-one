@@ -10,7 +10,7 @@ class CredentialCipherTest {
 
     @Test
     void encryptsAndDecryptsRoundTripWithoutStoringPlaintext() {
-        CredentialCipher cipher = new CredentialCipher("unit-test-shipping-secret-key!!");
+        CredentialCipher cipher = new CredentialCipher("unit-test-shipping-secret-key-32b!");
         String plaintext = "{\"apiKey\":\"abc-123\"}";
         String encrypted = cipher.encrypt(plaintext);
         assertNotEquals(plaintext, encrypted);

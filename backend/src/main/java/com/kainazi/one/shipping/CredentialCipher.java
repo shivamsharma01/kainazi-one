@@ -25,8 +25,12 @@ public class CredentialCipher {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public CredentialCipher(@Value("${kainazi.secrets.encryption-key}") String encryptionKey) {
+        // Blank/strength checks also run in SecuritySecretsValidator; keep a fail-closed guard here.
         if (encryptionKey == null || encryptionKey.isBlank()) {
             throw new IllegalStateException("kainazi.secrets.encryption-key must be configured");
+        }
+        if (encryptionKey.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("kainazi.secrets.encryption-key must be at least 32 bytes");
         }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")

@@ -1,0 +1,16 @@
+# Local development profile: SPRING_PROFILES_ACTIVE=local
+# Provides development secrets only for this profile. Never activate alongside prod.
+kainazi:
+  jwt:
+    secret: ${KAINAZI_JWT_SECRET:local-dev-only-change-me-32bytes!!}
+  secrets:
+    encryption-key: ${KAINAZI_SECRETS_KEY:local-dev-only-shipping-secret-key!!}
+    allow-development-defaults: true
+  marketplace:
+    mock:
+      enabled: true
+  myntra:
+    allow-local-destinations: true
+    # Empty allowlist locally so any non-prohibited public host works; IP safety still applies
+    # unless the destination is loopback/private and allow-local-destinations permits an allowlisted host.
+    allowed-base-url-hosts: []

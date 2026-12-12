@@ -23,7 +23,11 @@ public class JwtService {
 
     public JwtService(JwtProperties properties) {
         this.properties = properties;
-        if (properties.secret() == null || properties.secret().getBytes(StandardCharsets.UTF_8).length < 32) {
+        // Length/blank checks also run in SecuritySecretsValidator; keep a fail-closed guard here.
+        if (properties.secret() == null || properties.secret().isBlank()) {
+            throw new IllegalStateException("kainazi.jwt.secret is required");
+        }
+        if (properties.secret().getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("kainazi.jwt.secret must be at least 32 bytes");
         }
         this.secret = properties.secret().getBytes(StandardCharsets.UTF_8);

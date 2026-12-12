@@ -6,9 +6,18 @@ kainazi:
   cors:
     allowed-origin: http://localhost:4200
   secrets:
-    encryption-key: test-shipping-secret-key-32b!!
+    encryption-key: test-shipping-secret-key-32bytes!!
+    allow-development-defaults: true
+  marketplace:
+    mock:
+      enabled: true
+      max-seeded-orders: 100
   shipping:
     storage-dir: ${java.io.tmpdir}/kainazi-shipping-test
+  myntra:
+    # Tests use a local JDK HttpServer; allow loopback for explicitly local hosts.
+    allow-local-destinations: true
+    allowed-base-url-hosts: []
 spring:
   jpa:
     hibernate:

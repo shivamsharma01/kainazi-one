@@ -1,0 +1,14 @@
+# Production profile: SPRING_PROFILES_ACTIVE=prod
+# Secrets must come from the environment. Development defaults are rejected.
+kainazi:
+  secrets:
+    allow-development-defaults: false
+  marketplace:
+    mock:
+      enabled: false
+  myntra:
+    allow-local-destinations: false
+    # Keep the safe defaults; override/extend with real partner hostnames in deployment config.
+    allowed-base-url-hosts:
+      - mockify.myntrainfo.com
+      - pretrtest-neo.myntapi.com
