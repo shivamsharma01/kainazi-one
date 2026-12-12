@@ -1,5 +1,6 @@
 package com.kainazi.one.security;
 
+import com.kainazi.one.identity.AuthProperties;
 import com.kainazi.one.web.ApiErrorCodes;
 import com.kainazi.one.web.ApiErrorWriter;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, AuthProperties.class})
 public class SecurityConfig {
 
     @Bean

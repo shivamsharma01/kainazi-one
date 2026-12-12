@@ -1,6 +1,8 @@
 # Production profile: SPRING_PROFILES_ACTIVE=prod
 # Secrets must come from the environment. Development defaults are rejected.
 kainazi:
+  auth:
+    refresh-cookie-secure: true
   secrets:
     allow-development-defaults: false
   marketplace:

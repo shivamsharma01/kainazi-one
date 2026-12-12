@@ -8,6 +8,8 @@ export class AuthService {
   private readonly accessToken = signal<string | null>(null);
   private readonly currentUser = signal<CurrentUser | null>(null);
   private restorePromise: Promise<boolean> | null = null;
+  /** Shared in-flight refresh so concurrent 401s trigger one /api/auth/refresh. */
+  private refreshPromise: Promise<boolean> | null = null;
 
   readonly user = this.currentUser.asReadonly();
   readonly isAuthenticated = computed(() => this.accessToken() !== null);
@@ -50,16 +52,12 @@ export class AuthService {
   }
 
   async refresh(): Promise<boolean> {
-    try {
-      const response = await firstValueFrom(
-        this.http.post<TokenResponse>('/api/auth/refresh', {}, { withCredentials: true }),
-      );
-      this.accept(response);
-      return true;
-    } catch {
-      this.clear();
-      return false;
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.performRefresh().finally(() => {
+        this.refreshPromise = null;
+      });
     }
+    return this.refreshPromise;
   }
 
   async logout(): Promise<void> {
@@ -82,6 +80,19 @@ export class AuthService {
     password: string;
   }): Promise<MemberResponse> {
     return firstValueFrom(this.http.post<MemberResponse>('/api/users', payload));
+  }
+
+  private async performRefresh(): Promise<boolean> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<TokenResponse>('/api/auth/refresh', {}, { withCredentials: true }),
+      );
+      this.accept(response);
+      return true;
+    } catch {
+      this.clear();
+      return false;
+    }
   }
 
   private accept(response: TokenResponse): void {

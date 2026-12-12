@@ -10,6 +10,7 @@ public final class ApiErrorCodes {
     public static final String CONFLICT = "CONFLICT";
     public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
     public static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
+    public static final String RATE_LIMITED = "RATE_LIMITED";
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     private ApiErrorCodes() {
@@ -25,6 +26,7 @@ public final class ApiErrorCodes {
             case 413 -> PAYLOAD_TOO_LARGE;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
             case 422 -> "UNPROCESSABLE_ENTITY";
+            case 429 -> RATE_LIMITED;
             default -> status >= 500 ? INTERNAL_ERROR : BAD_REQUEST;
         };
     }

@@ -88,13 +88,13 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V13__myntra_tag_loops.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V14__refresh_token_family.sql`.
 
 | Table | Contents |
 | --- | --- |
 | `tenants` | UUID id, name, unique slug, status, timestamps |
 | `users` | UUID id, tenant id, globally unique email, password hash, display name, role (`OWNER` or `MEMBER`), status, timestamps |
-| `refresh_tokens` | UUID id, user id, token hash, expiry, revoked-at |
+| `refresh_tokens` | UUID id, user id, family id, token hash, expiry, revoked-at |
 | `channel_connections` | UUID id, tenant id, channel type (incl. MOCK for tests), display name, optional external account id, status, encrypted credentials, auth/sync health, timestamps |
 | `products` | UUID id, tenant id, name, optional description, optional brand, status (`ACTIVE` or `ARCHIVED`), timestamps |
 | `skus` | UUID id, product id, tenant id, seller SKU code unique within the tenant, optional barcode, optional variant attributes, status (`ACTIVE` or `ARCHIVED`), timestamps |
@@ -141,7 +141,10 @@ Hibernate validates the schema. It does not create tables.
 ## Authentication and tenancy
 
 - Access token: HMAC-SHA256 JWT, 15 minutes, claims `sub`, `tenantId`, `role`, and `email`. The secret comes from `KAINAZI_JWT_SECRET` / `kainazi.jwt.secret` and must be at least 32 bytes. The default configuration has no development secret; startup fails closed if the secret is missing, too short, or a known local placeholder while `kainazi.secrets.allow-development-defaults` is false. The `local` profile supplies development defaults for local work only.
-- Refresh token: random value, stored only as a SHA-256 hash, sent as an httpOnly `SameSite=Lax` cookie on path `/api/auth`, rotated on refresh, and revoked on logout.
+- Refresh token: random value, stored only as a SHA-256 hash, sent as an httpOnly `SameSite=Lax` cookie on path `/api/auth`, rotated on refresh, and revoked on logout. `Secure` follows `kainazi.auth.refresh-cookie-secure` (false for local/test HTTP; **true** on the `prod` profile).
+- Refresh rotation is atomic: a conditional `UPDATE` claims the active row (`revoked_at IS NULL` and unexpired) before issuing a replacement in the same transaction, so concurrent refresh requests cannot both mint valid descendants.
+- Token families: each login/register starts a `family_id`. Rotations keep the same family. Reuse of a previously rotated token after `kainazi.auth.refresh-reuse-family-revoke-after` revokes that family only (not other users or other login families).
+- Failed logins are throttled per normalized-email hash (`kainazi.auth.login-max-failures` within `login-failure-window`) with a bounded in-memory map. This is a **single-instance** interim control—each app node tracks its own counters.
 - The API does not accept a client tenant header. Queries use the tenant id from the access token.
 - An `OWNER` can create a `MEMBER` in the same tenant. A member who calls that endpoint receives 403.
 - A user in another tenant is not readable. The API returns 404.
@@ -176,7 +179,7 @@ API failures return JSON (never stack traces or SQL):
 | Unsupported media type | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | Unexpected failure | 500 | `INTERNAL_ERROR` |
 
-Multipart limits are `spring.servlet.multipart.max-file-size` / `max-request-size` = **5MB**, matching Tag Loop workbook uploads. The Angular `authInterceptor` refreshes only on HTTP 401 and replays only safe methods (`GET`/`HEAD`/`OPTIONS`); 403/404/409/413/500 never trigger session refresh.
+Multipart limits are `spring.servlet.multipart.max-file-size` / `max-request-size` = **5MB**, matching Tag Loop workbook uploads. The Angular `authInterceptor` refreshes only on HTTP 401 and replays only safe methods (`GET`/`HEAD`/`OPTIONS`); 403/404/409/413/500 never trigger session refresh. `AuthService.refresh()` shares one in-flight promise per tab so simultaneous 401s do not fan out into multiple `/api/auth/refresh` calls.
 
 Company slugs are derived from the company name. If a slug is already taken, a numeric suffix is appended.
 
@@ -548,7 +551,8 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V13**.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V14**.
+- Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
 - Docker must be running for the backend integration test.
 

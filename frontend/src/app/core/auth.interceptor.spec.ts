@@ -92,4 +92,37 @@ describe('authInterceptor', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     httpMock.expectNone('/api/orders');
   });
+
+  it('retries simultaneous 401 GETs after a shared refresh resolves', async () => {
+    let resolveRefresh!: (ok: boolean) => void;
+    const shared = new Promise<boolean>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    refresh.mockImplementation(() =>
+      shared.then((ok) => {
+        if (ok) {
+          currentToken = 'shared-token';
+        }
+        return ok;
+      }),
+    );
+
+    const firstPending = firstValueFrom(http.get('/api/a'));
+    const secondPending = firstValueFrom(http.get('/api/b'));
+
+    httpMock.expectOne('/api/a').flush({ error: 'x', status: 401 }, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/api/b').flush({ error: 'x', status: 401 }, { status: 401, statusText: 'Unauthorized' });
+
+    resolveRefresh(true);
+
+    const retryA = await vi.waitFor(() => httpMock.expectOne('/api/a'));
+    const retryB = await vi.waitFor(() => httpMock.expectOne('/api/b'));
+    expect(retryA.request.headers.get('Authorization')).toBe('Bearer shared-token');
+    expect(retryB.request.headers.get('Authorization')).toBe('Bearer shared-token');
+    retryA.flush({ ok: 1 });
+    retryB.flush({ ok: 2 });
+
+    await expect(firstPending).resolves.toEqual({ ok: 1 });
+    await expect(secondPending).resolves.toEqual({ ok: 2 });
+  });
 });

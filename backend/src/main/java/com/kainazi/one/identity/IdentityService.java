@@ -12,10 +12,13 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class IdentityService {
@@ -26,6 +29,10 @@ public class IdentityService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final AuthProperties authProperties;
+    private final LoginAttemptGuard loginAttempts;
+    private final RefreshTokenFamilyService tokenFamilies;
+    private final TransactionTemplate transactionTemplate;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public IdentityService(
@@ -34,13 +41,21 @@ public class IdentityService {
             RefreshTokenRepository refreshTokens,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            JwtProperties jwtProperties) {
+            JwtProperties jwtProperties,
+            AuthProperties authProperties,
+            LoginAttemptGuard loginAttempts,
+            RefreshTokenFamilyService tokenFamilies,
+            PlatformTransactionManager transactionManager) {
         this.tenants = tenants;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
+        this.authProperties = authProperties;
+        this.loginAttempts = loginAttempts;
+        this.tokenFamilies = tokenFamilies;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -69,40 +84,88 @@ public class IdentityService {
                 AccountStatus.ACTIVE,
                 now,
                 now));
-        return issueSession(owner, tenant);
+        return issueSession(owner, tenant, UUID.randomUUID());
     }
 
     @Transactional
     public IssuedSession login(AuthDtos.LoginRequest request) {
-        UserAccount user = users.findByEmail(normalizeEmail(request.email()))
-                .orElseThrow(() -> new ApiException(401, "Invalid email or password"));
-        if (user.getStatus() != AccountStatus.ACTIVE
-                || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        String email = normalizeEmail(request.email());
+        loginAttempts.assertAllowed(email);
+        Optional<UserAccount> found = users.findByEmail(email);
+        if (found.isEmpty()) {
+            loginAttempts.recordFailure(email);
             throw new ApiException(401, "Invalid email or password");
         }
-        Tenant tenant = tenants.findById(user.getTenantId())
-                .orElseThrow(() -> new ApiException(401, "Invalid email or password"));
-        return issueSession(user, tenant);
+        UserAccount user = found.get();
+        if (user.getStatus() != AccountStatus.ACTIVE
+                || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            loginAttempts.recordFailure(email);
+            throw new ApiException(401, "Invalid email or password");
+        }
+        Tenant tenant = tenants.findById(user.getTenantId()).orElse(null);
+        if (tenant == null) {
+            loginAttempts.recordFailure(email);
+            throw new ApiException(401, "Invalid email or password");
+        }
+        loginAttempts.clear(email);
+        return issueSession(user, tenant, UUID.randomUUID());
     }
 
-    @Transactional
+    /**
+     * Rotates the refresh token atomically. Concurrent callers presenting the same token cannot
+     * both mint a valid replacement: {@code claimActiveForRotation} updates at most one row.
+     *
+     * <p>Reuse policy: presenting a previously rotated (revoked, still within expiry) token after
+     * {@code kainazi.auth.refresh-reuse-family-revoke-after} revokes the entire token family for
+     * that session chain. Unrelated users and other families are untouched.
+     */
     public IssuedSession refresh(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new ApiException(401, "Refresh token is missing");
         }
-        RefreshToken stored = refreshTokens.findByTokenHash(hash(rawToken))
-                .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
-        Instant now = Instant.now();
-        if (stored.getRevokedAt() != null || stored.getExpiresAt().isBefore(now)) {
-            throw new ApiException(401, "Refresh token is invalid");
+        String tokenHash = hash(rawToken);
+        IssuedSession rotated = transactionTemplate.execute(status -> tryClaimAndRotate(tokenHash));
+        if (rotated != null) {
+            return rotated;
         }
-        stored.revoke(now);
-        refreshTokens.save(stored);
+        rejectFailedClaim(tokenHash);
+        throw new ApiException(401, "Refresh token is invalid");
+    }
+
+    private IssuedSession tryClaimAndRotate(String tokenHash) {
+        Instant now = Instant.now();
+        if (refreshTokens.claimActiveForRotation(tokenHash, now) != 1) {
+            return null;
+        }
+        RefreshToken stored = refreshTokens
+                .findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
         UserAccount user = users.findById(stored.getUserId())
                 .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
         Tenant tenant = tenants.findById(user.getTenantId())
                 .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
-        return issueSession(user, tenant);
+        if (user.getStatus() != AccountStatus.ACTIVE) {
+            tokenFamilies.revokeFamilyNow(stored.getFamilyId());
+            throw new ApiException(401, "Refresh token is invalid");
+        }
+        return issueSession(user, tenant, stored.getFamilyId());
+    }
+
+    private void rejectFailedClaim(String tokenHash) {
+        Instant now = Instant.now();
+        RefreshToken existing = refreshTokens
+                .findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
+        if (existing.getExpiresAt().isBefore(now) || existing.getExpiresAt().equals(now)) {
+            throw new ApiException(401, "Refresh token is invalid");
+        }
+        if (existing.getRevokedAt() != null) {
+            Instant revokeFamilyAfter = existing.getRevokedAt().plus(authProperties.refreshReuseFamilyRevokeAfter());
+            if (!now.isBefore(revokeFamilyAfter)) {
+                tokenFamilies.revokeFamilyNow(existing.getFamilyId());
+            }
+        }
+        throw new ApiException(401, "Refresh token is invalid");
     }
 
     @Transactional
@@ -159,12 +222,13 @@ public class IdentityService {
                 user.getId(), user.getEmail(), user.getDisplayName(), user.getRole().name(), user.getTenantId());
     }
 
-    private IssuedSession issueSession(UserAccount user, Tenant tenant) {
+    private IssuedSession issueSession(UserAccount user, Tenant tenant, UUID familyId) {
         String rawRefresh = newRefreshToken();
         Instant now = Instant.now();
         refreshTokens.save(new RefreshToken(
                 UUID.randomUUID(),
                 user.getId(),
+                familyId,
                 hash(rawRefresh),
                 now.plus(jwtProperties.refreshTokenTtl()),
                 now));

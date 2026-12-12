@@ -18,6 +18,9 @@ public class RefreshToken {
     @Column(name = "user_id", nullable = false, length = 36)
     private UUID userId;
 
+    @Column(name = "family_id", nullable = false, length = 36)
+    private UUID familyId;
+
     @Column(name = "token_hash", nullable = false, length = 64, unique = true)
     private String tokenHash;
 
@@ -33,9 +36,11 @@ public class RefreshToken {
     protected RefreshToken() {
     }
 
-    public RefreshToken(UUID id, UUID userId, String tokenHash, Instant expiresAt, Instant createdAt) {
+    public RefreshToken(
+            UUID id, UUID userId, UUID familyId, String tokenHash, Instant expiresAt, Instant createdAt) {
         this.id = id;
         this.userId = userId;
+        this.familyId = familyId;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
         this.createdAt = createdAt;
@@ -49,6 +54,10 @@ public class RefreshToken {
         return userId;
     }
 
+    public UUID getFamilyId() {
+        return familyId;
+    }
+
     public String getTokenHash() {
         return tokenHash;
     }
@@ -59,6 +68,10 @@ public class RefreshToken {
 
     public Instant getRevokedAt() {
         return revokedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public void revoke(Instant at) {

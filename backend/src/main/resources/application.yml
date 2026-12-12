@@ -38,6 +38,14 @@ kainazi:
     secret: ${KAINAZI_JWT_SECRET:}
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+  auth:
+    # Set true behind HTTPS (prod profile defaults to true). Local/test keep false for HTTP.
+    refresh-cookie-secure: ${KAINAZI_COOKIE_SECURE:false}
+    login-max-failures: ${KAINAZI_LOGIN_MAX_FAILURES:5}
+    login-failure-window: ${KAINAZI_LOGIN_FAILURE_WINDOW:15m}
+    login-attempt-cache-max-size: 10000
+    # Reuse of a rotated token after this delay revokes the token family (theft signal).
+    refresh-reuse-family-revoke-after: 2s
   cors:
     allowed-origin: http://localhost:4200
   secrets:
