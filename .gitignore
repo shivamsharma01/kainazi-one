@@ -1,5 +1,4 @@
 # Local demo recordings (kept on disk; too large for normal git)
-videos/
 *.mkv
 *.wav
 *.flac
