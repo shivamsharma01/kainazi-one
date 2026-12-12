@@ -33,4 +33,31 @@ describe('TagLoopService', () => {
     const blob = await promise;
     expect(blob.size).toBeGreaterThan(0);
   });
+
+  it('posts assign with string start and row overrides without numeric coercion', async () => {
+    const promise = service.assign('c1', 'j1', 'MP00010', [
+      { rowId: 'r1', tagLoop: '9007199254740993' },
+    ]);
+    const req = http.expectOne('/api/marketplace/myntra/connections/c1/tag-loops/jobs/j1/assign');
+    expect(req.request.body).toEqual({
+      startTagLoop: 'MP00010',
+      rowOverrides: [{ rowId: 'r1', tagLoop: '9007199254740993' }],
+    });
+    req.flush({
+      id: 'j1',
+      status: 'ASSIGNED',
+      rows: [
+        {
+          id: 'r1',
+          packLogId: '9007199254740993',
+          assignedTagLoop: '9007199254740993',
+          sellerEdited: true,
+        },
+      ],
+      audit: [],
+      continuityWarnings: [],
+    });
+    const job = await promise;
+    expect(job.rows[0].packLogId).toBe('9007199254740993');
+  });
 });

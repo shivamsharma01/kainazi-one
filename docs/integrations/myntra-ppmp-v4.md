@@ -336,6 +336,13 @@ Angular routes (auth-guarded):
   Mockify testing console
 * `/marketplace/myntra/:connectionId/tag-loops` — Bulk Order Tag Loops staged workflow
 
+Tag Loop UI notes:
+
+* Generate persists unsaved start/row edits via assign before calling generate so the workbook matches on-screen values.
+* Only `sellerEdited` values (plus in-progress row edits) are sticky overrides; changing start regenerates derived values.
+* Actions follow backend lifecycle: completed jobs cannot reupload/complete again; failed reupload blocks Finish.
+* Pack Log IDs stay strings end-to-end (including values above `Number.MAX_SAFE_INTEGER`).
+
 Credentials are edited by OWNER only; secrets use password inputs and never echo back. The Mockify console is hidden
 and blocked when the connection environment is `PRODUCTION`. Navigation links appear under Marketplace.
 

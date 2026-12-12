@@ -15,7 +15,14 @@
     <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    <app-alert tone="danger" role="alert" id="tag-loop-error">{{ error() }}</app-alert>
+  }
+  @if (fieldErrors().length) {
+    <ul class="warn-list" aria-describedby="tag-loop-error">
+      @for (field of fieldErrors(); track field.field + field.message) {
+        <li>{{ field.field }}: {{ field.message }}</li>
+      }
+    </ul>
   }
 
   <section class="card">
@@ -43,7 +50,11 @@
               <td><app-status-badge [value]="item.status" /></td>
               <td>{{ item.sourceFilename || '—' }}</td>
               <td>{{ item.eligibleRowCount }}/{{ item.sourceRowCount }}</td>
-              <td><button type="button" class="secondary" (click)="openJob(item.id)">Open</button></td>
+              <td>
+                <button type="button" class="secondary" (click)="openJob(item.id)" [disabled]="busy()">
+                  Open
+                </button>
+              </td>
             </tr>
           }
         </tbody>
@@ -66,15 +77,27 @@
     </nav>
     <p class="muted job-meta">
       Job {{ current.id }} · <app-status-badge [value]="current.status" />
+      @if (isTerminal()) {
+        <span> · Closed — reopen is not available</span>
+      }
     </p>
 
     <section class="card">
       <h2>1. Upload your Pack Log</h2>
       <p class="muted">Use the Excel file you downloaded from the Myntra portal. It must include Pack Log ID and SKU Code columns.</p>
-      <label>
+      <label for="tag-loop-source-file">
         Export Pack Log (.xlsx)
-        <input type="file" accept=".xlsx" (change)="onSourceSelected($event)" [disabled]="busy()" />
+        <input
+          id="tag-loop-source-file"
+          type="file"
+          accept=".xlsx"
+          (change)="onSourceSelected($event)"
+          [disabled]="busy() || !canImportSource()"
+        />
       </label>
+      @if (!canImportSource()) {
+        <p class="muted">Source upload is unavailable for {{ current.status }} jobs.</p>
+      }
     </section>
 
     <section class="card">
@@ -83,9 +106,15 @@
         Upload the official Myntra Tag Loop template. Saved templates are reused when the file has not changed;
         if Myntra changes the column layout, older versions are retired automatically.
       </p>
-      <label>
+      <label for="tag-loop-template-file">
         Official template (.xlsx)
-        <input type="file" accept=".xlsx" (change)="onTemplateSelected($event)" [disabled]="busy()" />
+        <input
+          id="tag-loop-template-file"
+          type="file"
+          accept=".xlsx"
+          (change)="onTemplateSelected($event)"
+          [disabled]="busy() || !canUploadTemplate()"
+        />
       </label>
       @if (templates().length) {
         <p>Or pick a template you already saved:</p>
@@ -93,7 +122,12 @@
           @for (tpl of templates(); track tpl.id) {
             <li>
               {{ tpl.originalFilename }} · {{ tpl.contentChecksum.slice(0, 8) }}…
-              <button type="button" class="secondary" (click)="selectSavedTemplate(tpl.id)" [disabled]="busy()">
+              <button
+                type="button"
+                class="secondary"
+                (click)="selectSavedTemplate(tpl.id)"
+                [disabled]="busy() || !canUploadTemplate()"
+              >
                 Use
               </button>
             </li>
@@ -113,7 +147,7 @@
         <strong>{{ current.rejectedRowCount }}</strong> · Warnings:
         <strong>{{ current.warningCount }}</strong>
       </p>
-      <button type="button" (click)="goAssign()" [disabled]="busy() || current.eligibleRowCount < 1">
+      <button type="button" (click)="goAssign()" [disabled]="busy() || !canAssignNow()">
         Continue to Tag Loop sequence
       </button>
       <table>
@@ -130,7 +164,7 @@
           @for (row of current.rows; track row.id) {
             <tr>
               <td>{{ row.sourceRowNumber }}</td>
-              <td>{{ row.packLogId || '—' }}</td>
+              <td>{{ packLogLabel(row) }}</td>
               <td>{{ row.skuCode || '—' }}</td>
               <td><app-status-badge [value]="row.rowStatus" /></td>
               <td>{{ row.issueMessage || '—' }}</td>
@@ -143,23 +177,38 @@
     <section class="card">
       <h2>4. Set Tag Loop numbers</h2>
       <p class="muted">
-        Enter the first number on your physical Myntra tag roll. We will suggest consecutive numbers in the same
-        format. You can edit any value before continuing.
+        Enter the first number on your physical Myntra tag roll. We suggest consecutive numbers in the same format.
+        Explicit row edits stay fixed when you change the start; derived values update.
       </p>
-      <label>
+      <label for="tag-loop-start">
         Starting Tag Loop
-        <input [(ngModel)]="startTagLoop" name="startTagLoop" placeholder="e.g. MP00010" />
+        <input
+          id="tag-loop-start"
+          [ngModel]="startTagLoop"
+          (ngModelChange)="onStartChanged($event)"
+          name="startTagLoop"
+          placeholder="e.g. MP00010"
+          [disabled]="busy() || isTerminal()"
+          autocomplete="off"
+        />
       </label>
-      <button type="button" (click)="assign()" [disabled]="busy() || !startTagLoop.trim()">
-        Propose sequence
+      <button
+        type="button"
+        (click)="assign()"
+        [disabled]="busy() || !startTagLoop.trim() || isTerminal()"
+      >
+        Save sequence
       </button>
+      @if (hasUnsavedAssignmentChanges()) {
+        <p class="muted" role="status">You have unsaved Tag Loop edits. Save or generate to persist them.</p>
+      }
       @if (eligibleRows().length) {
         <table>
           <thead>
             <tr>
               <th>Pack Log / SKU</th>
               <th>Proposed</th>
-              <th>Assigned (editable)</th>
+              <th>Assigned</th>
             </tr>
           </thead>
           <tbody>
@@ -168,11 +217,22 @@
                 <td>{{ rowLabel(row) }}</td>
                 <td>{{ row.proposedTagLoop || '—' }}</td>
                 <td>
+                  <label class="sr-only" [attr.for]="rowInputId(row)">
+                    Tag Loop for Pack Log {{ packLogLabel(row) }}
+                  </label>
                   <input
-                    [(ngModel)]="rowEdits[row.id]"
+                    [id]="rowInputId(row)"
+                    [ngModel]="displayAssigned(row)"
+                    (ngModelChange)="setRowEdit(row, $event)"
                     [name]="'tag-' + row.id"
                     [placeholder]="row.proposedTagLoop || ''"
+                    [attr.aria-invalid]="false"
+                    [disabled]="busy() || isTerminal()"
+                    autocomplete="off"
                   />
+                  @if (isExplicitEdit(row)) {
+                    <span class="muted"> edited</span>
+                  }
                 </td>
               </tr>
             }
@@ -194,23 +254,39 @@
         Eligible {{ current.eligibleRowCount }} · Rejected {{ current.rejectedRowCount }} · Template
         {{ current.templateChecksum?.slice(0, 12) || '—' }}…
       </p>
-      <button type="button" (click)="generate()" [disabled]="busy() || current.status === 'CREATED'">
+      <button type="button" (click)="generate()" [disabled]="busy() || !canGenerateNow()">
         Generate workbook
       </button>
+      <p class="muted">Generate saves any unsaved row edits first so the Excel matches what you see.</p>
     </section>
 
     <section class="card">
       <h2>6. Download and check the file</h2>
-      <button type="button" (click)="download()" [disabled]="busy() || !current.generatedChecksum">
-        Download generated Excel
+      <button type="button" (click)="download()" [disabled]="busy() || !canDownloadNow()">
+        Download current workbook
       </button>
-      <label>
+      @if (!canDownloadNow()) {
+        <p class="muted">Download is available after generation (or for a completed job with a current workbook).</p>
+      }
+      <label for="tag-loop-reupload-file">
         Re-upload seller-edited workbook for validation
-        <input type="file" accept=".xlsx" (change)="onReuploadSelected($event)" [disabled]="busy()" />
+        <input
+          id="tag-loop-reupload-file"
+          type="file"
+          accept=".xlsx"
+          (change)="onReuploadSelected($event)"
+          [disabled]="busy() || !canReuploadNow()"
+        />
       </label>
-      @if (current.reuploadMatch !== null && current.reuploadMatch !== undefined) {
-        <app-alert [tone]="current.reuploadMatch ? 'success' : 'danger'">
-          {{ current.reuploadMatch ? 'The re-uploaded file matches the generated one.' : 'The re-uploaded file does not match the generated one.' }}
+      @if (current.reuploadMatch === true) {
+        <app-alert tone="success" role="status">
+          Accepted re-upload matches the current generated workbook (checksum
+          {{ current.reuploadChecksum?.slice(0, 12) || '—' }}…).
+        </app-alert>
+      }
+      @if (current.reuploadMatch === false) {
+        <app-alert tone="danger" role="alert">
+          Last re-upload did not match. Completion is blocked until you upload a matching file or regenerate.
         </app-alert>
       }
     </section>
@@ -221,9 +297,12 @@
         After you upload the file in the Myntra portal, mark this job complete so these Tag Loop numbers are not
         reused for this connection.
       </p>
-      <button type="button" (click)="complete()" [disabled]="busy() || !current.generatedChecksum">
+      <button type="button" (click)="complete()" [disabled]="busy() || !canCompleteNow()">
         Mark complete
       </button>
+      @if (isTerminal()) {
+        <p class="muted">This job is closed. Start a new job to assign more Tag Loops.</p>
+      }
     </section>
   }
 </main>

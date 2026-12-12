@@ -582,6 +582,7 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.
+- Tag Loop Angular tests cover persist-before-generate, start/override precedence, lifecycle action gating, failed-reupload completion block, Pack Log ID string safety, and shared `parseApiError` handling.
 - Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
 - Docker must be running for the backend integration test.
 
