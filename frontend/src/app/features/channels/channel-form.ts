@@ -6,10 +6,11 @@ import { AuthService } from '../../core/auth.service';
 import { channelFormError } from './channel-validation';
 import { ChannelType } from './channel.models';
 import { ChannelService } from './channel.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-channel-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './channel-form.html',
   styleUrl: './channels.scss',
 })
@@ -91,10 +92,5 @@ export class ChannelFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

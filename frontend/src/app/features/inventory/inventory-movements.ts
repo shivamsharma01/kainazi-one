@@ -4,10 +4,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { InventoryMovementPage, InventoryMovementType } from './inventory.models';
 import { InventoryService } from './inventory.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-inventory-movements',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader],
   templateUrl: './inventory-movements.html',
   styleUrl: './inventory.scss',
 })
@@ -72,10 +73,5 @@ export class InventoryMovementsPage implements OnInit {
         referenceId: this.referenceId || null,
       },
     });
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

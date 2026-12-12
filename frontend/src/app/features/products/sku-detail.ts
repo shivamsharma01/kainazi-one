@@ -1,17 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
 import { mappingFormError } from './product-validation';
 import { MappingStatus, Sku, SkuMapping } from './product.models';
 import { ProductService } from './product.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-sku-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './sku-detail.html',
   styleUrl: './products.scss',
 })
@@ -37,7 +38,6 @@ export class SkuDetailPage implements OnInit {
     private readonly products: ProductService,
     private readonly channels: ChannelService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -169,11 +169,6 @@ export class SkuDetailPage implements OnInit {
     } catch (error) {
       this.error.set(this.apiMessage(error, 'Could not archive the SKU'));
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private apiMessage(error: unknown, fallback: string): string {

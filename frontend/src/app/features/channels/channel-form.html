@@ -1,30 +1,18 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
+<main class="page-stack">
+  <app-page-header
+    [title]="editingId() ? 'Edit connection' : 'Add connection'"
+    description="This stores account metadata only. It does not authorize a marketplace."
+  >
+    <a class="btn secondary" routerLink="/channels">Back to connections</a>
+  </app-page-header>
 
-<main>
-  <section class="card">
-    <h1>{{ editingId() ? 'Edit connection' : 'Add connection' }}</h1>
-    <p class="muted">This stores account metadata only. It does not authorize a marketplace.</p>
+  <section class="card form-card">
     @if (loading()) {
-      <p role="status">Loading connection…</p>
+      <app-loading-block message="Loading connection…" />
     } @else {
       <form (ngSubmit)="submit()">
         @if (error()) {
-          <p class="error" role="alert">{{ error() }}</p>
+          <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
         }
         <label>
           Channel type

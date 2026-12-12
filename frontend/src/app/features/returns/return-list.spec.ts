@@ -54,11 +54,10 @@ describe('ReturnListPage', () => {
     const fixture = await render(vi.fn(async () => pageOf([summary])));
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('RET-1');
-    expect(el.querySelector('.status')?.textContent).toContain('REQUESTED');
+    expect(el.querySelector('.status-badge')?.textContent).toContain('REQUESTED');
     expect(el.querySelector('a[href="/returns/r1"]')).toBeTruthy();
     expect(el.querySelector('a[href="/returns/new"]')).toBeTruthy();
     expect(el.querySelector('a[href="/returns/rto"]')).toBeTruthy();
-    expect(el.querySelector('nav a[href="/returns"]')).toBeTruthy();
   });
 
   it('passes filters to the service', async () => {

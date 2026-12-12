@@ -4,10 +4,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { InventoryBalancePage } from './inventory.models';
 import { InventoryService } from './inventory.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-inventory-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader],
   templateUrl: './inventory-list.html',
   styleUrl: './inventory.scss',
 })
@@ -94,10 +95,5 @@ export class InventoryListPage implements OnInit {
         warehouseId: this.warehouseId || null,
       },
     });
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

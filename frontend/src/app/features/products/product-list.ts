@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ProductPage, SkuPage } from './product.models';
 import { ProductService } from './product.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-product-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './product-list.html',
   styleUrl: './products.scss',
 })
@@ -23,7 +24,6 @@ export class ProductListPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly products: ProductService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -56,10 +56,5 @@ export class ProductListPage implements OnInit {
     } catch {
       this.skuError.set('Could not search SKUs');
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

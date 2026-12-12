@@ -1,6 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import {
   RETURN_STATUSES,
@@ -10,10 +10,11 @@ import {
   ReturnType,
 } from './returns.models';
 import { ReturnsService } from './returns.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-return-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './return-list.html',
   styleUrl: './returns.scss',
 })
@@ -33,7 +34,6 @@ export class ReturnListPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly returns: ReturnsService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -84,14 +84,5 @@ export class ReturnListPage implements OnInit {
     this.fromDate = '';
     this.toDate = '';
     await this.load(0);
-  }
-
-  statusClass(status: ReturnStatus): string {
-    return `status status-${status.toLowerCase()}`;
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

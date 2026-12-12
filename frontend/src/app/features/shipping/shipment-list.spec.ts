@@ -58,6 +58,5 @@ describe('ShipmentListPage', () => {
     expect(el.textContent).toContain('SHP-1');
     expect(el.querySelector('a[href="/shipping/s1"]')).toBeTruthy();
     expect(el.querySelector('a[href="/shipping/couriers"]')).toBeTruthy();
-    expect(el.querySelector('nav a[href="/shipping"]')).toBeTruthy();
   });
 });

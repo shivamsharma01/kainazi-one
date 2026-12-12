@@ -1,14 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { CourierConfig, ShipmentShipping, TRACKING_STATUSES, TrackingStatus } from './shipping.models';
 import { ShippingService } from './shipping.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-shipment-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './shipment-detail.html',
   styleUrl: './shipping.scss',
 })
@@ -31,7 +32,6 @@ export class ShipmentDetailPage implements OnInit {
     readonly auth: AuthService,
     private readonly shipping: ShippingService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -171,10 +171,5 @@ export class ShipmentDetailPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

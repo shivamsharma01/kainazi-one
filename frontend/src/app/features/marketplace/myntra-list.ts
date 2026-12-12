@@ -3,10 +3,11 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-myntra-list',
-  imports: [RouterLink],
+  imports: [RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './myntra-list.html',
   styleUrl: './marketplace.scss',
 })
@@ -43,10 +44,5 @@ export class MyntraListPage implements OnInit {
 
   open(connection: ChannelConnection): void {
     void this.router.navigateByUrl(`/marketplace/myntra/${connection.id}`);
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

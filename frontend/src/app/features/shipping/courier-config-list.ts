@@ -3,10 +3,11 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { CourierConfig } from './shipping.models';
 import { ShippingService } from './shipping.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-courier-config-list',
-  imports: [RouterLink],
+  imports: [RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './courier-config-list.html',
   styleUrl: './shipping.scss',
 })
@@ -55,10 +56,5 @@ export class CourierConfigListPage implements OnInit {
     } catch {
       this.error.set('Could not deactivate configuration');
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

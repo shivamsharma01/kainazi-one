@@ -1,28 +1,10 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Warehouses</h1>
-      <p class="muted">Internal stock locations for this company. Marketplace warehouse ids stay on mappings.</p>
-    </div>
-    <a class="button" routerLink="/warehouses/new">Add warehouse</a>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Warehouses"
+    description="Internal stock locations for this company. Marketplace warehouse ids stay on mappings."
+  >
+    <a class="btn" routerLink="/warehouses/new">Add warehouse</a>
+  </app-page-header>
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
@@ -41,12 +23,17 @@
   </form>
 
   @if (loading()) {
-    <p class="card" role="status">Loading warehouses…</p>
+    <app-loading-block message="Loading warehouses…" />
   } @else if (error() && !page()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No warehouses found.</p>
+      <app-empty-state
+        title="No warehouses found."
+        description="Add a warehouse to track stock by location."
+        actionLabel="Add warehouse"
+        actionLink="/warehouses/new"
+      />
     } @else {
       <section class="card">
         <table>
@@ -65,7 +52,7 @@
                 <td><a [routerLink]="['/warehouses', warehouse.id]">{{ warehouse.name }}</a></td>
                 <td>{{ warehouse.code }}</td>
                 <td>{{ warehouse.city }}, {{ warehouse.state }}</td>
-                <td>{{ warehouse.status }}</td>
+                <td><app-status-badge [value]="warehouse.status" /></td>
                 <td>{{ warehouse.mappingCount }}</td>
               </tr>
             }

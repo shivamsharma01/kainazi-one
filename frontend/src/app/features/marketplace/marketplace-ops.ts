@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AdapterInfo, InboundEventPage, SyncPage } from './marketplace.models';
 import { MarketplaceService } from './marketplace.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-marketplace-ops',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './marketplace-ops.html',
   styleUrl: './marketplace.scss',
 })
@@ -22,7 +23,6 @@ export class MarketplaceOpsPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly marketplace: MarketplaceService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -60,10 +60,5 @@ export class MarketplaceOpsPage implements OnInit {
     } catch {
       this.error.set('Could not replay inbound event');
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

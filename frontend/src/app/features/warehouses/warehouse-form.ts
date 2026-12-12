@@ -5,10 +5,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { warehouseFormError } from './warehouse-validation';
 import { WarehouseService } from './warehouse.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-warehouse-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './warehouse-form.html',
   styleUrl: './warehouses.scss',
 })
@@ -88,11 +89,6 @@ export class WarehouseFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private formValue() {

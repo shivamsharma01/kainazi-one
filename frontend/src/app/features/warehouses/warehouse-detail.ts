@@ -1,17 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
 import { warehouseMappingFormError } from './warehouse-validation';
 import { Warehouse, WarehouseMapping, WarehouseMappingStatus, WarehouseStatus } from './warehouse.models';
 import { WarehouseService } from './warehouse.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-warehouse-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './warehouse-detail.html',
   styleUrl: './warehouses.scss',
 })
@@ -37,7 +38,6 @@ export class WarehouseDetailPage implements OnInit {
     private readonly warehouses: WarehouseService,
     private readonly channels: ChannelService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -179,11 +179,6 @@ export class WarehouseDetailPage implements OnInit {
     } catch (error) {
       this.error.set(this.apiMessage(error, 'Could not remove the mapping'));
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private apiMessage(error: unknown, fallback: string): string {

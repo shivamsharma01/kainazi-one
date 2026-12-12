@@ -9,12 +9,13 @@ import { Warehouse } from '../warehouses/warehouse.models';
 import { WarehouseService } from '../warehouses/warehouse.service';
 import { adjustFormError, stockMoveFormError } from './inventory-validation';
 import { InventoryService } from './inventory.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 export type StockFormMode = 'receive' | 'issue' | 'adjust';
 
 @Component({
   selector: 'app-inventory-stock-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './inventory-stock-form.html',
   styleUrl: './inventory.scss',
 })
@@ -132,10 +133,5 @@ export class InventoryStockFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

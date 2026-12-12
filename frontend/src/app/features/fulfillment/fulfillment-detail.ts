@@ -1,14 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { FulfillmentDetail, StatusHistoryEntry } from './fulfillment.models';
 import { FulfillmentService } from './fulfillment.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-fulfillment-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './fulfillment-detail.html',
   styleUrl: './fulfillment.scss',
 })
@@ -33,7 +34,6 @@ export class FulfillmentDetailPage implements OnInit {
     readonly auth: AuthService,
     private readonly fulfillments: FulfillmentService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -154,11 +154,6 @@ export class FulfillmentDetailPage implements OnInit {
       );
       this.message.set(`Dispatched as ${shipment.shipmentReference}`);
     });
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private async run(work: () => Promise<void>): Promise<void> {

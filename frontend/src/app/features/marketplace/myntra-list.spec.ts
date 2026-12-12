@@ -77,6 +77,5 @@ describe('MyntraListPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('Myntra staging');
     expect(el.textContent).not.toContain('Amazon');
-    expect(el.querySelector('nav a[href="/marketplace/myntra"]')).toBeTruthy();
   });
 });

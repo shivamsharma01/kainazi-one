@@ -5,10 +5,11 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { productFormError } from './product-validation';
 import { ProductService } from './product.service';
+import { Alert, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-product-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, PageHeader],
   templateUrl: './product-form.html',
   styleUrl: './products.scss',
 })
@@ -56,10 +57,5 @@ export class ProductFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

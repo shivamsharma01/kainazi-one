@@ -1,48 +1,26 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <a routerLink="/marketplace/myntra">Myntra</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
+<main class="page-stack">
+  <app-page-header
+    title="Marketplace operations"
+    description="Sync history and inbound events across marketplaces. Myntra has its own console; Amazon and Flipkart are placeholders until their integrations are ready."
+  >
+    <a class="btn" routerLink="/marketplace/myntra">Myntra console</a>
+    <a class="btn secondary" routerLink="/channels">Channel connections</a>
+  </app-page-header>
 
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Marketplace operations</h1>
-      <p class="muted">
-        Integration foundation for sync history and inbound events. Myntra PPMP V4 uses the dedicated Myntra console;
-        Amazon and Flipkart remain stubbed until official contracts are wired.
-      </p>
-    </div>
-    <div class="actions">
-      <a class="button" routerLink="/marketplace/myntra">Myntra PPMP V4</a>
-      <a class="button secondary" routerLink="/channels">Channel connections</a>
-    </div>
-  </div>
-
-  <section class="card">
+  <section class="card filter-panel">
     <label>
-      Filter by channel connection id
+      Filter by channel connection ID
       <input name="channelConnectionId" [(ngModel)]="channelConnectionId" />
     </label>
-    <button type="button" (click)="load(0)">Apply filter</button>
+    <div class="actions">
+      <button type="button" (click)="load(0)">Apply filter</button>
+    </div>
   </section>
 
   @if (loading()) {
-    <p class="card" role="status">Loading marketplace data…</p>
+    <app-loading-block message="Loading marketplace data…" />
   } @else if (error()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else {
     <section class="card">
       <h2>Adapters</h2>
@@ -76,7 +54,7 @@
     <section class="card">
       <h2>Synchronization history</h2>
       @if (!syncPage()?.items?.length) {
-        <p class="muted">No sync operations yet.</p>
+        <app-empty-state title="No sync operations yet." description="Sync runs will show up here once a marketplace connection starts exchanging data." />
       } @else {
         <table>
           <thead>
@@ -96,7 +74,7 @@
                 <td>{{ op.marketplaceCode }}</td>
                 <td>{{ op.operationType }}</td>
                 <td>{{ op.direction }}</td>
-                <td><span class="status">{{ op.status }}</span></td>
+                <td><app-status-badge [value]="op.status" /></td>
                 <td>{{ op.resultSummary || op.lastErrorMessage || '—' }}</td>
               </tr>
             }
@@ -108,7 +86,7 @@
     <section class="card">
       <h2>Inbound events</h2>
       @if (!eventPage()?.items?.length) {
-        <p class="muted">No inbound events yet.</p>
+        <app-empty-state title="No inbound events yet." description="Callbacks from marketplaces will be listed here when they arrive." />
       } @else {
         <table>
           <thead>
@@ -126,7 +104,7 @@
                 <td>{{ event.receivedAt }}</td>
                 <td>{{ event.eventType }}</td>
                 <td>{{ event.externalEventId || '—' }}</td>
-                <td><span class="status">{{ event.processingStatus }}</span></td>
+                <td><app-status-badge [value]="event.processingStatus" /></td>
                 <td>
                   @if (event.processingStatus === 'FAILED' || event.processingStatus === 'RECEIVED') {
                     <button type="button" class="secondary" (click)="replay(event.id)">Replay</button>

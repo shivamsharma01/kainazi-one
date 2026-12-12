@@ -1,12 +1,13 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ShipmentPage } from './shipping.models';
 import { ShippingService } from './shipping.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-shipment-list',
-  imports: [RouterLink],
+  imports: [RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './shipment-list.html',
   styleUrl: './shipping.scss',
 })
@@ -18,7 +19,6 @@ export class ShipmentListPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly shipping: ShippingService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -42,10 +42,5 @@ export class ShipmentListPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

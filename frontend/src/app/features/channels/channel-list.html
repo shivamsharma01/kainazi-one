@@ -1,38 +1,32 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Channel connections</h1>
-      <p class="muted">Administrative records for marketplace accounts. Status does not mean an external marketplace is connected.</p>
-    </div>
+<main class="page-stack">
+  <app-page-header
+    title="Channel connections"
+    description="Administrative records for marketplace accounts. Status does not mean an external marketplace is connected."
+  >
     @if (isOwner) {
-      <a class="button" routerLink="/channels/new">Add connection</a>
+      <a class="btn" routerLink="/channels/new">Add connection</a>
     }
-  </div>
+  </app-page-header>
 
   @if (loading()) {
-    <p class="card" role="status">Loading channel connections…</p>
+    <app-loading-block message="Loading channel connections…" />
   } @else if (error() && !page()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No channel connections yet.</p>
+      @if (isOwner) {
+        <app-empty-state
+          title="No channel connections yet."
+          description="Add a marketplace account to start importing orders and mapping SKUs."
+          actionLabel="Add connection"
+          actionLink="/channels/new"
+        />
+      } @else {
+        <app-empty-state
+          title="No channel connections yet."
+          description="Ask a company owner to add a marketplace account."
+        />
+      }
     } @else {
       <section class="card">
         <table>
@@ -51,7 +45,7 @@
                 <td><a [routerLink]="['/channels', connection.id]">{{ connection.displayName }}</a></td>
                 <td>{{ connection.channelType }}</td>
                 <td>{{ connection.externalAccountId || '—' }}</td>
-                <td>{{ connection.status }}</td>
+                <td><app-status-badge [value]="connection.status" /></td>
                 <td class="actions">
                   @if (isOwner) {
                     <a [routerLink]="['/channels', connection.id, 'edit']">Edit</a>
@@ -79,9 +73,9 @@
   }
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error() && page()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 </main>

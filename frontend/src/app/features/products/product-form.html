@@ -1,23 +1,9 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
+<main class="page-stack">
+  <app-page-header title="Create product" description="Add a product to your private catalog. You can add SKUs after saving.">
+    <a class="btn secondary" routerLink="/products">Back to products</a>
+  </app-page-header>
 
-<main>
-  <section class="card">
-    <h1>Create product</h1>
+  <section class="card form-card">
     <form (ngSubmit)="submit()">
       <label>
         Name
@@ -33,11 +19,11 @@
       </label>
       <div class="actions">
         <button type="submit" [disabled]="busy()">Save product</button>
-        <a class="button secondary" routerLink="/products">Cancel</a>
+        <a class="btn secondary" routerLink="/products">Cancel</a>
       </div>
     </form>
     @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
   </section>
 </main>

@@ -1,13 +1,14 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { WarehousePage, WarehouseStatus } from './warehouse.models';
 import { WarehouseService } from './warehouse.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-warehouse-list',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './warehouse-list.html',
   styleUrl: './warehouses.scss',
 })
@@ -21,7 +22,6 @@ export class WarehouseListPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly warehouses: WarehouseService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -45,10 +45,5 @@ export class WarehouseListPage implements OnInit {
 
   async search(): Promise<void> {
     await this.load(0);
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

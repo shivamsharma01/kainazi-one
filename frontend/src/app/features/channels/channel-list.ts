@@ -1,12 +1,13 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection, ChannelPage } from './channel.models';
 import { ChannelService } from './channel.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-channel-list',
-  imports: [RouterLink],
+  imports: [RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './channel-list.html',
   styleUrl: './channels.scss',
 })
@@ -19,7 +20,6 @@ export class ChannelListPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly channels: ChannelService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -55,10 +55,5 @@ export class ChannelListPage implements OnInit {
     } catch {
       this.error.set('Could not update connection status');
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

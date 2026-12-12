@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import {
   InspectItemPayload,
@@ -14,6 +14,7 @@ import {
   ReturnStatusHistoryEntry,
 } from './returns.models';
 import { ReturnsService } from './returns.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 export interface InspectRow {
   // number inputs bound with ngModel yield numbers (or null when cleared)
@@ -119,7 +120,7 @@ export function validateInspection(
 
 @Component({
   selector: 'app-return-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './return-detail.html',
   styleUrl: './returns.scss',
 })
@@ -140,7 +141,6 @@ export class ReturnDetailPage implements OnInit {
     readonly auth: AuthService,
     private readonly returns: ReturnsService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -175,10 +175,6 @@ export class ReturnDetailPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
-  }
-
-  statusClass(status: ReturnStatus): string {
-    return `status status-${status.toLowerCase()}`;
   }
 
   canApprove(status: ReturnStatus): boolean {
@@ -312,11 +308,6 @@ export class ReturnDetailPage implements OnInit {
       return;
     }
     await this.run('Return completed', (id) => this.returns.complete(id, this.actionReason.trim() || undefined));
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private requireReason(verb: string): boolean {

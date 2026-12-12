@@ -1,27 +1,8 @@
-<header>
-  <strong>Kainazi One</strong>
-    <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Fulfillment</h1>
-      <p class="muted">Pick, pack and dispatch confirmed orders. Dispatch consumes reservations and deducts on-hand stock.</p>
-    </div>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Fulfillment"
+    description="Pick, pack and dispatch confirmed orders. Dispatch consumes reservations and deducts on-hand stock."
+  />
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
@@ -52,7 +33,7 @@
     <button type="submit">Filter</button>
   </form>
 
-  <form class="card actions" (ngSubmit)="createFromOrder()">
+  <form class="card actions create-form" (ngSubmit)="createFromOrder()">
     <label>
       Create fulfillment for order id
       <input name="createOrderId" [(ngModel)]="createOrderId" />
@@ -61,17 +42,17 @@
   </form>
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 
   @if (loading()) {
-    <p class="card" role="status">Loading fulfillments…</p>
+    <app-loading-block message="Loading fulfillments…" />
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No fulfillments found.</p>
+      <app-empty-state title="No fulfillments found." description="Create a fulfillment from a confirmed order using the form above, or adjust your filters." />
     } @else {
       <section class="card">
         <table>
@@ -91,7 +72,7 @@
               <tr>
                 <td><a [routerLink]="['/fulfillment', item.id]">{{ item.fulfillmentNumber }}</a></td>
                 <td>{{ item.orderNumber }}</td>
-                <td><span class="status">{{ item.status }}</span></td>
+                <td><app-status-badge [value]="item.status" /></td>
                 <td>{{ item.requestedQuantity }}</td>
                 <td>{{ item.pickedQuantity }}</td>
                 <td>{{ item.packedQuantity }}</td>

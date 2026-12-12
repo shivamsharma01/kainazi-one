@@ -1,44 +1,29 @@
-<header>
-  <strong>Kainazi One</strong>
-    <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Fulfillment detail</h1>
-      <p class="muted">Short picks keep unpicked reservations active until cancel or later release.</p>
-    </div>
-    <a class="button secondary" routerLink="/fulfillment">Back</a>
-  </div>
-
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading fulfillment…</p>
+    <app-loading-block message="Loading fulfillment…" />
   } @else if (error() && !detail()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-page-header title="Fulfillment detail">
+      <a class="btn secondary" routerLink="/fulfillment">Back to fulfillment</a>
+    </app-page-header>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (detail(); as current) {
+    <app-page-header
+      [title]="current.fulfillmentNumber"
+      description="Short picks keep unpicked reservations active until cancel or later release."
+    >
+      <app-status-badge [value]="current.status" />
+      <a class="btn secondary" routerLink="/fulfillment">Back to fulfillment</a>
+    </app-page-header>
+
     @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
     @if (message()) {
-      <p class="ok" role="status">{{ message() }}</p>
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
     }
 
     <section class="card">
-      <h2>{{ current.fulfillmentNumber }}</h2>
-      <p>Order {{ current.orderNumber }} · <span class="status">{{ current.status }}</span></p>
+      <h2>Order {{ current.orderNumber }}</h2>
       <table>
         <thead>
           <tr>
@@ -90,7 +75,7 @@
                 <input [name]="'pick' + task.id" [(ngModel)]="pickQuantities[task.id]" type="number" min="0" />
               </td>
               <td>
-                {{ task.status }}
+                <app-status-badge [value]="task.status" />
                 @if (task.status === 'SHORT') {
                   <span class="warn"> short pick</span>
                 }
@@ -145,7 +130,7 @@
       </div>
       @for (pkg of current.packages; track pkg.id) {
         <div class="card">
-          <h2>{{ pkg.packageReference }} · {{ pkg.status }}</h2>
+          <h3>{{ pkg.packageReference }} · <app-status-badge [value]="pkg.status" /></h3>
           <ul>
             @for (item of pkg.items; track item.id) {
               <li>{{ item.fulfillmentItemId }} × {{ item.quantity }}</li>
@@ -171,7 +156,7 @@
     <section class="card">
       <h2>Shipments</h2>
       @if (!current.shipments.length) {
-        <p class="muted">No shipments yet.</p>
+        <app-empty-state title="No shipments yet." description="Dispatch a packed package to create a shipment." />
       } @else {
         <ul>
           @for (shipment of current.shipments; track shipment.id) {

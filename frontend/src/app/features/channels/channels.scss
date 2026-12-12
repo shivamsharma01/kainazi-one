@@ -1,142 +1,22 @@
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-}
-
-nav {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 16px;
-}
-
 .card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  padding: 20px;
+  overflow-x: auto;
 }
 
-h1,
-h2 {
-  margin: 0 0 8px;
+.card form + form,
+.card table + form {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
 }
 
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th,
-td {
-  text-align: left;
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-label {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-input,
-select {
-  border: 1px solid var(--line);
-  padding: 10px 12px;
-  background: #fff;
-}
-
-button,
-.button {
-  border: 0;
-  background: var(--accent);
-  color: #fff;
-  padding: 10px 14px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-}
-
-button.secondary,
-.button.secondary {
-  background: #3d4a5c;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-a {
-  color: var(--accent);
-}
-
-.error {
-  color: var(--danger);
-}
-
-.ok {
-  color: var(--accent);
-}
-
-.muted {
-  color: var(--muted);
+.form-card {
+  max-width: 40rem;
 }
 
 .pager {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-}
-
-@media (max-width: 720px) {
-  table,
-  thead,
-  tbody,
-  th,
-  td,
-  tr {
-    display: block;
-  }
-
-  thead {
-    display: none;
-  }
-
-  tr {
-    border-bottom: 1px solid var(--line);
-    padding: 8px 0;
-  }
-
-  td {
-    border: 0;
-    padding: 4px 0;
-  }
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
 }

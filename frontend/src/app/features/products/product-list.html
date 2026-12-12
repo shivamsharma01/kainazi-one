@@ -1,28 +1,10 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Products</h1>
-      <p class="muted">Your catalog is private to this company. Marketplace identifiers stay on SKU mappings.</p>
-    </div>
-    <a class="button" routerLink="/products/new">Create product</a>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Products"
+    description="Your catalog is private to this company. Marketplace identifiers stay on SKU mappings."
+  >
+    <a class="btn" routerLink="/products/new">Create product</a>
+  </app-page-header>
 
   <form class="card search" (ngSubmit)="search()">
     <label>
@@ -33,12 +15,17 @@
   </form>
 
   @if (loading()) {
-    <p class="card" role="status">Loading products…</p>
+    <app-loading-block message="Loading products…" />
   } @else if (error() && !page()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No products found.</p>
+      <app-empty-state
+        title="No products found."
+        description="Create your first product to start adding SKUs and channel mappings."
+        actionLabel="Create product"
+        actionLink="/products/new"
+      />
     } @else {
       <section class="card">
         <table>
@@ -54,7 +41,7 @@
               <tr>
                 <td><a [routerLink]="['/products', product.id]">{{ product.name }}</a></td>
                 <td>{{ product.brand || '—' }}</td>
-                <td>{{ product.status }}</td>
+                <td><app-status-badge [value]="product.status" /></td>
               </tr>
             }
           </tbody>
@@ -78,11 +65,11 @@
     <button type="submit">Search SKUs</button>
   </form>
   @if (skuError()) {
-    <p class="error" role="alert">{{ skuError() }}</p>
+    <app-alert tone="danger" role="alert">{{ skuError() }}</app-alert>
   }
   @if (skuResults(); as skus) {
     @if (skus.totalItems === 0) {
-      <p class="card" role="status">No SKUs matched that code.</p>
+      <app-empty-state title="No SKUs matched that code." description="Check the seller SKU code and try again." />
     } @else {
       <section class="card">
         <table>
@@ -96,7 +83,7 @@
             @for (sku of skus.items; track sku.id) {
               <tr>
                 <td><a [routerLink]="['/skus', sku.id]">{{ sku.sellerSkuCode }}</a></td>
-                <td>{{ sku.status }}</td>
+                <td><app-status-badge [value]="sku.status" /></td>
               </tr>
             }
           </tbody>

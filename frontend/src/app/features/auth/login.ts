@@ -2,11 +2,12 @@ import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert } from '../../shared';
 import { loginValidationError } from '../../core/login-validation';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert],
   templateUrl: './login.html',
   styleUrl: './auth-page.scss',
 })

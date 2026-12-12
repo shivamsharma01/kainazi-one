@@ -1,57 +1,36 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading warehouse…</p>
+    <app-loading-block message="Loading warehouse…" />
   } @else if (error() && !warehouse()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (warehouse(); as current) {
+    <app-page-header [title]="current.name" [description]="'Warehouse code ' + current.code">
+      <app-status-badge [value]="current.status" />
+      <a class="btn secondary" routerLink="/warehouses">Back to warehouses</a>
+      <a class="btn secondary" [routerLink]="['/warehouses', current.id, 'edit']">Edit</a>
+      @if (current.status !== 'ACTIVE') {
+        <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
+      }
+      @if (current.status !== 'INACTIVE') {
+        <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
+      }
+    </app-page-header>
+
     <section class="card">
-      <div class="toolbar">
-        <div>
-          <h1>{{ current.name }}</h1>
-          <p>Code: {{ current.code }}</p>
-          <p>Status: {{ current.status }}</p>
-          <p>{{ current.addressLine1 }}@if (current.addressLine2) {, {{ current.addressLine2 }}}</p>
-          <p>{{ current.city }}, {{ current.state }} {{ current.postalCode }}</p>
-          <p>{{ current.country }}</p>
-          <p>Contact: {{ current.contactPerson || '—' }} · {{ current.contactPhone || '—' }}</p>
-          @if (current.description) {
-            <p class="muted">{{ current.description }}</p>
-          }
-        </div>
-        <div class="actions">
-          <a class="button secondary" [routerLink]="['/warehouses', current.id, 'edit']">Edit</a>
-          @if (current.status !== 'ACTIVE') {
-            <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
-          }
-          @if (current.status !== 'INACTIVE') {
-            <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
-          }
-        </div>
-      </div>
+      <p>{{ current.addressLine1 }}@if (current.addressLine2) {, {{ current.addressLine2 }}}</p>
+      <p>{{ current.city }}, {{ current.state }} {{ current.postalCode }}</p>
+      <p>{{ current.country }}</p>
+      <p>Contact: {{ current.contactPerson || '—' }} · {{ current.contactPhone || '—' }}</p>
+      @if (current.description) {
+        <p class="muted">{{ current.description }}</p>
+      }
       <p class="muted">Mappings record marketplace location identifiers only. They do not verify an external warehouse.</p>
     </section>
 
     <section class="card">
       <h2>Channel mappings</h2>
       @if (mappings().length === 0) {
-        <p role="status">No channel warehouse mappings yet.</p>
+        <app-empty-state title="No channel warehouse mappings yet." description="Add a mapping below to link this warehouse to a marketplace location." />
       } @else {
         <table>
           <thead>
@@ -69,7 +48,7 @@
                 <td>{{ connectionName(mapping.channelConnectionId) }}</td>
                 <td>{{ mapping.externalWarehouseId }}</td>
                 <td>{{ mapping.externalWarehouseName || '—' }}</td>
-                <td>{{ mapping.status }}</td>
+                <td><app-status-badge [value]="mapping.status" /></td>
                 <td class="actions">
                   <button type="button" class="secondary" (click)="startEdit(mapping)">Edit</button>
                   <button type="button" class="secondary" (click)="removeMapping(mapping)">Remove</button>
@@ -127,9 +106,9 @@
   }
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error() && warehouse()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 </main>

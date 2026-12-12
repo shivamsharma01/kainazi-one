@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
@@ -17,12 +17,13 @@ import {
   ReadyToDispatchLineForm,
 } from './myntra.models';
 import { MyntraService } from './myntra.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 type DetailTab = 'config' | 'dashboard' | 'inventory' | 'orders' | 'simulator';
 
 @Component({
   selector: 'app-myntra-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './myntra-detail.html',
   styleUrl: './marketplace.scss',
 })
@@ -86,7 +87,6 @@ export class MyntraDetailPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
     private readonly channels: ChannelService,
     private readonly marketplace: MarketplaceService,
     private readonly myntra: MyntraService,
@@ -495,11 +495,6 @@ export class MyntraDetailPage implements OnInit {
     } catch {
       return String(result.body);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private guardSimulator(): boolean {

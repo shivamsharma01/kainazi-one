@@ -1,9 +1,10 @@
 <main class="auth-shell">
   <form class="card" (ngSubmit)="submit()">
+    <span class="brand-mark">Kainazi One</span>
     <h1>Sign in</h1>
-    <p>Open your Kainazi One company workspace.</p>
+    <p class="lede">Open your company workspace.</p>
     @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
     <label>
       Email
@@ -13,7 +14,7 @@
       Password
       <input name="password" type="password" [(ngModel)]="password" autocomplete="current-password" />
     </label>
-    <button type="submit" [disabled]="busy()">Sign in</button>
+    <button type="submit" class="btn" [disabled]="busy()">Sign in</button>
     <p class="switch">New company? <a routerLink="/register">Create an account</a></p>
   </form>
 </main>

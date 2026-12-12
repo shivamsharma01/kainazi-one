@@ -1,28 +1,10 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Movement history</h1>
-      <p class="muted">Immutable audit trail of stock receipts, issues, adjustments, and reservations.</p>
-    </div>
-    <a class="button secondary" routerLink="/inventory">Back to inventory</a>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Movement history"
+    description="Immutable audit trail of stock receipts, issues, adjustments, and reservations."
+  >
+    <a class="btn secondary" routerLink="/inventory">Back to inventory</a>
+  </app-page-header>
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
@@ -55,12 +37,12 @@
   </form>
 
   @if (loading()) {
-    <p class="card" role="status">Loading movements…</p>
+    <app-loading-block message="Loading movements…" />
   } @else if (error() && !page()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No movements found.</p>
+      <app-empty-state title="No movements found." description="Try clearing the filters, or receive stock to create the first movement." />
     } @else {
       <section class="card">
         <table>

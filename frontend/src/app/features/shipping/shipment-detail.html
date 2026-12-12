@@ -1,57 +1,39 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Shipment shipping</h1>
-      <p class="muted">Book with a courier, generate labels, and record tracking without changing dispatch inventory.</p>
-    </div>
-    <a class="button secondary" routerLink="/shipping">Back</a>
-  </div>
-
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading shipment…</p>
+    <app-loading-block message="Loading shipment…" />
   } @else if (error() && !detail()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-page-header title="Shipment">
+      <a class="btn secondary" routerLink="/shipping">Back to shipping</a>
+    </app-page-header>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (detail(); as current) {
+    <app-page-header
+      [title]="current.shipmentReference"
+      description="Book with a courier, generate labels, and record tracking without changing dispatch inventory."
+    >
+      <a class="btn secondary" routerLink="/shipping">Back to shipping</a>
+      <a class="btn secondary" [routerLink]="['/fulfillment', current.fulfillmentId]">Open fulfillment</a>
+    </app-page-header>
+
     @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
     @if (message()) {
-      <p class="ok" role="status">{{ message() }}</p>
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
     }
 
     <section class="card">
-      <h2>{{ current.shipmentReference }}</h2>
-      <p>
-        Logistics <span class="status">{{ current.status }}</span> · Booking
-        <span class="status">{{ current.bookingStatus }}</span>
+      <p class="status-line">
+        Logistics <app-status-badge [value]="current.status" /> · Booking
+        <app-status-badge [value]="current.bookingStatus" />
       </p>
       <p class="muted">
         Provider {{ current.providerCode || '—' }} · AWB {{ current.trackingNumber || '—' }} · Carrier
         {{ current.carrierName || '—' }}
       </p>
       @if (current.bookingError) {
-        <p class="error">{{ current.bookingError }}</p>
+        <app-alert tone="danger" role="alert">{{ current.bookingError }}</app-alert>
       }
-      <p>
-        <a [routerLink]="['/fulfillment', current.fulfillmentId]">Open fulfillment</a>
-      </p>
     </section>
 
     @if (current.bookingStatus === 'NOT_BOOKED' || current.bookingStatus === 'FAILED') {
@@ -96,7 +78,7 @@
     <section class="card">
       <h2>Labels</h2>
       @if (!current.labels.length) {
-        <p class="muted">No labels yet.</p>
+        <app-empty-state title="No labels yet." description="Generate a label once the shipment is booked." />
       } @else {
         <ul>
           @for (label of current.labels; track label.id) {
@@ -135,7 +117,7 @@
     <section class="card">
       <h2>Tracking timeline</h2>
       @if (!current.trackingEvents.length) {
-        <p class="muted">No tracking events yet.</p>
+        <app-empty-state title="No tracking events yet." description="Sync tracking or add an event manually." />
       } @else {
         <table>
           <thead>
@@ -151,7 +133,7 @@
             @for (event of current.trackingEvents; track event.id) {
               <tr>
                 <td>{{ event.eventAt }}</td>
-                <td>{{ event.status }}</td>
+                <td><app-status-badge [value]="event.status" /></td>
                 <td>{{ event.source }}</td>
                 <td>{{ event.location || '—' }}</td>
                 <td>{{ event.description || '—' }}</td>

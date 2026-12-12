@@ -1,35 +1,15 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Reservations</h1>
-      <p class="muted">
-        Reserve available stock against a reference id. Reservations increase reserved quantity without changing on-hand.
-      </p>
-    </div>
-    <a class="button secondary" routerLink="/inventory">Back to inventory</a>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Reservations"
+    description="Reserve available stock against a reference id. Reservations increase reserved quantity without changing on-hand."
+  >
+    <a class="btn secondary" routerLink="/inventory">Back to inventory</a>
+  </app-page-header>
 
   @if (loading()) {
-    <p class="card" role="status">Loading form…</p>
+    <app-loading-block message="Loading form…" />
   } @else {
-    <form class="card">
+    <form class="card form-card">
       <label>
         SKU
         <select name="skuId" [(ngModel)]="skuId">
@@ -61,10 +41,10 @@
         <textarea name="reason" rows="2" [(ngModel)]="reason"></textarea>
       </label>
       @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
+        <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
       }
       @if (message()) {
-        <p class="ok" role="status">{{ message() }}</p>
+        <app-alert tone="success" role="status">{{ message() }}</app-alert>
       }
       @if (lastReservation(); as reservation) {
         <p class="muted">
@@ -75,7 +55,7 @@
         <button type="button" [disabled]="busy()" (click)="reserve()">{{ busy() ? 'Working…' : 'Reserve' }}</button>
         <button type="button" class="secondary" [disabled]="busy()" (click)="release()">Release</button>
         <a
-          class="button secondary"
+          class="btn secondary"
           [routerLink]="['/inventory/movements']"
           [queryParams]="{ skuId: skuId || null, warehouseId: warehouseId || null, referenceId: referenceId || null }"
         >

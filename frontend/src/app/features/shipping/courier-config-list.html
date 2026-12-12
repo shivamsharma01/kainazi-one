@@ -1,44 +1,29 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Courier configurations</h1>
-      <p class="muted">Tenant-scoped providers. Credentials stay encrypted and never appear in API responses.</p>
-    </div>
-    <div class="actions">
-      <a class="button" routerLink="/shipping/couriers/new">Add courier</a>
-      <a class="button secondary" routerLink="/shipping">Shipments</a>
-    </div>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Courier configurations"
+    description="Tenant-scoped providers. Credentials stay encrypted and never appear in API responses."
+  >
+    <a class="btn" routerLink="/shipping/couriers/new">Add courier</a>
+    <a class="btn secondary" routerLink="/shipping">Shipments</a>
+  </app-page-header>
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (loading()) {
-    <p class="card" role="status">Loading configurations…</p>
+    <app-loading-block message="Loading configurations…" />
   } @else if (error()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else {
-    <section class="card">
-      @if (!configs().length) {
-        <p class="muted">No courier configurations yet.</p>
-      } @else {
+    @if (!configs().length) {
+      <app-empty-state
+        title="No courier configurations yet."
+        description="Add a courier to start booking shipments."
+        actionLabel="Add courier"
+        actionLink="/shipping/couriers/new"
+      />
+    } @else {
+      <section class="card">
         <table>
           <thead>
             <tr>
@@ -56,7 +41,7 @@
                 <td>{{ config.displayName }}</td>
                 <td>{{ config.providerCode }}</td>
                 <td>{{ config.environment }}</td>
-                <td><span class="status">{{ config.status }}</span></td>
+                <td><app-status-badge [value]="config.status" /></td>
                 <td>{{ config.credentialsConfigured ? 'Configured' : 'None' }}</td>
                 <td class="actions">
                   <a [routerLink]="['/shipping/couriers', config.id, 'edit']">Edit</a>
@@ -68,7 +53,7 @@
             }
           </tbody>
         </table>
-      }
-    </section>
+      </section>
+    }
   }
 </main>

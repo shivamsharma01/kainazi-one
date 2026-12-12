@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { CreateReturnItemPayload, Eligibility } from './returns.models';
 import { ReturnsService } from './returns.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 export interface RtoItemRow {
   orderItemId: string;
@@ -46,7 +47,7 @@ export function validateReturnQuantities(
 
 @Component({
   selector: 'app-return-create',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './return-create.html',
   styleUrl: './returns.scss',
 })
@@ -188,11 +189,6 @@ export class ReturnCreatePage implements OnInit {
         items: items.length ? items : undefined,
       }),
     );
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 
   private async submit(work: () => Promise<{ id: string; returnNumber: string }>): Promise<void> {

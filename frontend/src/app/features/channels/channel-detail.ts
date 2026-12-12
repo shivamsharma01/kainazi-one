@@ -7,10 +7,11 @@ import { AuthService } from '../../core/auth.service';
 import { MarketplaceService } from '../marketplace/marketplace.service';
 import { ChannelConnection } from './channel.models';
 import { ChannelService } from './channel.service';
+import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-channel-detail',
-  imports: [RouterLink, DatePipe, FormsModule],
+  imports: [RouterLink, DatePipe, FormsModule, Alert, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './channel-detail.html',
   styleUrl: './channels.scss',
 })
@@ -133,10 +134,5 @@ export class ChannelDetailPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

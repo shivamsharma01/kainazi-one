@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Sku } from '../products/product.models';
 import { ProductService } from '../products/product.service';
@@ -10,10 +10,11 @@ import { WarehouseService } from '../warehouses/warehouse.service';
 import { releaseFormError, reserveFormError } from './inventory-validation';
 import { InventoryReservation } from './inventory.models';
 import { InventoryService } from './inventory.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-inventory-reservations',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './inventory-reservations.html',
   styleUrl: './inventory.scss',
 })
@@ -37,7 +38,6 @@ export class InventoryReservationsPage implements OnInit {
     private readonly products: ProductService,
     private readonly warehouseService: WarehouseService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -128,10 +128,5 @@ export class InventoryReservationsPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

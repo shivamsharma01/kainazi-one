@@ -4,12 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TagLoopJob, TagLoopRow, TagLoopTemplate } from './tag-loop.models';
 import { TagLoopService } from './tag-loop.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 @Component({
   selector: 'app-tag-loop-workflow',
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './tag-loop-workflow.html',
   styleUrl: './marketplace.scss',
 })
@@ -23,6 +24,15 @@ export class TagLoopWorkflowPage implements OnInit {
   readonly job = signal<TagLoopJob | null>(null);
   readonly templates = signal<TagLoopTemplate[]>([]);
   readonly step = signal<Step>(1);
+  readonly stepLabels = [
+    'Upload pack log',
+    'Upload template',
+    'Review rows',
+    'Set numbers',
+    'Preview',
+    'Download & check',
+    'Finish',
+  ];
   startTagLoop = '';
   rowEdits: Record<string, string> = {};
 

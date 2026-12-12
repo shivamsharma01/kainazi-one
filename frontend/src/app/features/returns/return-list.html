@@ -1,31 +1,11 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Returns &amp; RTO</h1>
-      <p class="muted">Customer returns and return-to-origin shipments. Only RESTOCK dispositions add stock back to inventory.</p>
-    </div>
-    <div class="actions">
-      <a class="button" routerLink="/returns/new">New customer return</a>
-      <a class="button secondary" routerLink="/returns/rto">New RTO</a>
-    </div>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Returns & RTO"
+    description="Customer returns and return-to-origin shipments. Only RESTOCK dispositions add stock back to inventory."
+  >
+    <a class="btn" routerLink="/returns/new">New customer return</a>
+    <a class="btn secondary" routerLink="/returns/rto">New RTO</a>
+  </app-page-header>
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
@@ -51,7 +31,7 @@
       </select>
     </label>
     <label>
-      Warehouse id
+      Warehouse ID
       <input name="warehouseId" [(ngModel)]="warehouseId" />
     </label>
     <label>
@@ -67,14 +47,19 @@
   </form>
 
   @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 
   @if (loading()) {
-    <p class="card" role="status">Loading returns…</p>
+    <app-loading-block message="Loading returns…" />
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <p class="card" role="status">No returns found.</p>
+      <app-empty-state
+        title="No returns found."
+        description="Record a customer return or an RTO to track restocking."
+        actionLabel="New customer return"
+        actionLink="/returns/new"
+      />
     } @else {
       <section class="card">
         <table>
@@ -96,7 +81,7 @@
                 <td><a [routerLink]="['/returns', item.id]">{{ item.returnNumber }}</a></td>
                 <td>{{ item.orderNumber }}</td>
                 <td>{{ item.returnType }}</td>
-                <td><span [class]="statusClass(item.status)">{{ item.status }}</span></td>
+                <td><app-status-badge [value]="item.status" /></td>
                 <td>{{ item.reason }}</td>
                 <td>{{ item.requestedQuantity }}</td>
                 <td>{{ item.receivedQuantity }}</td>

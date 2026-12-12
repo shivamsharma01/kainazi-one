@@ -1,49 +1,31 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading connection…</p>
+    <app-loading-block message="Loading connection…" />
   } @else if (error() && !connection()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (connection(); as item) {
+    <app-page-header [title]="item.displayName" [description]="'Channel: ' + item.channelType">
+      <app-status-badge [value]="item.status" />
+      <a class="btn secondary" routerLink="/channels">Back to list</a>
+      <a class="btn secondary" routerLink="/marketplace">Marketplace ops</a>
+      @if (isOwner) {
+        <a class="btn" [routerLink]="['/channels', item.id, 'edit']">Edit</a>
+        @if (item.status !== 'ACTIVE') {
+          <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
+        }
+        @if (item.status !== 'INACTIVE') {
+          <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
+        }
+      }
+    </app-page-header>
+
     <section class="card">
-      <h1>{{ item.displayName }}</h1>
-      <p>Channel: {{ item.channelType }}</p>
       <p>External account: {{ item.externalAccountId || '—' }}</p>
-      <p>Status: {{ item.status }}</p>
       <p>
         Auth {{ item.authStatus }} · Credentials {{ item.credentialsConfigured ? 'configured' : 'none' }} · Sync
         {{ item.syncHealth }}
       </p>
       <p class="muted">Created {{ item.createdAt | date: 'medium' }} · Updated {{ item.updatedAt | date: 'medium' }}</p>
-      <div class="actions">
-        <a class="button secondary" routerLink="/channels">Back to list</a>
-        <a class="button secondary" routerLink="/marketplace">Marketplace ops</a>
-        @if (isOwner) {
-          <a class="button" [routerLink]="['/channels', item.id, 'edit']">Edit</a>
-          @if (item.status !== 'ACTIVE') {
-            <button type="button" (click)="setStatus('ACTIVE')">Activate</button>
-          }
-          @if (item.status !== 'INACTIVE') {
-            <button type="button" class="secondary" (click)="setStatus('INACTIVE')">Deactivate</button>
-          }
-        }
-      </div>
     </section>
 
     @if (isOwner) {
@@ -82,9 +64,9 @@
   }
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error() && connection()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 </main>

@@ -1,40 +1,25 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Shipping</h1>
-      <p class="muted">Book dispatched shipments, manage labels and tracking, and configure courier providers.</p>
-    </div>
-    <div class="actions">
-      @if (isOwner) {
-        <a class="button secondary" routerLink="/shipping/couriers">Courier configs</a>
-      }
-    </div>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    title="Shipping"
+    description="Book dispatched shipments, manage labels and tracking, and configure courier providers."
+  >
+    @if (isOwner) {
+      <a class="btn secondary" routerLink="/shipping/couriers">Courier configs</a>
+    }
+  </app-page-header>
 
   @if (loading()) {
-    <p class="card" role="status">Loading shipments…</p>
+    <app-loading-block message="Loading shipments…" />
   } @else if (error()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (page(); as current) {
     @if (!current.items.length) {
-      <p class="card muted">No shipments yet. Dispatch a packed package from Fulfillment to create one.</p>
+      <app-empty-state
+        title="No shipments yet."
+        description="Dispatch a packed package from Fulfillment to create one."
+        actionLabel="Go to Fulfillment"
+        actionLink="/fulfillment"
+      />
     } @else {
       <section class="card">
         <table>
@@ -52,8 +37,8 @@
             @for (shipment of current.items; track shipment.id) {
               <tr>
                 <td>{{ shipment.shipmentReference }}</td>
-                <td><span class="status">{{ shipment.status }}</span></td>
-                <td>{{ shipment.bookingStatus }}</td>
+                <td><app-status-badge [value]="shipment.status" /></td>
+                <td><app-status-badge [value]="shipment.bookingStatus" /></td>
                 <td>{{ shipment.providerCode || '—' }}</td>
                 <td>{{ shipment.trackingNumber || '—' }}</td>
                 <td><a [routerLink]="['/shipping', shipment.id]">Manage</a></td>

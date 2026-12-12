@@ -1,40 +1,30 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <a routerLink="/marketplace/myntra">Myntra</a>
-    <a [routerLink]="['/marketplace/myntra', connectionId]">Connection</a>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Bulk Order Tag Loops</h1>
-      <p class="muted">
-        Prepare the Myntra Tag Loop Excel from Export Pack Log. Final upload to Myntra stays manual in the
-        seller portal — Kainazi One does not call an undocumented upload API.
-      </p>
-    </div>
+<main class="page-stack">
+  <app-page-header
+    title="Bulk Order Tag Loops"
+    description="Prepare the Myntra Tag Loop Excel file from your Export Pack Log. You upload the finished file to Myntra yourself in the seller portal."
+  >
+    <a class="btn secondary" [routerLink]="['/marketplace/myntra', connectionId]">Back to connection</a>
     <button type="button" (click)="startNewJob()" [disabled]="busy()">Start new job</button>
-  </div>
+  </app-page-header>
 
   @if (loading()) {
-    <p class="card" role="status">Loading Tag Loop jobs…</p>
+    <app-loading-block message="Loading Tag Loop jobs…" />
   }
 
   @if (message()) {
-    <p class="card ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 
   <section class="card">
     <h2>Recent jobs</h2>
     @if (jobs().length === 0) {
-      <p class="muted">No Tag Loop jobs yet for this connection.</p>
+      <app-empty-state
+        title="No Tag Loop jobs yet."
+        description="Start a new job to prepare your first Tag Loop file for this connection."
+      />
     } @else {
       <table>
         <thead>
@@ -50,7 +40,7 @@
           @for (item of jobs(); track item.id) {
             <tr>
               <td>{{ item.createdAt | date: 'medium' }}</td>
-              <td><span class="status">{{ item.status }}</span></td>
+              <td><app-status-badge [value]="item.status" /></td>
               <td>{{ item.sourceFilename || '—' }}</td>
               <td>{{ item.eligibleRowCount }}/{{ item.sourceRowCount }}</td>
               <td><button type="button" class="secondary" (click)="openJob(item.id)">Open</button></td>
@@ -62,14 +52,25 @@
   </section>
 
   @if (job(); as current) {
-    <nav class="actions card" aria-label="Tag Loop steps">
-      <span class="status">Step {{ step() }} of 7</span>
-      <span class="muted">Job {{ current.id }} · {{ current.status }}</span>
+    <nav class="stepper" aria-label="Tag Loop steps">
+      @for (label of stepLabels; track label; let i = $index) {
+        <span
+          class="step"
+          [class.active]="step() === i + 1"
+          [class.done]="step() > i + 1"
+          [attr.aria-current]="step() === i + 1 ? 'step' : null"
+        >
+          {{ i + 1 }}. {{ label }}
+        </span>
+      }
     </nav>
+    <p class="muted job-meta">
+      Job {{ current.id }} · <app-status-badge [value]="current.status" />
+    </p>
 
     <section class="card">
-      <h2>1. Import Export Pack Log</h2>
-      <p class="muted">Use the Excel file downloaded from the Myntra portal (Pack Log ID + SKU Code required).</p>
+      <h2>1. Upload your Pack Log</h2>
+      <p class="muted">Use the Excel file you downloaded from the Myntra portal. It must include Pack Log ID and SKU Code columns.</p>
       <label>
         Export Pack Log (.xlsx)
         <input type="file" accept=".xlsx" (change)="onSourceSelected($event)" [disabled]="busy()" />
@@ -77,17 +78,17 @@
     </section>
 
     <section class="card">
-      <h2>2. Upload Bulk Order Tag Loops template</h2>
+      <h2>2. Upload the Myntra template</h2>
       <p class="muted">
-        Upload the official Myntra template. Cached templates are keyed by content checksum; a different header
-        layout deactivates older versions.
+        Upload the official Myntra Tag Loop template. Saved templates are reused when the file has not changed;
+        if Myntra changes the column layout, older versions are retired automatically.
       </p>
       <label>
         Official template (.xlsx)
         <input type="file" accept=".xlsx" (change)="onTemplateSelected($event)" [disabled]="busy()" />
       </label>
       @if (templates().length) {
-        <p>Or select a saved template version:</p>
+        <p>Or pick a template you already saved:</p>
         <ul>
           @for (tpl of templates(); track tpl.id) {
             <li>
@@ -105,7 +106,7 @@
     </section>
 
     <section class="card">
-      <h2>3. Review and reconcile</h2>
+      <h2>3. Review rows</h2>
       <p>
         Source rows: <strong>{{ current.sourceRowCount }}</strong> · Eligible:
         <strong>{{ current.eligibleRowCount }}</strong> · Rejected:
@@ -131,7 +132,7 @@
               <td>{{ row.sourceRowNumber }}</td>
               <td>{{ row.packLogId || '—' }}</td>
               <td>{{ row.skuCode || '—' }}</td>
-              <td>{{ row.rowStatus }}</td>
+              <td><app-status-badge [value]="row.rowStatus" /></td>
               <td>{{ row.issueMessage || '—' }}</td>
             </tr>
           }
@@ -140,10 +141,10 @@
     </section>
 
     <section class="card">
-      <h2>4. Confirm Tag Loop sequence</h2>
+      <h2>4. Set Tag Loop numbers</h2>
       <p class="muted">
-        Enter the first value from your physical Myntra tag roll. Kainazi proposes a consecutive sequence
-        preserving that format. This is a seller-confirmed preview rule — not a verified Myntra API contract.
+        Enter the first number on your physical Myntra tag roll. We will suggest consecutive numbers in the same
+        format. You can edit any value before continuing.
       </p>
       <label>
         Starting Tag Loop
@@ -183,7 +184,7 @@
     <section class="card">
       <h2>5. Preview</h2>
       @if (current.continuityWarnings?.length) {
-        <ul class="error">
+        <ul class="warn-list">
           @for (warning of current.continuityWarnings; track warning) {
             <li>{{ warning }}</li>
           }
@@ -199,7 +200,7 @@
     </section>
 
     <section class="card">
-      <h2>6. Download / validate edited workbook</h2>
+      <h2>6. Download and check the file</h2>
       <button type="button" (click)="download()" [disabled]="busy() || !current.generatedChecksum">
         Download generated Excel
       </button>
@@ -208,17 +209,17 @@
         <input type="file" accept=".xlsx" (change)="onReuploadSelected($event)" [disabled]="busy()" />
       </label>
       @if (current.reuploadMatch !== null && current.reuploadMatch !== undefined) {
-        <p [class.ok]="current.reuploadMatch" [class.error]="!current.reuploadMatch">
-          Re-upload match: {{ current.reuploadMatch ? 'yes' : 'no' }}
-        </p>
+        <app-alert [tone]="current.reuploadMatch ? 'success' : 'danger'">
+          {{ current.reuploadMatch ? 'The re-uploaded file matches the generated one.' : 'The re-uploaded file does not match the generated one.' }}
+        </app-alert>
       }
     </section>
 
     <section class="card">
-      <h2>7. Complete (manual Myntra upload)</h2>
+      <h2>7. Finish</h2>
       <p class="muted">
-        After you upload the file in the Myntra portal, mark this job complete so Tag Loop values are reserved
-        against reuse for this connection.
+        After you upload the file in the Myntra portal, mark this job complete so these Tag Loop numbers are not
+        reused for this connection.
       </p>
       <button type="button" (click)="complete()" [disabled]="busy() || !current.generatedChecksum">
         Mark complete

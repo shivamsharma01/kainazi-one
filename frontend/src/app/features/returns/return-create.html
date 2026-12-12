@@ -1,47 +1,25 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>{{ rtoMode() ? 'New RTO' : 'New customer return' }}</h1>
-      <p class="muted">
-        @if (rtoMode()) {
-          Record a return-to-origin for a dispatched shipment. Leave items empty to return the whole shipment.
-        } @else {
-          Load an order to see dispatched quantities that are still eligible for return.
-        }
-      </p>
-    </div>
-    <div class="actions">
-      @if (rtoMode()) {
-        <a class="button secondary" routerLink="/returns/new">Customer return instead</a>
-      } @else {
-        <a class="button secondary" routerLink="/returns/rto">RTO instead</a>
-      }
-      <a class="button secondary" routerLink="/returns">Back</a>
-    </div>
-  </div>
+<main class="page-stack">
+  <app-page-header
+    [title]="rtoMode() ? 'New RTO' : 'New customer return'"
+    [description]="
+      rtoMode()
+        ? 'Record a return-to-origin for a dispatched shipment. Leave items empty to return the whole shipment.'
+        : 'Load an order to see dispatched quantities that are still eligible for return.'
+    "
+  >
+    @if (rtoMode()) {
+      <a class="btn secondary" routerLink="/returns/new">Customer return instead</a>
+    } @else {
+      <a class="btn secondary" routerLink="/returns/rto">RTO instead</a>
+    }
+    <a class="btn secondary" routerLink="/returns">Back to returns</a>
+  </app-page-header>
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 
   @if (rtoMode()) {
@@ -83,7 +61,7 @@
     </form>
 
     @if (loadingEligibility()) {
-      <p class="card" role="status">Loading eligibility…</p>
+      <app-loading-block message="Loading eligibility…" />
     } @else if (eligibility(); as eligible) {
       <form class="card stack" (ngSubmit)="submitCustomerReturn()">
         <h2>Order {{ eligible.orderNumber }}</h2>

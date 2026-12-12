@@ -1,43 +1,29 @@
-<header>
-  <strong>Kainazi One</strong>
-      <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
+<main class="page-stack">
+  <app-page-header title="Home" description="Your company workspace and team." />
 
-<main>
   @if (auth.user(); as user) {
     <section class="card">
-      <h1>{{ user.tenantName }}</h1>
-      <p>{{ user.displayName }} · {{ user.email }}</p>
-      <p>Role: {{ user.role }}</p>
+      <h2>{{ user.tenantName }}</h2>
+      <p class="user-line">{{ user.displayName }} · {{ user.email }}</p>
+      <p class="user-line">Role <app-status-badge [value]="user.role" tone="info" /></p>
     </section>
 
     @if (user.role === 'OWNER') {
-      <section class="card">
-        <h2>Add a member</h2>
+      <section class="card form-card">
+        <h2>Add a team member</h2>
+        <p class="muted">They can sign in with the email and password you set here.</p>
         <form (ngSubmit)="addMember()">
           <label>
             Name
-            <input name="memberName" [(ngModel)]="memberName" />
+            <input name="memberName" [(ngModel)]="memberName" autocomplete="off" />
           </label>
           <label>
             Email
-            <input name="memberEmail" type="email" [(ngModel)]="memberEmail" />
+            <input name="memberEmail" type="email" [(ngModel)]="memberEmail" autocomplete="off" />
           </label>
           <label>
             Password
-            <input name="memberPassword" type="password" [(ngModel)]="memberPassword" />
+            <input name="memberPassword" type="password" [(ngModel)]="memberPassword" autocomplete="new-password" />
           </label>
           <button type="submit">Add member</button>
         </form>
@@ -45,15 +31,17 @@
     } @else {
       <section class="card">
         <h2>Members</h2>
-        <p>Only an owner can add people to this company.</p>
+        <p class="muted">Only an owner can add people to this company.</p>
       </section>
     }
+  } @else if (!error()) {
+    <app-loading-block message="Loading your workspace…" />
   }
 
   @if (message()) {
-    <p class="ok" role="status">{{ message() }}</p>
+    <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
   @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   }
 </main>

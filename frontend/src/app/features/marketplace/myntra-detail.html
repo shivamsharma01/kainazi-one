@@ -1,44 +1,27 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <a routerLink="/marketplace/myntra">Myntra</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
+<main class="page-stack">
+  <app-page-header
+    [title]="connection()?.displayName || 'Myntra connection'"
+    description="Myntra PPMP V4 integration for this connection."
+  >
+    <a class="btn secondary" [routerLink]="['/marketplace/myntra', connectionId, 'tag-loops']">
+      Bulk Order Tag Loops
+    </a>
+    <a class="btn secondary" routerLink="/marketplace/myntra">All Myntra connections</a>
+  </app-page-header>
 
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>{{ connection()?.displayName || 'Myntra connection' }}</h1>
-      <p class="muted">
-        PPMP V4 · Environment
-        <span class="status">{{ credentials()?.environment || 'unknown' }}</span>
-        · Auth
-        <span class="status">{{ connection()?.authStatus || '—' }}</span>
-      </p>
+  @if (connection()) {
+    <div class="meta-row">
+      <span class="muted">Environment</span>
+      <app-status-badge [value]="credentials()?.environment || 'unknown'" />
+      <span class="muted">Auth</span>
+      <app-status-badge [value]="connection()?.authStatus || '—'" />
     </div>
-    <div class="actions">
-      <a class="button secondary" [routerLink]="['/marketplace/myntra', connectionId, 'tag-loops']">
-        Bulk Order Tag Loops
-      </a>
-      <a class="button secondary" routerLink="/marketplace/myntra">All Myntra connections</a>
-    </div>
-  </div>
+  }
 
   @if (loading()) {
-    <p class="card" role="status">Loading Myntra integration…</p>
+    <app-loading-block message="Loading Myntra integration…" />
   } @else if (error() && !connection()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else {
     <nav class="actions card" aria-label="Myntra sections">
       <button type="button" [class.secondary]="tab() !== 'dashboard'" (click)="setTab('dashboard')">Dashboard</button>
@@ -53,15 +36,16 @@
     </nav>
 
     @if (message()) {
-      <p class="card ok" role="status">{{ message() }}</p>
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
     }
     @if (error()) {
-      <p class="card error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
     @if (productionBlocked()) {
-      <p class="card error" role="alert">
-        PRODUCTION is selected but productionBaseUrlConfigured is false. Activation requires a verified partner URL.
-      </p>
+      <app-alert tone="danger" role="alert">
+        Production is selected, but the production base URL has not been marked as verified. Verify the partner URL
+        before activating.
+      </app-alert>
     }
 
     @if (tab() === 'dashboard') {
@@ -108,7 +92,7 @@
       <section class="card">
         <h2>Recent sync operations</h2>
         @if (!syncPage()?.items?.length) {
-          <p class="muted">No sync history yet.</p>
+          <app-empty-state title="No sync history yet." />
         } @else {
           <table>
             <thead>
@@ -124,7 +108,7 @@
                 <tr>
                   <td>{{ op.createdAt }}</td>
                   <td>{{ op.operationType }}</td>
-                  <td><span class="status">{{ op.status }}</span></td>
+                  <td><app-status-badge [value]="op.status" /></td>
                   <td>{{ op.resultSummary || op.lastErrorMessage || '—' }}</td>
                 </tr>
               }
@@ -140,7 +124,7 @@
           schemas.
         </p>
         @if (!eventPage()?.items?.length) {
-          <p class="muted">No inbound events yet.</p>
+          <app-empty-state title="No inbound events yet." />
         } @else {
           <table>
             <thead>
@@ -156,7 +140,7 @@
                 <tr>
                   <td>{{ event.receivedAt }}</td>
                   <td>{{ event.eventType }}</td>
-                  <td><span class="status">{{ event.processingStatus }}</span></td>
+                  <td><app-status-badge [value]="event.processingStatus" /></td>
                   <td>{{ event.processingError || '—' }}</td>
                 </tr>
               }
@@ -485,7 +469,7 @@
                 <tr>
                   <td>{{ packet.packetId }}</td>
                   <td>{{ packet.trackingNumber || '—' }}</td>
-                  <td><span class="status">{{ packet.status }}</span></td>
+                  <td><app-status-badge [value]="packet.status" /></td>
                   <td>{{ packet.updatedAt }}</td>
                 </tr>
               }
@@ -497,10 +481,9 @@
 
     @if (tab() === 'simulator') {
       @if (!isMockify()) {
-        <section class="card error">
-          <h2>Simulator unavailable</h2>
-          <p>Mockify controls are hidden for PRODUCTION connections.</p>
-        </section>
+        <app-alert tone="warning" role="alert">
+          <strong>Simulator unavailable.</strong> Mockify controls are hidden for PRODUCTION connections.
+        </app-alert>
       } @else {
         <section class="card">
           <h2>Mockify testing console</h2>
@@ -583,7 +566,7 @@
         <h2>Last provider result</h2>
         <p>
           Sync {{ lastResult()!.syncOperationId || '—' }} ·
-          <span class="status">{{ lastResult()!.syncStatus || '—' }}</span>
+          <app-status-badge [value]="lastResult()!.syncStatus || '—'" />
           · HTTP {{ lastResult()!.httpStatus ?? '—' }}
         </p>
         @if (lastResult()!.notes?.length) {

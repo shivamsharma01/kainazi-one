@@ -1,11 +1,11 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-home',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, Alert, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
@@ -18,7 +18,6 @@ export class HomePage implements OnInit {
 
   constructor(
     readonly auth: AuthService,
-    private readonly router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -41,10 +40,5 @@ export class HomePage implements OnInit {
     } catch {
       this.error.set('Could not add that member');
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }

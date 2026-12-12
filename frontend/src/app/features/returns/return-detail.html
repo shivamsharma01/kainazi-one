@@ -1,47 +1,29 @@
-<header>
-  <strong>Kainazi One</strong>
-  <nav>
-    <a routerLink="/home">Home</a>
-    <a routerLink="/products">Products</a>
-    <a routerLink="/warehouses">Warehouses</a>
-    <a routerLink="/inventory">Inventory</a>
-    <a routerLink="/orders">Orders</a>
-    <a routerLink="/fulfillment">Fulfillment</a>
-    <a routerLink="/shipping">Shipping</a>
-    <a routerLink="/returns">Returns</a>
-    <a routerLink="/channels">Channels</a>
-    <a routerLink="/marketplace">Marketplace</a>
-    <button type="button" (click)="logout()">Sign out</button>
-  </nav>
-</header>
-
-<main>
-  <div class="toolbar">
-    <div>
-      <h1>Return detail</h1>
-      <p class="muted">Only accepted units with the RESTOCK disposition are added back to on-hand stock.</p>
-    </div>
-    <a class="button secondary" routerLink="/returns">Back</a>
-  </div>
-
+<main class="page-stack">
   @if (loading()) {
-    <p class="card" role="status">Loading return…</p>
+    <app-loading-block message="Loading return…" />
   } @else if (error() && !detail()) {
-    <p class="card error" role="alert">{{ error() }}</p>
+    <app-page-header title="Return detail">
+      <a class="btn secondary" routerLink="/returns">Back to returns</a>
+    </app-page-header>
+    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else if (detail(); as current) {
+    <app-page-header
+      [title]="current.returnNumber"
+      description="Only accepted units with the RESTOCK disposition are added back to on-hand stock."
+    >
+      <app-status-badge [value]="current.status" />
+      <a class="btn secondary" routerLink="/returns">Back to returns</a>
+    </app-page-header>
+
     @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
     @if (message()) {
-      <p class="ok" role="status">{{ message() }}</p>
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
     }
 
     <section class="card">
-      <h2>{{ current.returnNumber }}</h2>
-      <p>
-        {{ current.returnType }} · Order {{ current.orderNumber }} ·
-        <span [class]="statusClass(current.status)">{{ current.status }}</span>
-      </p>
+      <p>{{ current.returnType }} · Order {{ current.orderNumber }}</p>
       <p>Reason: {{ current.reason }}</p>
       @if (current.notes) {
         <p>Notes: {{ current.notes }}</p>
@@ -207,7 +189,7 @@
     <section class="card">
       <h2>Inventory movements</h2>
       @if (!current.inventoryMovements.length) {
-        <p class="muted">No inventory movements yet.</p>
+        <app-empty-state title="No inventory movements yet." />
       } @else {
         <table>
           <thead>

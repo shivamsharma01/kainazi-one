@@ -5,10 +5,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { CourierConfigStatus, CourierEnvironment, CourierProviderCode } from './shipping.models';
 import { ShippingService } from './shipping.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 @Component({
   selector: 'app-courier-config-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Alert, LoadingBlock, PageHeader],
   templateUrl: './courier-config-form.html',
   styleUrl: './shipping.scss',
 })
@@ -88,10 +89,5 @@ export class CourierConfigFormPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/login');
   }
 }
