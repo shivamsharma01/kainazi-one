@@ -74,9 +74,9 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, null);
+        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, null, null);
         // Replace self with the same instance for unit tests that need direct calls.
-        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, service);
+        service = new OrderService(orders, items, history, channels, products, warehouses, inventory, null, service);
         TenantContext.set(new TenantContext.TenantPrincipal(userId, tenantId, "OWNER", "owner@example.com"));
     }
 
@@ -253,7 +253,7 @@ class OrderServiceTest {
         UUID badId = UUID.randomUUID();
         OrderService spySelf = org.mockito.Mockito.mock(OrderService.class);
         OrderService bulkService =
-                new OrderService(orders, items, history, channels, products, warehouses, inventory, spySelf);
+                new OrderService(orders, items, history, channels, products, warehouses, inventory, null, spySelf);
 
         when(spySelf.confirm(eq(okId), any()))
                 .thenReturn(detail(okId, OrderStatus.CONFIRMED));
@@ -368,6 +368,7 @@ class OrderServiceTest {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
+                null,
                 null,
                 List.of(),
                 List.of(),

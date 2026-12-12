@@ -1,6 +1,7 @@
 package com.kainazi.one.order;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -20,23 +21,43 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     @Query(
             """
-            SELECT o FROM SalesOrder o
+            SELECT DISTINCT o FROM SalesOrder o
             WHERE o.tenantId = :tenantId
               AND (:q IS NULL OR LOWER(o.internalOrderNumber) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(COALESCE(o.externalOrderId, '')) LIKE LOWER(CONCAT('%', :q, '%')))
+              AND (:internalOrderId IS NULL OR LOWER(o.internalOrderNumber) LIKE LOWER(CONCAT('%', :internalOrderId, '%')))
+              AND (:externalOrderId IS NULL OR LOWER(COALESCE(o.externalOrderId, '')) LIKE LOWER(CONCAT('%', :externalOrderId, '%')))
               AND (:status IS NULL OR o.status = :status)
               AND (:channelConnectionId IS NULL OR o.channelConnectionId = :channelConnectionId)
+              AND (:channelIdsEmpty = TRUE OR o.channelConnectionId IN :channelIds)
               AND (:source IS NULL OR o.orderSource = :source)
               AND (:fromDate IS NULL OR o.orderDate >= :fromDate)
               AND (:toDate IS NULL OR o.orderDate <= :toDate)
+              AND (:slaBefore IS NULL OR (o.slaDeadline IS NOT NULL AND o.slaDeadline <= :slaBefore))
+              AND (:slaAfter IS NULL OR (o.slaDeadline IS NOT NULL AND o.slaDeadline >= :slaAfter))
+              AND (:warehouseId IS NULL OR EXISTS (
+                    SELECT 1 FROM OrderItem i
+                    WHERE i.orderId = o.id AND i.tenantId = :tenantId AND i.warehouseId = :warehouseId))
+              AND (:sku IS NULL OR EXISTS (
+                    SELECT 1 FROM OrderItem i
+                    WHERE i.orderId = o.id AND i.tenantId = :tenantId
+                      AND LOWER(i.sellerSkuCode) LIKE LOWER(CONCAT('%', :sku, '%'))))
             """)
     Page<SalesOrder> search(
             @Param("tenantId") UUID tenantId,
             @Param("q") String q,
+            @Param("internalOrderId") String internalOrderId,
+            @Param("externalOrderId") String externalOrderId,
             @Param("status") OrderStatus status,
             @Param("channelConnectionId") UUID channelConnectionId,
+            @Param("channelIds") Collection<UUID> channelIds,
+            @Param("channelIdsEmpty") boolean channelIdsEmpty,
             @Param("source") OrderSource source,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
+            @Param("slaBefore") Instant slaBefore,
+            @Param("slaAfter") Instant slaAfter,
+            @Param("warehouseId") UUID warehouseId,
+            @Param("sku") String sku,
             Pageable pageable);
 }

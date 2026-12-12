@@ -41,7 +41,17 @@ public final class OrderDtos {
             @Min(1) int quantity,
             @NotNull @DecimalMin("0.00") BigDecimal unitPrice,
             @DecimalMin("0.00") BigDecimal discount,
-            @DecimalMin("0.00") BigDecimal tax) {
+            @DecimalMin("0.00") BigDecimal tax,
+            @Size(max = 120) String externalLineId) {
+        public CreateOrderItemRequest(
+                UUID skuId,
+                UUID warehouseId,
+                int quantity,
+                BigDecimal unitPrice,
+                BigDecimal discount,
+                BigDecimal tax) {
+            this(skuId, warehouseId, quantity, unitPrice, discount, tax, null);
+        }
     }
 
     public record CreateOrderRequest(
@@ -70,7 +80,12 @@ public final class OrderDtos {
     public record BulkActionRequest(
             @NotEmpty List<UUID> orderIds,
             @NotNull OrderBulkAction action,
-            @Size(max = 500) String reason) {
+            @Size(max = 500) String reason,
+            UUID warehouseId,
+            UUID batchId) {
+        public BulkActionRequest(List<UUID> orderIds, OrderBulkAction action, String reason) {
+            this(orderIds, action, reason, null, null);
+        }
     }
 
     public record OrderItemResponse(
@@ -79,6 +94,7 @@ public final class OrderDtos {
             UUID warehouseId,
             String sellerSkuCode,
             String productName,
+            String externalLineId,
             int quantity,
             BigDecimal unitPrice,
             BigDecimal discount,
@@ -116,6 +132,7 @@ public final class OrderDtos {
             BigDecimal shippingAmount,
             BigDecimal totalAmount,
             String notes,
+            Instant slaDeadline,
             List<OrderItemResponse> items,
             List<ReservationSummary> reservations,
             Instant createdAt,
@@ -126,6 +143,7 @@ public final class OrderDtos {
             UUID id,
             UUID channelConnectionId,
             String channelDisplayName,
+            String channelType,
             String externalOrderId,
             String internalOrderNumber,
             OrderSource orderSource,
@@ -135,6 +153,14 @@ public final class OrderDtos {
             String currency,
             BigDecimal totalAmount,
             int itemCount,
+            UUID warehouseId,
+            String warehouseName,
+            String fulfillmentStatus,
+            Instant slaDeadline,
+            String slaState,
+            boolean exceptionOpen,
+            UUID batchId,
+            String batchNumber,
             Instant createdAt,
             Instant updatedAt) {
     }
@@ -152,9 +178,26 @@ public final class OrderDtos {
             Instant createdAt) {
     }
 
-    public record BulkActionItemResult(UUID orderId, boolean success, String message, OrderStatus status) {
+    public record BulkActionItemResult(
+            UUID orderId, boolean success, boolean eligible, String message, OrderStatus status, String exportLine) {
+        public BulkActionItemResult(UUID orderId, boolean success, String message, OrderStatus status) {
+            this(orderId, success, success, message, status, null);
+        }
     }
 
-    public record BulkActionResponse(List<BulkActionItemResult> results) {
+    public record BulkActionResponse(List<BulkActionItemResult> results, String exportCsv) {
+        public BulkActionResponse(List<BulkActionItemResult> results) {
+            this(results, null);
+        }
+    }
+
+    public record BulkPreviewRequest(
+            @NotEmpty List<UUID> orderIds, @NotNull OrderBulkAction action, UUID warehouseId, UUID batchId) {
+    }
+
+    public record BulkPreviewItem(UUID orderId, boolean eligible, String reason, OrderStatus status) {
+    }
+
+    public record BulkPreviewResponse(List<BulkPreviewItem> items, int eligibleCount, int ineligibleCount) {
     }
 }

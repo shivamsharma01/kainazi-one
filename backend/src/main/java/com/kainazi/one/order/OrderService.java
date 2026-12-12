@@ -38,6 +38,7 @@ public class OrderService {
     private final ProductService products;
     private final WarehouseService warehouses;
     private final InventoryService inventory;
+    private final OrderOpsHooks opsHooks;
     private final OrderService self;
 
     public OrderService(
@@ -48,6 +49,7 @@ public class OrderService {
             ProductService products,
             WarehouseService warehouses,
             InventoryService inventory,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) OrderOpsHooks opsHooks,
             @Lazy OrderService self) {
         this.orders = orders;
         this.items = items;
@@ -56,6 +58,7 @@ public class OrderService {
         this.products = products;
         this.warehouses = warehouses;
         this.inventory = inventory;
+        this.opsHooks = opsHooks == null ? OrderOpsHooks.NOOP : opsHooks;
         this.self = self;
     }
 
@@ -70,23 +73,66 @@ public class OrderService {
             int page,
             int size,
             String sort) {
+        return list(q, null, null, null, null, status, channelConnectionId, null, source, fromDate, toDate, null, null, page, size, sort);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDtos.OrderPageResponse list(
+            String q,
+            String internalOrderId,
+            String externalOrderId,
+            String sku,
+            UUID warehouseId,
+            OrderStatus status,
+            UUID channelConnectionId,
+            com.kainazi.one.channel.ChannelType channelType,
+            OrderSource source,
+            Instant fromDate,
+            Instant toDate,
+            Instant slaBefore,
+            Instant slaAfter,
+            int page,
+            int size,
+            String sort) {
         requirePage(page, size);
         if (channelConnectionId != null) {
             channels.requireOwnedConnection(channelConnectionId);
+        }
+        java.util.Collection<UUID> channelIds = java.util.List.of();
+        boolean channelIdsEmpty = true;
+        if (channelType != null) {
+            channelIds = channels.list(0, 100).items().stream()
+                    .filter(c -> c.channelType() == channelType)
+                    .map(ChannelDtos.ChannelResponse::id)
+                    .toList();
+            channelIdsEmpty = false;
+            if (channelIds.isEmpty()) {
+                return new OrderDtos.OrderPageResponse(java.util.List.of(), page, size, 0, 0);
+            }
         }
         PageRequest pageable = PageRequest.of(page, size, parseSort(sort));
         Page<SalesOrder> result = orders.search(
                 TenantContext.tenantId(),
                 normalizeQuery(q),
+                normalizeQuery(internalOrderId),
+                normalizeQuery(externalOrderId),
                 status,
                 channelConnectionId,
+                channelIds,
+                channelIdsEmpty,
                 source,
                 fromDate,
                 toDate,
+                slaBefore,
+                slaAfter,
+                warehouseId,
+                normalizeQuery(sku),
                 pageable);
         Map<UUID, ChannelDtos.ChannelResponse> channelCache = new HashMap<>();
+        List<UUID> ids = result.getContent().stream().map(SalesOrder::getId).toList();
+        Map<UUID, OrderOpsHooks.OrderListExtras> extras = opsHooks.enrichSummaries(ids);
         List<OrderDtos.OrderSummaryResponse> summaries = result.getContent().stream()
-                .map(order -> toSummary(order, channelCache))
+                .map(order -> toSummary(order, channelCache, extras.get(order.getId())))
                 .toList();
         return new OrderDtos.OrderPageResponse(
                 summaries, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -173,6 +219,7 @@ public class OrderService {
                     line.warehouseId(),
                     sku.sellerSkuCode(),
                     product.name(),
+                    blankToNull(line.externalLineId()),
                     line.quantity(),
                     unitPrice,
                     discount,
@@ -233,6 +280,10 @@ public class OrderService {
         }
         String reason = source == OrderSource.CHANNEL ? "Marketplace order imported" : "Order created";
         recordHistory(order, null, OrderStatus.NEW, reason, now);
+        opsHooks.recordActivity(
+                order.getId(),
+                source == OrderSource.CHANNEL ? "ORDER_IMPORTED" : "ORDER_CREATED",
+                Map.of("internalOrderNumber", order.getInternalOrderNumber()));
         return toDetail(order);
     }
 
@@ -260,6 +311,7 @@ public class OrderService {
         order.transitionTo(OrderStatus.CONFIRMED, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.CONFIRMED, blankToNull(request == null ? null : request.reason()), now);
+        opsHooks.recordActivity(order.getId(), "STATUS_CHANGED", Map.of("to", "CONFIRMED"));
         return toDetail(order);
     }
 
@@ -271,6 +323,7 @@ public class OrderService {
         order.transitionTo(OrderStatus.ON_HOLD, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.ON_HOLD, blankToNull(request == null ? null : request.reason()), now);
+        opsHooks.recordActivity(order.getId(), "HOLD_APPLIED", Map.of());
         return toDetail(order);
     }
 
@@ -282,6 +335,7 @@ public class OrderService {
         order.transitionTo(OrderStatus.NEW, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.NEW, blankToNull(request == null ? null : request.reason()), now);
+        opsHooks.recordActivity(order.getId(), "HOLD_RELEASED", Map.of());
         return toDetail(order);
     }
 
@@ -299,6 +353,7 @@ public class OrderService {
         order.transitionTo(OrderStatus.CANCELLED, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.CANCELLED, reason, now);
+        opsHooks.recordActivity(order.getId(), "CANCELLATION", Map.of("reason", reason == null ? "" : reason));
         return toDetail(order);
     }
 
@@ -312,16 +367,18 @@ public class OrderService {
     }
 
     @Transactional
-    public void markProcessing(UUID orderId, String reason) {
+    public OrderDtos.OrderResponse markProcessing(UUID orderId, String reason) {
         SalesOrder order = requireOrder(orderId);
         if (order.getStatus() != OrderStatus.CONFIRMED) {
-            return;
+            throw new ApiException(409, "Only CONFIRMED orders can move to processing");
         }
         Instant now = Instant.now();
         OrderStatus previous = order.getStatus();
         order.transitionTo(OrderStatus.PROCESSING, now);
         orders.save(order);
         recordHistory(order, previous, OrderStatus.PROCESSING, blankToNull(reason), now);
+        opsHooks.recordActivity(order.getId(), "STATUS_CHANGED", Map.of("to", "PROCESSING"));
+        return toDetail(order);
     }
 
     @Transactional
@@ -395,32 +452,108 @@ public class OrderService {
                 && (request.reason() == null || request.reason().trim().isEmpty())) {
             throw new ApiException(400, "Cancellation reason is required");
         }
+        if (request.action() == OrderBulkAction.ASSIGN_WAREHOUSE && request.warehouseId() == null) {
+            throw new ApiException(400, "warehouseId is required for ASSIGN_WAREHOUSE");
+        }
+        if (request.action() == OrderBulkAction.ADD_TO_BATCH && request.batchId() == null) {
+            throw new ApiException(400, "batchId is required for ADD_TO_BATCH");
+        }
 
         Set<UUID> uniqueIds = new LinkedHashSet<>(request.orderIds());
         List<OrderDtos.BulkActionItemResult> results = new ArrayList<>();
+        StringBuilder export = request.action() == OrderBulkAction.EXPORT ? new StringBuilder("orderId,internalOrderNumber,status,externalOrderId\n") : null;
         for (UUID orderId : uniqueIds) {
             try {
-                OrderDtos.OrderResponse updated =
-                        switch (request.action()) {
-                            case CONFIRM -> self.confirm(orderId, new OrderDtos.TransitionRequest(request.reason()));
-                            case HOLD -> self.hold(orderId, new OrderDtos.TransitionRequest(request.reason()));
-                            case CANCEL -> self.cancel(orderId, new OrderDtos.CancelRequest(request.reason().trim()));
-                        };
+                OrderDtos.OrderResponse updated = null;
+                String exportLine = null;
+                switch (request.action()) {
+                    case CONFIRM -> updated = self.confirm(orderId, new OrderDtos.TransitionRequest(request.reason()));
+                    case HOLD -> updated = self.hold(orderId, new OrderDtos.TransitionRequest(request.reason()));
+                    case RELEASE_HOLD -> updated = self.releaseHold(orderId, new OrderDtos.TransitionRequest(request.reason()));
+                    case MOVE_TO_PROCESSING -> updated = self.markProcessing(orderId, request.reason());
+                    case CANCEL -> updated = self.cancel(orderId, new OrderDtos.CancelRequest(request.reason().trim()));
+                    case ASSIGN_WAREHOUSE -> {
+                        opsHooks.assignWarehouse(orderId, request.warehouseId());
+                        updated = self.get(orderId);
+                        opsHooks.recordActivity(orderId, "WAREHOUSE_ASSIGNED", Map.of("warehouseId", request.warehouseId().toString()));
+                    }
+                    case ADD_TO_BATCH -> {
+                        opsHooks.addToBatch(orderId, request.batchId());
+                        updated = self.get(orderId);
+                        opsHooks.recordActivity(orderId, "ORDER_ADDED_TO_BATCH", Map.of("batchId", request.batchId().toString()));
+                    }
+                    case EXPORT -> {
+                        updated = self.get(orderId);
+                        exportLine = updated.id() + "," + updated.internalOrderNumber() + "," + updated.status() + ","
+                                + (updated.externalOrderId() == null ? "" : updated.externalOrderId());
+                        if (export != null) {
+                            export.append(exportLine).append('\n');
+                        }
+                    }
+                }
                 results.add(new OrderDtos.BulkActionItemResult(
-                        orderId, true, "OK", updated.status()));
+                        orderId, true, true, "OK", updated == null ? null : updated.status(), exportLine));
             } catch (ApiException ex) {
                 OrderStatus status = null;
                 try {
                     status = self.get(orderId).status();
                 } catch (RuntimeException ignored) {
-                    // leave status null when order is missing
                 }
-                results.add(new OrderDtos.BulkActionItemResult(orderId, false, ex.getMessage(), status));
+                results.add(new OrderDtos.BulkActionItemResult(orderId, false, false, ex.getMessage(), status, null));
             } catch (RuntimeException ex) {
-                results.add(new OrderDtos.BulkActionItemResult(orderId, false, "Unexpected error", null));
+                results.add(new OrderDtos.BulkActionItemResult(orderId, false, false, "Unexpected error", null, null));
             }
         }
-        return new OrderDtos.BulkActionResponse(results);
+        return new OrderDtos.BulkActionResponse(results, export == null ? null : export.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDtos.BulkPreviewResponse previewBulk(OrderDtos.BulkPreviewRequest request) {
+        if (request.orderIds() == null || request.orderIds().isEmpty()) {
+            throw new ApiException(400, "At least one order id is required");
+        }
+        if (request.orderIds().size() > MAX_BULK_SIZE) {
+            throw new ApiException(400, "Bulk preview supports at most " + MAX_BULK_SIZE + " orders");
+        }
+        List<OrderDtos.BulkPreviewItem> items = new ArrayList<>();
+        int eligible = 0;
+        for (UUID orderId : new LinkedHashSet<>(request.orderIds())) {
+            try {
+                SalesOrder order = requireOrder(orderId);
+                String reason = eligibilityReason(order, request.action(), request.warehouseId(), request.batchId());
+                boolean ok = reason == null;
+                if (ok) {
+                    eligible++;
+                }
+                items.add(new OrderDtos.BulkPreviewItem(orderId, ok, ok ? "Eligible" : reason, order.getStatus()));
+            } catch (ApiException ex) {
+                items.add(new OrderDtos.BulkPreviewItem(orderId, false, ex.getMessage(), null));
+            }
+        }
+        return new OrderDtos.BulkPreviewResponse(items, eligible, items.size() - eligible);
+    }
+
+    private String eligibilityReason(SalesOrder order, OrderBulkAction action, UUID warehouseId, UUID batchId) {
+        return switch (action) {
+            case CONFIRM -> OrderStatusTransitions.canConfirm(order.getStatus()) ? null : "Status " + order.getStatus() + " cannot be confirmed";
+            case HOLD -> order.getStatus() == OrderStatus.NEW ? null : "Only NEW orders can be held";
+            case RELEASE_HOLD -> order.getStatus() == OrderStatus.ON_HOLD ? null : "Only ON_HOLD orders can be released";
+            case MOVE_TO_PROCESSING -> order.getStatus() == OrderStatus.CONFIRMED ? null : "Only CONFIRMED orders can move to processing";
+            case CANCEL -> OrderStatusTransitions.canCancel(order.getStatus()) ? null : "Status " + order.getStatus() + " cannot be cancelled";
+            case ASSIGN_WAREHOUSE -> {
+                if (warehouseId == null) yield "warehouseId is required";
+                if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.FULFILLED) {
+                    yield "Cannot assign warehouse for " + order.getStatus();
+                }
+                yield opsHooks.previewAssignWarehouse(order.getId(), warehouseId).orElse(null);
+            }
+            case ADD_TO_BATCH -> {
+                if (batchId == null) yield "batchId is required";
+                if (order.getStatus() == OrderStatus.CANCELLED) yield "Cancelled orders cannot join a batch";
+                yield opsHooks.previewAddToBatch(order.getId(), batchId).orElse(null);
+            }
+            case EXPORT -> null;
+        };
     }
 
     private Map<String, AggregateLine> aggregateItems(UUID orderId, UUID tenantId) {
@@ -466,14 +599,30 @@ public class OrderService {
     }
 
     private OrderDtos.OrderSummaryResponse toSummary(
-            SalesOrder order, Map<UUID, ChannelDtos.ChannelResponse> channelCache) {
+            SalesOrder order,
+            Map<UUID, ChannelDtos.ChannelResponse> channelCache,
+            OrderOpsHooks.OrderListExtras extras) {
         ChannelDtos.ChannelResponse channel =
                 channelCache.computeIfAbsent(order.getChannelConnectionId(), channels::get);
-        int itemCount = items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(order.getId(), order.getTenantId()).size();
+        List<OrderItem> orderItems =
+                items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(order.getId(), order.getTenantId());
+        int itemCount = orderItems.size();
+        UUID warehouseId = extras != null && extras.warehouseId() != null
+                ? extras.warehouseId()
+                : (orderItems.isEmpty() ? null : orderItems.get(0).getWarehouseId());
+        String warehouseName = extras == null ? null : extras.warehouseName();
+        if (warehouseName == null && warehouseId != null) {
+            try {
+                warehouseName = warehouses.get(warehouseId).name();
+            } catch (RuntimeException ignored) {
+                warehouseName = null;
+            }
+        }
         return new OrderDtos.OrderSummaryResponse(
                 order.getId(),
                 order.getChannelConnectionId(),
                 channel.displayName(),
+                channel.channelType() == null ? null : channel.channelType().name(),
                 order.getExternalOrderId(),
                 order.getInternalOrderNumber(),
                 order.getOrderSource(),
@@ -483,8 +632,30 @@ public class OrderService {
                 order.getCurrency(),
                 order.getTotalAmount(),
                 itemCount,
+                warehouseId,
+                warehouseName,
+                extras == null ? null : extras.fulfillmentStatus(),
+                order.getSlaDeadline(),
+                slaState(order.getSlaDeadline()),
+                extras != null && extras.exceptionOpen(),
+                extras == null ? null : extras.batchId(),
+                extras == null ? null : extras.batchNumber(),
                 order.getCreatedAt(),
                 order.getUpdatedAt());
+    }
+
+    static String slaState(Instant deadline) {
+        if (deadline == null) {
+            return "NONE";
+        }
+        Instant now = Instant.now();
+        if (deadline.isBefore(now)) {
+            return "OVERDUE";
+        }
+        if (deadline.isBefore(now.plusSeconds(4 * 3600))) {
+            return "DUE_SOON";
+        }
+        return "OK";
     }
 
     private OrderDtos.OrderResponse toDetail(SalesOrder order) {
@@ -498,6 +669,7 @@ public class OrderService {
                         item.getWarehouseId(),
                         item.getSellerSkuCode(),
                         item.getProductName(),
+                        item.getExternalLineId(),
                         item.getQuantity(),
                         item.getUnitPrice(),
                         item.getDiscount(),
@@ -547,6 +719,7 @@ public class OrderService {
                 order.getShippingAmount(),
                 order.getTotalAmount(),
                 order.getNotes(),
+                order.getSlaDeadline(),
                 itemResponses,
                 reservations,
                 order.getCreatedAt(),
@@ -559,7 +732,7 @@ public class OrderService {
         }
         String[] parts = sort.split(",");
         String property = parts[0].trim();
-        Set<String> allowed = Set.of("orderDate", "createdAt", "totalAmount", "internalOrderNumber", "status");
+        Set<String> allowed = Set.of("orderDate", "createdAt", "totalAmount", "internalOrderNumber", "status", "slaDeadline");
         if (!allowed.contains(property)) {
             throw new ApiException(400, "Unsupported sort field");
         }

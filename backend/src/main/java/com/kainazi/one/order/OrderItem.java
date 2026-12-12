@@ -34,6 +34,9 @@ public class OrderItem {
     @Column(name = "product_name", nullable = false, length = 200)
     private String productName;
 
+    @Column(name = "external_line_id", length = 120)
+    private String externalLineId;
+
     @Column(nullable = false)
     private int quantity;
 
@@ -69,6 +72,38 @@ public class OrderItem {
             BigDecimal tax,
             BigDecimal lineTotal,
             Instant createdAt) {
+        this(
+                id,
+                tenantId,
+                orderId,
+                skuId,
+                warehouseId,
+                sellerSkuCode,
+                productName,
+                null,
+                quantity,
+                unitPrice,
+                discount,
+                tax,
+                lineTotal,
+                createdAt);
+    }
+
+    public OrderItem(
+            UUID id,
+            UUID tenantId,
+            UUID orderId,
+            UUID skuId,
+            UUID warehouseId,
+            String sellerSkuCode,
+            String productName,
+            String externalLineId,
+            int quantity,
+            BigDecimal unitPrice,
+            BigDecimal discount,
+            BigDecimal tax,
+            BigDecimal lineTotal,
+            Instant createdAt) {
         this.id = id;
         this.tenantId = tenantId;
         this.orderId = orderId;
@@ -76,6 +111,7 @@ public class OrderItem {
         this.warehouseId = warehouseId;
         this.sellerSkuCode = sellerSkuCode;
         this.productName = productName;
+        this.externalLineId = externalLineId;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
         this.discount = discount;
@@ -110,6 +146,14 @@ public class OrderItem {
 
     public String getProductName() {
         return productName;
+    }
+
+    public String getExternalLineId() {
+        return externalLineId;
+    }
+
+    public void assignWarehouse(UUID warehouseId) {
+        this.warehouseId = warehouseId;
     }
 
     public int getQuantity() {

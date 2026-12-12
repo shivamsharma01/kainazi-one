@@ -26,15 +26,43 @@ public class OrderController {
     @GetMapping("/api/orders")
     public OrderDtos.OrderPageResponse list(
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String internalOrderId,
+            @RequestParam(required = false) String externalOrderId,
+            @RequestParam(required = false) String sku,
+            @RequestParam(required = false) UUID warehouseId,
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) UUID channelConnectionId,
+            @RequestParam(required = false) com.kainazi.one.channel.ChannelType channelType,
             @RequestParam(required = false) OrderSource source,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant slaBefore,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant slaAfter,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort) {
-        return orderService.list(q, status, channelConnectionId, source, fromDate, toDate, page, size, sort);
+        return orderService.list(
+                q,
+                internalOrderId,
+                externalOrderId,
+                sku,
+                warehouseId,
+                status,
+                channelConnectionId,
+                channelType,
+                source,
+                fromDate,
+                toDate,
+                slaBefore,
+                slaAfter,
+                page,
+                size,
+                sort);
+    }
+
+    @PostMapping("/api/orders/bulk-preview")
+    public OrderDtos.BulkPreviewResponse bulkPreview(@Valid @RequestBody OrderDtos.BulkPreviewRequest request) {
+        return orderService.previewBulk(request);
     }
 
     @GetMapping("/api/orders/{id}")

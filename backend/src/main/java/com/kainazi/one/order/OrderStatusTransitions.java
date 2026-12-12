@@ -50,4 +50,12 @@ public final class OrderStatusTransitions {
                 || status == OrderStatus.PROCESSING
                 || status == OrderStatus.PARTIALLY_FULFILLED;
     }
+
+    public static boolean canConfirm(OrderStatus status) {
+        return ALLOWED.getOrDefault(status, EnumSet.noneOf(OrderStatus.class)).contains(OrderStatus.CONFIRMED);
+    }
+
+    public static boolean canCancel(OrderStatus status) {
+        return ALLOWED.getOrDefault(status, EnumSet.noneOf(OrderStatus.class)).contains(OrderStatus.CANCELLED);
+    }
 }

@@ -107,6 +107,9 @@ public class SalesOrder {
     @Column(length = 1000)
     private String notes;
 
+    @Column(name = "sla_deadline")
+    private Instant slaDeadline;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -149,6 +152,76 @@ public class SalesOrder {
             String notes,
             Instant createdAt,
             Instant updatedAt) {
+        this(
+                id,
+                tenantId,
+                channelConnectionId,
+                externalOrderId,
+                internalOrderNumber,
+                orderSource,
+                status,
+                orderDate,
+                customerName,
+                customerEmail,
+                customerPhone,
+                shippingLine1,
+                shippingLine2,
+                shippingCity,
+                shippingState,
+                shippingPostalCode,
+                shippingCountry,
+                billingLine1,
+                billingLine2,
+                billingCity,
+                billingState,
+                billingPostalCode,
+                billingCountry,
+                currency,
+                subtotal,
+                discountAmount,
+                taxAmount,
+                shippingAmount,
+                totalAmount,
+                notes,
+                null,
+                createdAt,
+                updatedAt);
+    }
+
+    public SalesOrder(
+            UUID id,
+            UUID tenantId,
+            UUID channelConnectionId,
+            String externalOrderId,
+            String internalOrderNumber,
+            OrderSource orderSource,
+            OrderStatus status,
+            Instant orderDate,
+            String customerName,
+            String customerEmail,
+            String customerPhone,
+            String shippingLine1,
+            String shippingLine2,
+            String shippingCity,
+            String shippingState,
+            String shippingPostalCode,
+            String shippingCountry,
+            String billingLine1,
+            String billingLine2,
+            String billingCity,
+            String billingState,
+            String billingPostalCode,
+            String billingCountry,
+            String currency,
+            BigDecimal subtotal,
+            BigDecimal discountAmount,
+            BigDecimal taxAmount,
+            BigDecimal shippingAmount,
+            BigDecimal totalAmount,
+            String notes,
+            Instant slaDeadline,
+            Instant createdAt,
+            Instant updatedAt) {
         this.id = id;
         this.tenantId = tenantId;
         this.channelConnectionId = channelConnectionId;
@@ -179,6 +252,7 @@ public class SalesOrder {
         this.shippingAmount = shippingAmount;
         this.totalAmount = totalAmount;
         this.notes = notes;
+        this.slaDeadline = slaDeadline;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -301,6 +375,15 @@ public class SalesOrder {
 
     public String getNotes() {
         return notes;
+    }
+
+    public Instant getSlaDeadline() {
+        return slaDeadline;
+    }
+
+    public void assignSlaDeadline(Instant slaDeadline, Instant updatedAt) {
+        this.slaDeadline = slaDeadline;
+        this.updatedAt = updatedAt;
     }
 
     public Instant getCreatedAt() {
