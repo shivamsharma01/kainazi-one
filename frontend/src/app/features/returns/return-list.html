@@ -61,31 +61,34 @@
         actionLink="/returns/new"
       />
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Return</th>
-              <th>Order</th>
-              <th>Type</th>
+              <th class="col-secondary">Order</th>
+              <th class="col-tertiary">Type</th>
               <th>Status</th>
-              <th>Reason</th>
-              <th>Requested</th>
-              <th>Received</th>
-              <th>Restocked</th>
+              <th class="col-secondary">Reason</th>
+              <th class="col-tertiary">Requested</th>
+              <th class="col-tertiary">Received</th>
+              <th class="col-secondary">Restocked</th>
             </tr>
           </thead>
           <tbody>
             @for (item of result.items; track item.id) {
               <tr>
-                <td><a [routerLink]="['/returns', item.id]">{{ item.returnNumber }}</a></td>
-                <td>{{ item.orderNumber }}</td>
-                <td>{{ item.returnType }}</td>
+                <td>
+                  <a [routerLink]="['/returns', item.id]">{{ item.returnNumber }}</a>
+                  <div class="muted">{{ item.orderNumber }}</div>
+                </td>
+                <td class="col-secondary">{{ item.orderNumber }}</td>
+                <td class="col-tertiary">{{ item.returnType }}</td>
                 <td><app-status-badge [value]="item.status" /></td>
-                <td>{{ item.reason }}</td>
-                <td>{{ item.requestedQuantity }}</td>
-                <td>{{ item.receivedQuantity }}</td>
-                <td>{{ item.restockedQuantity }}</td>
+                <td class="col-secondary">{{ item.reason }}</td>
+                <td class="col-tertiary">{{ item.requestedQuantity }}</td>
+                <td class="col-tertiary">{{ item.receivedQuantity }}</td>
+                <td class="col-secondary">{{ item.restockedQuantity }}</td>
               </tr>
             }
           </tbody>

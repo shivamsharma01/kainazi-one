@@ -234,11 +234,11 @@
                 />
               </th>
               <th class="col-priority">Order</th>
-              <th class="col-priority">Marketplace</th>
+              <th class="col-priority col-mobile-hide">Marketplace</th>
               <th class="col-secondary">Warehouse</th>
               <th class="num col-secondary">Lines</th>
               <th class="col-priority">Status</th>
-              <th class="col-priority">Fulfillment</th>
+              <th class="col-priority col-tertiary">Fulfillment</th>
               <th class="col-priority">SLA</th>
               <th class="col-priority">Exception</th>
               <th class="col-secondary">Date</th>
@@ -259,14 +259,14 @@
                   <a [routerLink]="['/orders', order.id]">{{ order.internalOrderNumber }}</a>
                   <div class="muted">{{ order.externalOrderId || '—' }}</div>
                 </td>
-                <td class="col-priority">
+                <td class="col-priority col-mobile-hide">
                   {{ order.channelDisplayName }}
                   <div class="muted">{{ order.channelType || '—' }}</div>
                 </td>
                 <td class="col-secondary">{{ order.warehouseName || '—' }}</td>
                 <td class="num col-secondary">{{ order.itemCount }}</td>
                 <td class="col-priority"><app-status-badge [value]="order.status" /></td>
-                <td class="col-priority">
+                <td class="col-priority col-tertiary">
                   @if (order.fulfillmentStatus) {
                     <app-status-badge [value]="order.fulfillmentStatus" />
                   } @else {

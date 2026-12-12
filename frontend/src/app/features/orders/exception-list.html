@@ -63,19 +63,22 @@
           <thead>
             <tr>
               <th>Category</th>
-              <th>Explanation</th>
+              <th class="col-secondary">Explanation</th>
               <th>Order</th>
-              <th>Source</th>
+              <th class="col-tertiary">Source</th>
               <th>Status</th>
-              <th>Created</th>
+              <th class="col-secondary">Created</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             @for (item of result.items; track item.id) {
               <tr>
-                <td>{{ item.exceptionType }}</td>
-                <td>{{ item.description }}</td>
+                <td>
+                  {{ item.exceptionType }}
+                  <div class="muted">{{ item.description }}</div>
+                </td>
+                <td class="col-secondary">{{ item.description }}</td>
                 <td>
                   @if (item.orderId) {
                     <a [routerLink]="['/orders', item.orderId]">Open order</a>
@@ -83,12 +86,18 @@
                     —
                   }
                 </td>
-                <td class="muted">{{ item.sourceReference || '—' }}</td>
+                <td class="muted col-tertiary">{{ item.sourceReference || '—' }}</td>
                 <td><app-status-badge [value]="item.status" /></td>
-                <td>{{ item.createdAt }}</td>
+                <td class="col-secondary">{{ item.createdAt }}</td>
                 <td>
                   @if (item.status === 'OPEN') {
-                    <button type="button" class="btn secondary" [disabled]="busy()" (click)="resolve(item.id)">
+                    <button
+                      type="button"
+                      class="btn secondary"
+                      [disabled]="busy()"
+                      (click)="resolve(item.id)"
+                      [attr.aria-label]="'Resolve exception ' + item.exceptionType"
+                    >
                       Resolve
                     </button>
                   }

@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import {
   RETURN_STATUSES,
@@ -61,8 +62,9 @@ export class ReturnListPage implements OnInit {
           20,
         ),
       );
-    } catch {
-      this.error.set('Could not load returns');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load returns').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }

@@ -57,29 +57,32 @@
     @if (result.totalItems === 0) {
       <app-empty-state title="No fulfillments for these filters." description="Create a fulfillment from a confirmed order using the form above, or clear filters." />
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Fulfillment</th>
-              <th>Order</th>
+              <th class="col-secondary">Order</th>
               <th>Status</th>
-              <th>Requested</th>
-              <th>Picked</th>
-              <th>Packed</th>
-              <th>Dispatched</th>
+              <th class="col-tertiary">Requested</th>
+              <th class="col-tertiary">Picked</th>
+              <th class="col-secondary">Packed</th>
+              <th class="col-secondary">Dispatched</th>
             </tr>
           </thead>
           <tbody>
             @for (item of result.items; track item.id) {
               <tr>
-                <td><a [routerLink]="['/fulfillment', item.id]">{{ item.fulfillmentNumber }}</a></td>
-                <td>{{ item.orderNumber }}</td>
+                <td>
+                  <a [routerLink]="['/fulfillment', item.id]">{{ item.fulfillmentNumber }}</a>
+                  <div class="muted">{{ item.orderNumber }}</div>
+                </td>
+                <td class="col-secondary">{{ item.orderNumber }}</td>
                 <td><app-status-badge [value]="item.status" /></td>
-                <td>{{ item.requestedQuantity }}</td>
-                <td>{{ item.pickedQuantity }}</td>
-                <td>{{ item.packedQuantity }}</td>
-                <td>{{ item.dispatchedQuantity }}</td>
+                <td class="col-tertiary">{{ item.requestedQuantity }}</td>
+                <td class="col-tertiary">{{ item.pickedQuantity }}</td>
+                <td class="col-secondary">{{ item.packedQuantity }}</td>
+                <td class="col-secondary">{{ item.dispatchedQuantity }}</td>
               </tr>
             }
           </tbody>

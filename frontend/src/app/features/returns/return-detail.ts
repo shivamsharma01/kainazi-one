@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import {
   InspectItemPayload,
@@ -169,8 +169,8 @@ export class ReturnDetailPage implements OnInit {
           this.receiveWarehouseId = item.receivingWarehouseId ?? item.warehouseId ?? '';
         }
       }
-    } catch {
-      this.error.set('Could not load return');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load return').message);
       this.detail.set(null);
     } finally {
       this.loading.set(false);
@@ -332,8 +332,7 @@ export class ReturnDetailPage implements OnInit {
       await this.reload();
       this.message.set(success);
     } catch (error) {
-      const apiError = error as HttpErrorResponse;
-      this.error.set(apiError.error?.error || 'Return action failed');
+      this.error.set(parseApiError(error, 'Return action failed').message);
     } finally {
       this.busy.set(false);
     }

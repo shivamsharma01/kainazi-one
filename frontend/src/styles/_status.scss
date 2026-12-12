@@ -18,7 +18,8 @@
 .status-badge.neutral,
 .status.neutral {
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--ink);
+  border-color: var(--border-strong);
 }
 
 .status-badge.info,

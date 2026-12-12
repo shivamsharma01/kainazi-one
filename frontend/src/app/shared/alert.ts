@@ -6,7 +6,12 @@ export type AlertTone = 'info' | 'success' | 'warning' | 'danger';
   selector: 'app-alert',
   standalone: true,
   template: `
-    <div class="app-alert {{ tone }}" [attr.role]="role">
+    <div
+      class="app-alert {{ tone }}"
+      [attr.role]="role"
+      [attr.aria-live]="role === 'alert' ? 'assertive' : 'polite'"
+      aria-atomic="true"
+    >
       <ng-content />
     </div>
   `,

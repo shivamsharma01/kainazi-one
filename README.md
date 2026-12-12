@@ -9,6 +9,7 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phases 1–6 complete foundations; next = UI/UX & production readiness |
 | [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Authoritative Myntra PPMP V4 + Tag Loops contract coverage and gaps |
 | [docs/modules/order-operations.md](docs/modules/order-operations.md) | Order ops lifecycle, batches, bulk actions, exceptions |
+| [docs/accessibility.md](docs/accessibility.md) | Keyboard, drawer focus, responsive tables, manual a11y checks |
 
 Competitive research (not build contracts):
 

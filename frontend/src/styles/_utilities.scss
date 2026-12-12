@@ -174,6 +174,29 @@ textarea {
   background: var(--surface);
 }
 
+/* Responsive column priority for ops tables (Assignment L) */
+.col-secondary-inline {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .data-table .col-secondary,
+  table .col-secondary {
+    display: none;
+  }
+
+  .col-secondary-inline {
+    display: block;
+  }
+}
+
+@media (max-width: 640px) {
+  .data-table .col-tertiary,
+  table .col-tertiary {
+    display: none;
+  }
+}
+
 .table-wrap > .pager {
   padding: var(--space-3) var(--space-4);
 }

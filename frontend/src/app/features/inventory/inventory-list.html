@@ -42,14 +42,14 @@
         actionLink="/inventory/receive"
       />
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>SKU</th>
-              <th>Warehouse</th>
+              <th class="col-secondary">Warehouse</th>
               <th>On hand</th>
-              <th>Reserved</th>
+              <th class="col-tertiary">Reserved</th>
               <th>Available</th>
               <th></th>
             </tr>
@@ -59,17 +59,22 @@
               <tr>
                 <td>
                   <a [routerLink]="['/inventory']" [queryParams]="{ skuId: balance.skuId }">{{ balance.sellerSkuCode }}</a>
+                  <div class="muted col-secondary-inline">{{ balance.warehouseCode }}</div>
                 </td>
-                <td>
+                <td class="col-secondary">
                   <a [routerLink]="['/inventory']" [queryParams]="{ warehouseId: balance.warehouseId }">
                     {{ balance.warehouseCode }} · {{ balance.warehouseName }}
                   </a>
                 </td>
                 <td>{{ balance.onHandQuantity }}</td>
-                <td>{{ balance.reservedQuantity }}</td>
+                <td class="col-tertiary">{{ balance.reservedQuantity }}</td>
                 <td>{{ balance.availableQuantity }}</td>
                 <td>
-                  <a [routerLink]="['/inventory/movements']" [queryParams]="{ skuId: balance.skuId, warehouseId: balance.warehouseId }">
+                  <a
+                    [routerLink]="['/inventory/movements']"
+                    [queryParams]="{ skuId: balance.skuId, warehouseId: balance.warehouseId }"
+                    [attr.aria-label]="'Movement history for ' + balance.sellerSkuCode"
+                  >
                     History
                   </a>
                 </td>

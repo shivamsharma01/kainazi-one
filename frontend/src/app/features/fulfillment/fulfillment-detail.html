@@ -95,8 +95,21 @@
                 }
               </td>
               <td class="actions">
-                <button type="button" class="secondary" [disabled]="busy()" (click)="recordPick(task.id)">Save qty</button>
-                <button type="button" [disabled]="busy()" (click)="completePick(task.id)">
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="busy()"
+                  (click)="recordPick(task.id)"
+                  [attr.aria-label]="'Save pick quantity for task ' + task.id"
+                >
+                  Save qty
+                </button>
+                <button
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="completePick(task.id)"
+                  [attr.aria-label]="'Complete pick for task ' + task.id + ' with quantity ' + (pickQuantities[task.id] || 0)"
+                >
                   Complete ({{ pickQuantities[task.id] || 0 }})
                 </button>
               </td>

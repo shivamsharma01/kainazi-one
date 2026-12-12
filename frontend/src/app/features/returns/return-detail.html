@@ -114,7 +114,16 @@
                 <td>{{ item.id }}</td>
                 <td>{{ item.requestedQuantity }}</td>
                 <td>
-                  <input [name]="'receive' + item.id" type="number" min="0" [max]="item.requestedQuantity" [(ngModel)]="receiveQuantities[item.id]" />
+                  <label class="sr-only" [attr.for]="'receive' + item.id">Received quantity for item {{ item.id }}</label>
+                  <input
+                    [id]="'receive' + item.id"
+                    [name]="'receive' + item.id"
+                    type="number"
+                    min="0"
+                    [max]="item.requestedQuantity"
+                    [(ngModel)]="receiveQuantities[item.id]"
+                    [attr.aria-label]="'Received quantity for item ' + item.id"
+                  />
                 </td>
               </tr>
             }
@@ -138,15 +147,15 @@
             } @else if (inspectRows[item.id]; as row) {
               <div class="filters">
                 <label>
-                  Accepted
+                  Accepted for {{ item.id }}
                   <input [name]="'accepted' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.accepted" />
                 </label>
                 <label>
-                  Rejected
+                  Rejected for {{ item.id }}
                   <input [name]="'rejected' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.rejected" />
                 </label>
                 <label>
-                  Disposition
+                  Disposition for {{ item.id }}
                   <select [name]="'disposition' + item.id" [(ngModel)]="row.disposition" (ngModelChange)="onDispositionChange(item)">
                     @for (disposition of dispositions; track disposition) {
                       <option [value]="disposition">{{ disposition }}</option>
@@ -154,7 +163,7 @@
                   </select>
                 </label>
                 <label>
-                  Restock qty
+                  Restock qty for {{ item.id }}
                   <input
                     [name]="'restock' + item.id"
                     type="number"
@@ -165,11 +174,11 @@
                   />
                 </label>
                 <label>
-                  Restock warehouse id
+                  Restock warehouse id for {{ item.id }}
                   <input [name]="'inspectWarehouse' + item.id" [(ngModel)]="row.warehouseId" />
                 </label>
                 <label>
-                  Notes
+                  Notes for {{ item.id }}
                   <input [name]="'notes' + item.id" maxlength="1000" [(ngModel)]="row.notes" />
                 </label>
               </div>

@@ -53,7 +53,8 @@ img {
 }
 
 :focus-visible {
-  outline: none;
+  outline: var(--focus-outline);
+  outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 

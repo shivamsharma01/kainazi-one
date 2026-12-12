@@ -1,11 +1,39 @@
-<div class="shell" [class.nav-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()">
-  <div class="shell-backdrop" (click)="sidebarOpen.set(false)" aria-hidden="true"></div>
+<a class="skip-link" href="#main-content" (click)="skipToMain($event)">Skip to main content</a>
 
-  <aside class="sidebar" aria-label="Primary">
+<div
+  class="shell"
+  [class.nav-open]="sidebarOpen()"
+  [class.collapsed]="sidebarCollapsed()"
+>
+  <div
+    class="shell-backdrop"
+    (click)="closeMobileNav(true)"
+    [attr.aria-hidden]="true"
+  ></div>
+
+  <aside
+    #sidebarEl
+    id="primary-nav"
+    class="sidebar"
+    aria-label="Primary"
+    [attr.aria-modal]="isNarrow() && sidebarOpen() ? 'true' : null"
+    [attr.role]="isNarrow() && sidebarOpen() ? 'dialog' : 'navigation'"
+    [attr.inert]="sidebarInert() ? '' : null"
+    [attr.aria-hidden]="sidebarInert() ? 'true' : null"
+  >
     <div class="sidebar-brand">
       <a routerLink="/home" class="brand-link">
         <span class="brand-mark">Kainazi One</span>
       </a>
+      <button
+        #navClose
+        type="button"
+        class="icon-btn nav-close"
+        (click)="closeMobileNav(true)"
+        aria-label="Close navigation"
+      >
+        Close
+      </button>
       <button
         type="button"
         class="icon-btn collapse-btn"
@@ -16,7 +44,7 @@
       </button>
     </div>
 
-    <nav class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Primary sections">
       <a
         routerLink="/home"
         class="nav-link"
@@ -56,17 +84,25 @@
   <div class="shell-main">
     <header class="shell-topbar">
       <button
+        #menuToggle
         type="button"
         class="icon-btn sidebar-toggle"
         (click)="toggleMobileNav()"
         [attr.aria-expanded]="sidebarOpen()"
+        aria-controls="primary-nav"
         [attr.aria-label]="sidebarOpen() ? 'Close navigation' : 'Open navigation'"
       >
         Menu
       </button>
       <a routerLink="/home" class="top-brand">Kainazi One</a>
     </header>
-    <div class="shell-content">
+    <div
+      #mainContent
+      id="main-content"
+      class="shell-content"
+      tabindex="-1"
+      role="main"
+    >
       <router-outlet />
     </div>
   </div>

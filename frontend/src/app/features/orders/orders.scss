@@ -52,8 +52,11 @@
   .item-row {
     grid-template-columns: 1fr;
   }
+}
 
-  .data-table .col-secondary {
+@media (max-width: 640px) {
+  /* Keep identity, urgency, status, and action path; hide denser ops columns */
+  .data-table .col-mobile-hide {
     display: none;
   }
 }

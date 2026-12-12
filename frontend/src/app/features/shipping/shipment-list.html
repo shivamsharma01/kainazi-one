@@ -44,14 +44,14 @@
         actionLink="/fulfillment"
       />
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Reference</th>
-              <th>Status</th>
+              <th class="col-secondary">Status</th>
               <th>Booking</th>
-              <th>Provider</th>
+              <th class="col-tertiary">Provider</th>
               <th>AWB</th>
               <th></th>
             </tr>
@@ -60,11 +60,15 @@
             @for (shipment of current.items; track shipment.id) {
               <tr>
                 <td>{{ shipment.shipmentReference }}</td>
-                <td><app-status-badge [value]="shipment.status" /></td>
+                <td class="col-secondary"><app-status-badge [value]="shipment.status" /></td>
                 <td><app-status-badge [value]="shipment.bookingStatus" /></td>
-                <td>{{ shipment.providerCode || '—' }}</td>
+                <td class="col-tertiary">{{ shipment.providerCode || '—' }}</td>
                 <td>{{ shipment.trackingNumber || '—' }}</td>
-                <td><a [routerLink]="['/shipping', shipment.id]">Manage</a></td>
+                <td>
+                  <a [routerLink]="['/shipping', shipment.id]" [attr.aria-label]="'Manage shipment ' + shipment.shipmentReference">
+                    Manage
+                  </a>
+                </td>
               </tr>
             }
           </tbody>
