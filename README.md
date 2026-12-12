@@ -2,18 +2,28 @@
 
 Seller operations application. This repository is a Spring Boot and Angular monorepo with a MySQL development database.
 
-Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). The delivery roadmap and product research stay in `docs/`:
+Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). Delivery and domain docs live in `docs/`:
 
 | Path | What |
 | --- | --- |
-| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phase 1–5 foundations + Myntra PPMP V4; Phase 6 order operations |
-| [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Myntra PPMP V4 contract coverage matrix and gaps |
+| [docs/roadmap.md](docs/roadmap.md) | Delivery phases; Phases 1–6 complete foundations; next = UI/UX & production readiness |
+| [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Authoritative Myntra PPMP V4 + Tag Loops contract coverage and gaps |
 | [docs/modules/order-operations.md](docs/modules/order-operations.md) | Order ops lifecycle, batches, bulk actions, exceptions |
+
+Competitive research (not build contracts):
+
+| Path | What |
+| --- | --- |
 | [docs/product-features-plain-language.md](docs/product-features-plain-language.md) | Non-technical feature brief |
 | [docs/omsguru-capabilities.md](docs/omsguru-capabilities.md) | Evidence-tagged capability dossier |
 | [docs/omsguru-public-baseline.md](docs/omsguru-public-baseline.md) | Public-site taxonomy |
-| [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md) | Phase 1 documentation scope |
-| [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md) | Modular monolith principles |
+
+Historical / superseded:
+
+| Path | What |
+| --- | --- |
+| [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md) | Superseded Phase 1 MVP documentation guidance |
+| [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md) | Historical modular-monolith decision; principles live in ARCHITECTURE.md |
 
 ## Prerequisites
 
@@ -82,7 +92,7 @@ cd backend
 ./mvnw test
 ```
 
-The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration through returns (V8) on a clean database.
+The integration tests start MySQL 8.4 through Testcontainers, so Docker must be running. They apply every Flyway migration through **V13** (Tag Loops) on a clean database.
 
 Frontend tests:
 

@@ -1,6 +1,15 @@
 # Kainazi One architecture
 
-This document records the application foundation: versions, layout, identity schema, authentication, tenancy, channels, products, warehouses, inventory, orders, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Future module boundaries for the Myntra order flow are defined in [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md). Phase 1 documentation scope is in [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md).
+This document records the application foundation: versions, layout, packages, schema, authentication, tenancy, module APIs, and tests. Delivery phases are in [docs/roadmap.md](docs/roadmap.md). Myntra PPMP V4 and Tag Loops contract detail is authoritative in [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md). Order operations detail is in [docs/modules/order-operations.md](docs/modules/order-operations.md). Historical Phase 1 MVP documentation notes are superseded; see [docs/mvp-documentation-scope.md](docs/mvp-documentation-scope.md) and [docs/architecture-modular-monolith.md](docs/architecture-modular-monolith.md).
+
+## Architectural principles
+
+- **Modular monolith:** one Spring Boot deployable with package boundaries; do not introduce microservices unless a module needs independent scale or release cadence.
+- **Marketplace adapters:** channel-specific auth, payloads, and errors live under `marketplace` (Myntra under `marketplace.myntra`). Core order/fulfillment/inventory logic stays marketplace-agnostic.
+- **Canonical domain + preserve channel ids:** adapters map external payloads into shared order/inventory models and keep external identifiers / raw payloads where required.
+- **External HTTP only in adapters:** marketplace and courier HTTP clients stay inside their packages; other modules call application services.
+- **Tenant isolation:** tenant id always comes from the JWT / request context, never from untrusted client or marketplace payload fields.
+- **Reliability:** prefer idempotent sync and dispatch paths, immutable audit/history where lifecycle changes matter, and fail closed on stock/tenant conflicts.
 
 ## Versions
 
@@ -15,14 +24,14 @@ This document records the application foundation: versions, layout, identity sch
 | MySQL | 8.4 | Database for local development and integration tests. |
 | Flyway | Managed by Spring Boot 4.2 | Schema migrations. Boot 4 requires `spring-boot-starter-flyway`, plus `flyway-mysql`. |
 
-The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, returns, shipping, and marketplace integration foundation live in their own packages. Production marketplace API contracts, production courier APIs, refunds, and automation packages are not part of this application yet.
+The backend is one deployable modular monolith. Channel connection metadata, the seller product catalog, warehouses, inventory, orders, fulfillment, returns, shipping, marketplace integration (including Myntra PPMP V4 and Tag Loops), and order operations live in their own packages. Verified production partner contracts, Amazon/Flipkart adapters, production courier APIs, and refunds remain open—see the roadmap.
 
 ## Repository layout
 
 ```
 README.md              setup and run
 ARCHITECTURE.md        this document
-docs/                  roadmap, research, and Phase 1 scope
+docs/                  roadmap, integrations, modules, research
 docker-compose.yml     MySQL 8.4 for local development
 .env.example           local configuration names
 backend/               Maven module com.kainazi:kainazi-one
@@ -42,8 +51,8 @@ Base package: `com.kainazi.one`.
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
-| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`. |
-| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, picklists, exceptions, activity timeline. Reuses `order` / `fulfillment` / `inventory`. |
+| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`; Tag Loops workbook automation in `marketplace.myntra.tagloops`. |
+| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, consolidated picklists, exceptions, activity timeline. Reuses `order` / `fulfillment` / `inventory`. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
@@ -67,19 +76,19 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 | `src/app/features/products` | Product list and search, product form, product details with SKUs, and SKU details with channel mappings |
 | `src/app/features/warehouses` | Warehouse list with search and status filter, create and edit form, details, and channel warehouse mappings |
 | `src/app/features/inventory` | Inventory balances, receive/issue/adjust forms, reservations, and movement history |
-| `src/app/features/orders` | Order list with filters and bulk actions, manual create form, and order detail with lifecycle actions |
+| `src/app/features/orders` | Order list (filters, bulk actions), create/detail, batches, picklists, and exception queue |
 | `src/app/features/fulfillment` | Fulfillment list/create, detail with picking, packing, and dispatch |
 | `src/app/features/returns` | Returns list, customer return / RTO create, receive, inspect, and detail |
 | `src/app/features/shipping` | Shipment booking, labels, tracking, and owner courier configuration |
-| `src/app/features/marketplace` | Marketplace sync history, inbound events, adapter visibility, and Myntra PPMP V4 console |
-| `src/app/features/orders` | Order management, bulk ops, batches, picklists, and exception queue |
+| `src/app/features/marketplace` | Marketplace sync/events, Myntra PPMP V4 console, and Tag Loops workflow |
+| `src/app/shared` | App shell, page header, status badge, alert, empty/loading primitives |
 | `proxy.conf.json` | Dev server proxies `/api` to `http://localhost:8081` |
 
 ## Database
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V12__order_operations.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V13__myntra_tag_loops.sql`.
 
 | Table | Contents |
 | --- | --- |
@@ -122,6 +131,8 @@ Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `
 | `order_activity_events` | Sanitized operational timeline for orders. |
 | `order_exceptions` / `order_exception_history` | Exception queue and resolution history. |
 | `fulfillment_batches` / `fulfillment_batch_orders` | Warehouse-scoped fulfillment batches and membership. |
+| `myntra_tag_loop_templates` | Cached official Tag Loop template metadata and storage keys per connection. |
+| `myntra_tag_loop_jobs` / related row & assignment tables | Tag Loop workbook jobs, parsed rows, seller-confirmed sequences, and reserved values (V13). |
 
 A person belongs to one company. Login uses email and password, so the client does not send a tenant id.
 
@@ -327,8 +338,8 @@ Dedicated endpoints perform transitions. There is no generic status update API. 
 
 ### Known limitations
 
-- No marketplace order import, polling, or webhooks.
-- CHANNEL source is modeled for future imports; the create API currently creates MANUAL orders only.
+- Manual create API creates `MANUAL` orders only. Channel imports go through the marketplace package (`createChannelImport` / MOCK seed / Myntra flows)—not through `POST /api/orders`.
+- Broad marketplace polling and fully verified production callback→order mapping remain incomplete; see the Myntra integration doc for gaps.
 
 ## Fulfillment
 
@@ -362,41 +373,31 @@ The `fulfillment` package owns pick/pack/dispatch for confirmed orders. It calls
 ### Known limitations
 
 - Dispatch creates the shipment only; courier booking is a separate shipping step.
-- No pick waves / consolidated picklists yet.
+- Consolidated picklists for warehouse batches live in `orderops` (Phase 6), not as a separate WMS pick-wave engine.
 - Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
 
 ## Marketplace integration foundation
 
 The `marketplace` package reuses `channel_connections` as marketplace seller accounts. It does not create a parallel account table or a second order store.
 
-### Design notes / conflicts resolved
+### Design notes
 
-- Credentials are stored on `channel_connections` (AES-GCM via shared `CredentialCipher` / `KAINAZI_SECRETS_KEY`), not in a separate secret table.
+- Credentials are stored on `channel_connections` (AES-GCM via shared `CredentialCipher` / `KAINAZI_SECRETS_KEY`).
 - `OrderService.createChannelImport` creates `OrderSource.CHANNEL` orders without confirming or reserving stock.
-- External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422 and do not create orders.
+- External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422.
 - Duplicate external order ids are unique per channel connection (`uk_orders_channel_external_id`).
-- MOCK adapter demonstrates ingest/events/outbound. MYNTRA implements PPMP V4 from the Mockify contract matrix documented in `docs/integrations/myntra-ppmp-v4.md` (vendor Excel/PDF sources are not kept in git). AMAZON/FLIPKART remain stubs.
-- Callback event schemas are not fully documented: Myntra callbacks are stored raw; order/return mapping is blocked until a verified payload example exists.
+- MOCK demonstrates ingest/events/outbound. **MYNTRA** implements PPMP V4 under `marketplace.myntra`; **AMAZON/FLIPKART** remain stubs.
 - Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id.
+- Full Myntra API matrix, Mockify vs production gaps, callback limitations, and Tag Loops rules: [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md).
 
-### APIs
+### Entry points
 
-| Method | Path | Access |
-| --- | --- | --- |
-| GET | `/api/marketplace/adapters` | Authenticated |
-| PUT | `/api/marketplace/connections/{id}/credentials` | OWNER |
-| POST | `/api/marketplace/connections/{id}/authenticate` | OWNER |
-| GET | `/api/marketplace/sync-operations` | Authenticated |
-| GET | `/api/marketplace/sync-operations/{id}` (+ `/attempts`) | Authenticated |
-| GET | `/api/marketplace/inbound-events` | Authenticated |
-| POST | `/api/marketplace/inbound-events/{id}/replay` | Authenticated |
-| POST | `/api/marketplace/connections/{id}/orders/import` | Authenticated |
-| POST | `/api/marketplace/connections/{id}/inventory/push` | Authenticated |
-| POST | `/api/marketplace/connections/{id}/fulfillment/push` | Authenticated |
-| POST | `/api/marketplace/connections/{id}/mock/seed-order` | Authenticated (MOCK only path) |
-| POST | `/api/marketplace/connections/{id}/mock/events` | Authenticated (MOCK only path) |
-| * | `/api/marketplace/myntra/...` | Myntra PPMP V4 operations (OWNER for credentials/token/raw callback) |
-| POST | `/api/marketplace/myntra/callbacks/{connectionId}` | Public; `x-api-key` per connection (no JWT) |
+| Area | Location |
+| --- | --- |
+| Shared marketplace APIs | `/api/marketplace/adapters`, `/connections/{id}/credentials`, sync-operations, inbound-events, import/push helpers, MOCK seed/events |
+| Myntra PPMP V4 | `/api/marketplace/myntra/...` (OWNER for credentials/token/raw callback); public callback `POST /api/marketplace/myntra/callbacks/{connectionId}` with per-connection `x-api-key` |
+| Tag Loops workbook | Package `marketplace.myntra.tagloops`; API under `/api/marketplace/myntra/connections/{id}/tag-loops/...`; UI `/marketplace/myntra/:connectionId/tag-loops`. Portal upload of the finished file remains manual. |
+| Frontend | `/marketplace`, `/marketplace/myntra`, `/marketplace/myntra/:connectionId`, Tag Loops route above |
 
 ### Deployment requirements
 
@@ -491,12 +492,16 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 - No courier pickup, external return labels, marketplace return APIs, or refunds.
 - Quarantine / damaged stock is not tracked as a separate inventory balance.
 
+## Order operations
+
+Package `orderops` adds seller operational surfaces on top of `order` / `fulfillment` / `inventory`: enriched filters, bulk preview/actions, warehouse fulfillment batches, consolidated picklists, exception queue, and activity timeline. Detail: [docs/modules/order-operations.md](docs/modules/order-operations.md). Frontend routes: `/orders`, `/order-ops/batches`, `/order-ops/exceptions`.
+
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), and Tag Loop workbook flows on Testcontainers MySQL through V13.
-- Frontend Vitest tests cover fulfillment, returns, shipping, marketplace ops, and the Myntra console.
+- Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V13**.
+- Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
 - Docker must be running for the backend integration test.
 
 ## Not in this application yet
 
-Verified Myntra production partner URLs/callback schemas, Amazon/Flipkart adapters, product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented. Mockify/staging success is not production approval.
+Verified Myntra production partner URLs/callback schemas, Amazon/Flipkart adapters, product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented. Mockify/staging success is not production approval. Tag Loops prepares and validates the workbook; sellers still upload the finished file in the Myntra portal.
