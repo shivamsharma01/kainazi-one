@@ -38,7 +38,7 @@ Historical / superseded:
 cp .env.example .env
 ```
 
-`.env` is for local values only. Do not commit it. The example file lists the Compose database settings, the datasource variables, and the JWT secret placeholder.
+`.env` is for local values only. Do not commit it. The example file lists Compose database settings, datasource variables, `SPRING_PROFILES_ACTIVE=local`, and local-only JWT/encryption placeholders.
 
 ## Database
 
@@ -55,19 +55,23 @@ MySQL 8.4 listens on port 3306. The database name, user, and password default to
 ```bash
 cd backend
 export JAVA_HOME=/path/to/jdk-21
+# Load .env or export SPRING_PROFILES_ACTIVE=local so development secrets are available.
 ./mvnw test
 ./mvnw spring-boot:run
 ```
 
 The API listens on `http://localhost:8081` by default (`SERVER_PORT` overrides it). Flyway applies migrations on startup. Health is at `/actuator/health`.
 
+Without the `local` profile, `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` are required (at least 32 bytes each). Known development defaults are rejected when `kainazi.secrets.allow-development-defaults` is false (the default outside `local`/`test`). Use `SPRING_PROFILES_ACTIVE=prod` only with unique production secrets; never combine `local` with `prod`.
+
 Useful environment variables, matching `.env.example`:
 
+- `SPRING_PROFILES_ACTIVE` (`local` for development)
 - `SPRING_DATASOURCE_URL`
 - `SPRING_DATASOURCE_USERNAME`
 - `SPRING_DATASOURCE_PASSWORD`
-- `KAINAZI_JWT_SECRET` (at least 32 bytes)
-- `KAINAZI_SECRETS_KEY` (AES key material for courier credentials at rest)
+- `KAINAZI_JWT_SECRET` (at least 32 bytes; required outside the local profile)
+- `KAINAZI_SECRETS_KEY` (AES key material for courier/marketplace credentials at rest; required outside local)
 - `KAINAZI_SHIPPING_STORAGE` (local directory for shipping label PDFs)
 
 ## Frontend

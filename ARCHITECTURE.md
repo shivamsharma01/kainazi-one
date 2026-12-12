@@ -140,7 +140,7 @@ Hibernate validates the schema. It does not create tables.
 
 ## Authentication and tenancy
 
-- Access token: HMAC-SHA256 JWT, 15 minutes, claims `sub`, `tenantId`, `role`, and `email`. The secret comes from `KAINAZI_JWT_SECRET` and must be at least 32 bytes.
+- Access token: HMAC-SHA256 JWT, 15 minutes, claims `sub`, `tenantId`, `role`, and `email`. The secret comes from `KAINAZI_JWT_SECRET` / `kainazi.jwt.secret` and must be at least 32 bytes. The default configuration has no development secret; startup fails closed if the secret is missing, too short, or a known local placeholder while `kainazi.secrets.allow-development-defaults` is false. The `local` profile supplies development defaults for local work only.
 - Refresh token: random value, stored only as a SHA-256 hash, sent as an httpOnly `SameSite=Lax` cookie on path `/api/auth`, rotated on refresh, and revoked on logout.
 - The API does not accept a client tenant header. Queries use the tenant id from the access token.
 - An `OWNER` can create a `MEMBER` in the same tenant. A member who calls that endpoint receives 403.
@@ -155,7 +155,7 @@ Company slugs are derived from the company name. If a slug is already taken, a n
 
 The `channel` package owns `channel_connections`. It does not read identity repositories. Tenant id always comes from the authenticated request context.
 
-Supported channel types are `MYNTRA`, `AMAZON`, `FLIPKART`, and `MOCK` (development/test only). Additional production types can be added to the enum, the database check constraint, and the connection form without changing identity or tenant code.
+Supported channel types are `MYNTRA`, `AMAZON`, `FLIPKART`, and `MOCK` (enabled only when `kainazi.marketplace.mock.enabled=true`, which the `local` and test profiles set). Additional production types can be added to the enum, the database check constraint, and the connection form without changing identity or tenant code.
 
 A tenant may store several connections of the same channel type. When an external account id is present, it must be unique for that tenant and channel type. Blank external account ids are stored as null, and MySQL allows more than one null in that unique key.
 
@@ -386,8 +386,9 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 - `OrderService.createChannelImport` creates `OrderSource.CHANNEL` orders without confirming or reserving stock.
 - External SKU/warehouse ids must map through ACTIVE channel mappings; unmapped values return 422.
 - Duplicate external order ids are unique per channel connection (`uk_orders_channel_external_id`).
-- MOCK demonstrates ingest/events/outbound. **MYNTRA** implements PPMP V4 under `marketplace.myntra`; **AMAZON/FLIPKART** remain stubs.
-- Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id.
+- MOCK demonstrates ingest/events/outbound when enabled; seeded mock orders are scoped by tenant + connection + external order id and bounded in memory. **MYNTRA** implements PPMP V4 under `marketplace.myntra`; **AMAZON/FLIPKART** remain stubs.
+- Inbound event tenant ownership comes from the authenticated connection, never from an untrusted payload tenant id. Raw Myntra callbacks dedupe on a body digest (`externalEventId=raw:<sha256>`).
+- Myntra connection base URLs are validated against `kainazi.myntra.allowed-base-url-hosts` and resolved destination IPs (loopback/private/link-local and similar destinations are rejected unless an explicit local/test exception applies). Destination IPs are re-checked immediately before each outbound request.
 - Full Myntra API matrix, Mockify vs production gaps, callback limitations, and Tag Loops rules: [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md).
 
 ### Entry points
@@ -395,15 +396,17 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 | Area | Location |
 | --- | --- |
 | Shared marketplace APIs | `/api/marketplace/adapters`, `/connections/{id}/credentials`, sync-operations, inbound-events, import/push helpers, MOCK seed/events |
-| Myntra PPMP V4 | `/api/marketplace/myntra/...` (OWNER for credentials/token/raw callback); public callback `POST /api/marketplace/myntra/callbacks/{connectionId}` with per-connection `x-api-key` |
+| Myntra PPMP V4 | `/api/marketplace/myntra/...` (OWNER for credentials/token/raw callback); public callback `POST /api/marketplace/myntra/callbacks/{connectionId}` with per-connection `x-api-key` (always required) |
 | Tag Loops workbook | Package `marketplace.myntra.tagloops`; API under `/api/marketplace/myntra/connections/{id}/tag-loops/...`; UI `/marketplace/myntra/:connectionId/tag-loops`. Portal upload of the finished file remains manual. |
 | Frontend | `/marketplace`, `/marketplace/myntra`, `/marketplace/myntra/:connectionId`, Tag Loops route above |
 
 ### Deployment requirements
 
-- Set a strong `KAINAZI_SECRETS_KEY` outside local development (shared with courier credential encryption).
-- Do not log decrypted credentials or authorization headers.
-- Myntra callbacks use per-connection `x-api-key` only; do not invent signature rules. PRODUCTION connections require verified `productionBaseUrl` and refuse Mockify simulator APIs.
+- Set unique `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` (each at least 32 bytes). Do not reuse local development placeholders. Prefer `SPRING_PROFILES_ACTIVE=prod`.
+- Do not log decrypted credentials, authorization headers, or secret values in exceptions.
+- Keep `kainazi.marketplace.mock.enabled=false` outside local/test.
+- Configure `kainazi.myntra.allowed-base-url-hosts` to include verified partner hosts; keep `allow-local-destinations=false` in production.
+- Myntra callbacks always require a configured per-connection `callbackApiKey` / `x-api-key`; do not invent signature rules. PRODUCTION connections require verified `productionBaseUrl` and refuse Mockify simulator APIs.
 
 ## Shipping and courier foundation
 

@@ -196,15 +196,17 @@ A positive PPMP-oriented path (workbook + guide):
 ## 6. Callbacks
 
 `POST /api/marketplace/myntra/callbacks/{connectionId}` is public (no JWT) and authenticated by the `x-api-key` header
-compared with the connection's `callbackApiKey` (constant time). Rules:
+compared with the connection's `callbackApiKey` (digest equality). Rules:
 
-* unknown, non-Myntra, inactive connection or bad key: uniform 401 (no existence leak); authentication happens before
-  the body is read;
-* an unset key is accepted for `MOCKIFY` connections only, never for `PRODUCTION`;
+* unknown, non-Myntra, inactive connection or bad/missing key: uniform 401 (no existence leak); authentication happens
+  before the body is read;
+* a configured `callbackApiKey` is **always** required — `MOCKIFY` connections are not exempt;
 * body limit `kainazi.myntra.max-callback-bytes` (default 1 MB, 413 above it);
 * the payload is stored RAW (`marketplace_inbound_events` with type `MYNTRA_CALLBACK_RAW`, status `RECEIVED`, plus the
-  full body in `myntra_callback_payloads`). No parsing, no order creation, no replay (409). The tenant is taken from
-  the connection. Owners read the full body with `GET /api/marketplace/myntra/callbacks/{eventId}/raw`.
+  full body in `myntra_callback_payloads`). Duplicate deliveries of the same body for the same connection return
+  `status=DUPLICATE` without creating a second event (dedupe key `externalEventId=raw:<sha256>`). No parsing, no order
+  creation, no replay (409). The tenant is taken from the connection. Owners read the full body with
+  `GET /api/marketplace/myntra/callbacks/{eventId}/raw`.
 * **Gaps**: callback event body schemas and any production signature/HMAC rules are undocumented in the available
   sources. Do not invent signature verification beyond the configured `x-api-key` until Myntra confirms the contract.
 
@@ -222,8 +224,11 @@ These are Myntra-specific reference tables only; business data stays in `orders`
 
 `application.yml`, prefix `kainazi.myntra`: `connect-timeout`, `read-timeout`, `rate-limit-per-minute`,
 `rate-limit-max-wait`, `inventory-batch-size`, `token-refresh-skew`, `default-processing-sla`, `staging-base-url`,
-`event-time-zone`, `max-response-bytes`, `max-callback-bytes`, `allowed-base-url-hosts`. Per-connection secrets are
-never read from configuration or `.env`; see `.env.example`.
+`event-time-zone`, `max-response-bytes`, `max-callback-bytes`, `allowed-base-url-hosts`, `allow-local-destinations`.
+Default production allowlist includes `mockify.myntrainfo.com` and `pretrtest-neo.myntapi.com`; append verified
+production partner hosts in deployment config. Resolved destination IPs are checked (and re-checked before each
+request) so loopback/private/link-local targets are rejected unless an explicit local/test exception applies.
+Per-connection secrets are never read from configuration or `.env`; see `.env.example`.
 
 Production go-live still requires partner-side authorization from Myntra (verified production base URL, credentials,
 and callback contracts). Staging/Mockify success is not production approval. This app enforces local production
