@@ -27,6 +27,11 @@ public class MyntraProperties {
     private int maxResponseBytes = 10 * 1024 * 1024;
     private int maxCallbackBytes = 1024 * 1024;
     private List<String> allowedBaseUrlHosts = new ArrayList<>();
+    /**
+     * When true, allowlisted (or localhost) destinations may resolve to loopback/private addresses.
+     * Must remain false outside local/test profiles.
+     */
+    private boolean allowLocalDestinations = false;
 
     public Duration getConnectTimeout() {
         return connectTimeout;
@@ -127,5 +132,13 @@ public class MyntraProperties {
 
     public void setAllowedBaseUrlHosts(List<String> allowedBaseUrlHosts) {
         this.allowedBaseUrlHosts = allowedBaseUrlHosts == null ? new ArrayList<>() : allowedBaseUrlHosts;
+    }
+
+    public boolean isAllowLocalDestinations() {
+        return allowLocalDestinations;
+    }
+
+    public void setAllowLocalDestinations(boolean allowLocalDestinations) {
+        this.allowLocalDestinations = allowLocalDestinations;
     }
 }

@@ -47,6 +47,8 @@ public class MyntraHttpTransport {
             }
         }
         try {
+            // Re-validate destination immediately before dial to reduce DNS-rebinding risk.
+            MyntraUrlSafety.validateBeforeRequest(request.uri(), properties);
             HttpResponse<InputStream> response = client.send(
                     request.toHttpRequest(properties.getReadTimeout()), HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream in = response.body()) {
@@ -56,11 +58,13 @@ public class MyntraHttpTransport {
                         bytes,
                         response.headers().firstValue("Content-Type").orElse(null));
             }
+        } catch (MyntraException ex) {
+            throw ex;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new MyntraException(503, MyntraException.UNREACHABLE, "Interrupted while calling Myntra");
         } catch (IOException ex) {
-            // Message intentionally excludes URL/headers.
+            // Message intentionally excludes URL/headers and any internal response body.
             throw new MyntraException(
                     502, MyntraException.UNREACHABLE, "Could not reach Myntra (" + ex.getClass().getSimpleName() + ")");
         }

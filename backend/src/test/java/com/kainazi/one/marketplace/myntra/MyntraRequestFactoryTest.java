@@ -20,9 +20,10 @@ import tools.jackson.databind.JsonNode;
 
 class MyntraRequestFactoryTest {
 
-    private static final String BASE = "http://stage.example.test";
+    // Loopback host so request-building unit tests exercise URL join without depending on external DNS.
+    private static final String BASE = "http://127.0.0.1:9";
     private static final Endpoint ENDPOINT =
-            new Endpoint("http://callback.example.test/hook", Map.of("x-api-key", "cb-key"), "POST");
+            new Endpoint("http://127.0.0.1:9/hook", Map.of("x-api-key", "cb-key"), "POST");
 
     private final MyntraRequestFactory factory = factory();
 
@@ -132,7 +133,7 @@ class MyntraRequestFactoryTest {
         }
 
         // PRODUCTION: never, even if a partner name is stored.
-        String prod = "https://api.example.com";
+        String prod = "https://example.com";
         MyntraCredentials production = production(null, prod, false);
         assertThat(production.mockingPartnerName()).isEqualTo("test-partner");
         for (MyntraRequest request : List.of(
@@ -252,7 +253,7 @@ class MyntraRequestFactoryTest {
 
     @Test
     void simulatorRequestsCannotBeBuiltForProduction() {
-        MyntraCredentials production = production(null, "https://api.example.com", false);
+        MyntraCredentials production = production(null, "https://example.com", false);
         List<Runnable> builders = List.of(
                 () -> factory.createMockOrder(
                         production, "tok", new MyntraDtos.MockOrderRequest(ENDPOINT, null, List.of("S"), "W", null, null)),
@@ -448,11 +449,11 @@ class MyntraRequestFactoryTest {
     void mockifyBaseUrlIsUsedForSimulatorWhilePartnerCallsStayOnBaseUrl() {
         MyntraCredentials credentials = new MyntraCredentials(
                 MyntraTestFixtures.CONNECTION, MyntraTestFixtures.TENANT, "M", "s", MyntraEnvironment.MOCKIFY, BASE,
-                "https://mockify.example.test", null, false, null, null, "tok", null, null, null,
+                "http://127.0.0.1:9443", null, false, null, null, "tok", null, null, null,
                 InventoryAvailableMode.ON_HAND, null);
 
         assertThat(factory.getOrder(credentials, "tok", "SO1").uri().toString()).startsWith(BASE + "/");
         assertThat(factory.simulatePacketEvent(credentials, "tok", "P1", "shipped", ENDPOINT).uri().toString())
-                .startsWith("https://mockify.example.test/storefront/v4/mock/packet/P1/shipped");
+                .startsWith("http://127.0.0.1:9443/storefront/v4/mock/packet/P1/shipped");
     }
 }

@@ -75,7 +75,7 @@ class MyntraCredentialsTest {
         MyntraCredentials noUrl = production(null, null, false);
         MyntraCredentials stagingOnly = production("http://pretrtest-neo.myntapi.com", null, false);
         // baseUrl alone is not enough: the explicit flag is required to treat baseUrl as production.
-        MyntraCredentials unflagged = production("https://api.example.com", null, false);
+        MyntraCredentials unflagged = production("https://example.com", null, false);
 
         for (MyntraCredentials credentials : new MyntraCredentials[] {noUrl, stagingOnly, unflagged}) {
             assertThatThrownBy(() -> credentials.resolveBaseUri(properties()))
@@ -87,7 +87,7 @@ class MyntraCredentialsTest {
 
     @Test
     void productionRefusesHttpAndStagingOrMockifyHosts() {
-        assertThatThrownBy(() -> production(null, "http://api.example.com", false).resolveBaseUri(properties()))
+        assertThatThrownBy(() -> production(null, "http://example.com", false).resolveBaseUri(properties()))
                 .hasMessageStartingWith(MyntraException.PRODUCTION_CONFIGURATION_REQUIRED)
                 .hasMessageContaining("HTTPS");
         assertThatThrownBy(() -> production("http://pretrtest-neo.myntapi.com", null, true).resolveBaseUri(properties()))
@@ -101,20 +101,21 @@ class MyntraCredentialsTest {
 
     @Test
     void productionAcceptsExplicitProductionUrlOrFlaggedBaseUrl() {
-        assertThat(production(null, "https://api.example.com/", false).resolveBaseUri(properties()).getHost())
-                .isEqualTo("api.example.com");
-        assertThat(production("https://api.example.com", null, true).resolveBaseUri(properties()).getHost())
-                .isEqualTo("api.example.com");
+        // Use the IANA example.com host (public documentation address) so DNS resolution succeeds in CI.
+        assertThat(production(null, "https://example.com/", false).resolveBaseUri(properties()).getHost())
+                .isEqualTo("example.com");
+        assertThat(production("https://example.com", null, true).resolveBaseUri(properties()).getHost())
+                .isEqualTo("example.com");
         // productionBaseUrl wins over a staging baseUrl left in the record.
-        assertThat(production("http://pretrtest-neo.myntapi.com", "https://api.example.com", false)
+        assertThat(production("http://pretrtest-neo.myntapi.com", "https://example.com", false)
                         .resolveBaseUri(properties())
                         .getHost())
-                .isEqualTo("api.example.com");
+                .isEqualTo("example.com");
     }
 
     @Test
     void simulatorUriIsRefusedForProductionAndAllowedForMockify() {
-        assertThatThrownBy(() -> production(null, "https://api.example.com", true).resolveSimulatorUri(properties()))
+        assertThatThrownBy(() -> production(null, "https://example.com", true).resolveSimulatorUri(properties()))
                 .isInstanceOf(MyntraException.class)
                 .hasMessageStartingWith(MyntraException.SIMULATOR_NOT_ALLOWED_IN_PRODUCTION)
                 .satisfies(ex -> assertThat(((MyntraException) ex).getStatus()).isEqualTo(403));
@@ -134,9 +135,10 @@ class MyntraCredentialsTest {
     @Test
     void hostAllowListIsEnforcedWhenConfigured() {
         MyntraProperties properties = properties();
-        properties.setAllowedBaseUrlHosts(java.util.List.of("stage.example.test"));
+        properties.setAllowedBaseUrlHosts(java.util.List.of("localhost"));
+        properties.setAllowLocalDestinations(true);
 
-        assertThat(mockify("http://stage.example.test").resolveBaseUri(properties)).isNotNull();
+        assertThat(mockify("http://localhost:9").resolveBaseUri(properties)).isNotNull();
         assertThatThrownBy(() -> mockify("http://169.254.169.254").resolveBaseUri(properties))
                 .isInstanceOf(MyntraException.class)
                 .hasMessageContaining("allowed-base-url-hosts");

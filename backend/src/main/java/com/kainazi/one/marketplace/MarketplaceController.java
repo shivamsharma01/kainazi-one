@@ -1,5 +1,7 @@
 package com.kainazi.one.marketplace;
 
+import com.kainazi.one.channel.ChannelConnection;
+import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelDtos;
 import com.kainazi.one.channel.ChannelType;
 import com.kainazi.one.marketplace.adapter.MarketplaceAdapterRegistry;
@@ -31,6 +33,7 @@ public class MarketplaceController {
     private final MarketplaceInboundEventService inboundEvents;
     private final MarketplaceOutboundSyncService outbound;
     private final MockMarketplaceAdapter mockAdapter;
+    private final ChannelConnectionService channels;
 
     public MarketplaceController(
             MarketplaceAdapterRegistry adapters,
@@ -39,7 +42,8 @@ public class MarketplaceController {
             MarketplaceOrderIngestionService ingestion,
             MarketplaceInboundEventService inboundEvents,
             MarketplaceOutboundSyncService outbound,
-            MockMarketplaceAdapter mockAdapter) {
+            MockMarketplaceAdapter mockAdapter,
+            ChannelConnectionService channels) {
         this.adapters = adapters;
         this.credentials = credentials;
         this.syncs = syncs;
@@ -47,6 +51,7 @@ public class MarketplaceController {
         this.inboundEvents = inboundEvents;
         this.outbound = outbound;
         this.mockAdapter = mockAdapter;
+        this.channels = channels;
     }
 
     @GetMapping("/adapters")
@@ -132,7 +137,8 @@ public class MarketplaceController {
     @ResponseStatus(HttpStatus.CREATED)
     public MarketplaceDtos.ImportOrderResponse seedAndImport(
             @PathVariable UUID connectionId, @Valid @RequestBody MarketplaceDtos.MockSeedOrderRequest request) {
-        mockAdapter.seedOrder(request);
+        ChannelConnection connection = channels.requireActiveOwnedEntity(connectionId);
+        mockAdapter.seedOrder(connection.getTenantId(), connection.getId(), request);
         return ingestion.importOrder(connectionId, request.externalOrderId());
     }
 

@@ -482,7 +482,7 @@ class MyntraMarketplaceFlowTest {
                     + "\"baseUrl\":\"http://pretrtest-neo.myntapi.com\",\"productionBaseUrlConfigured\":true}",
             // PRODUCTION over plain HTTP
             "{\"merchantId\":\"M\",\"secretKey\":\"test-secret\",\"environment\":\"PRODUCTION\","
-                    + "\"productionBaseUrl\":\"http://myntra-prod.invalid\"}",
+                    + "\"productionBaseUrl\":\"http://example.com\"}",
             // PRODUCTION pointing at the Mockify host
             "{\"merchantId\":\"M\",\"secretKey\":\"test-secret\",\"environment\":\"PRODUCTION\","
                     + "\"productionBaseUrl\":\"https://mockify.myntrainfo.com\"}"
@@ -504,13 +504,13 @@ class MyntraMarketplaceFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"merchantId":"M","secretKey":"test-secret","environment":"PRODUCTION",
-                                 "productionBaseUrl":"https://myntra-prod.invalid"}
+                                 "productionBaseUrl":"https://example.com"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.credentialsConfigured").value(true));
         mockMvc.perform(get(path(connectionId, "/credentials")).header("Authorization", bearer(seller)))
                 .andExpect(jsonPath("$.environment").value("PRODUCTION"))
-                .andExpect(jsonPath("$.productionBaseUrl").value("https://myntra-prod.invalid"));
+                .andExpect(jsonPath("$.productionBaseUrl").value("https://example.com"));
         assertThat(myntra.requests()).isEmpty();
     }
 
@@ -524,7 +524,7 @@ class MyntraMarketplaceFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"merchantId":"M","secretKey":"test-secret","environment":"PRODUCTION",
-                                 "productionBaseUrl":"https://myntra-prod.invalid","mockingPartnerName":"must-not-be-sent"}
+                                 "productionBaseUrl":"https://example.com","mockingPartnerName":"must-not-be-sent"}
                                 """))
                 .andExpect(status().isOk());
         myntra.reset();
@@ -589,11 +589,11 @@ class MyntraMarketplaceFlowTest {
                         .content("{\"a\":1}"))
                 .andExpect(status().isOk());
         assertThat(JsonPath.<String>read(cipher.decrypt(ciphertext(connectionId)), "$.productionBaseUrl"))
-                .isEqualTo("https://myntra-prod.invalid");
+                .isEqualTo("https://example.com");
     }
 
     @Test
-    void mockifyConnectionAcceptsCallbacksWithoutKeyButOnlyForMyntraActiveConnections() throws Exception {
+    void mockifyCallbacksRequireConfiguredKeyAndRejectInactiveOrNonMyntraConnections() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Session seller = register("Myn Cb " + suffix, "owner-cb-" + suffix + "@myn.test");
         String connectionId = createActiveChannel(seller, "MYNTRA", "Myntra Cb " + suffix, "CB-" + suffix);
@@ -602,11 +602,38 @@ class MyntraMarketplaceFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"merchantId\":\"M\",\"secretKey\":\"test-secret\",\"baseUrl\":\"" + myntra.baseUrl() + "\"}"))
                 .andExpect(status().isOk());
+        // MOCKIFY without a callback key is refused
         mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + connectionId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"a\":1}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put(path(connectionId, "/credentials"))
+                        .header("Authorization", bearer(seller))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchantId\":\"M\",\"secretKey\":\"test-secret\",\"baseUrl\":\""
+                                + myntra.baseUrl()
+                                + "\",\"callbackApiKey\":\"cb-key-"
+                                + suffix
+                                + "\"}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + connectionId)
+                        .header("x-api-key", "cb-key-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"a\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+        // duplicate body is acknowledged without creating a second event
+        mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + connectionId)
+                        .header("x-api-key", "cb-key-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"a\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DUPLICATE"));
+        mockMvc.perform(get("/api/marketplace/inbound-events?channelConnectionId=" + connectionId)
+                        .header("Authorization", bearer(seller)))
+                .andExpect(jsonPath("$.items", hasSize(1)));
+        mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + connectionId)
+                        .header("x-api-key", "cb-key-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(""))
                 .andExpect(status().isBadRequest());
@@ -614,6 +641,7 @@ class MyntraMarketplaceFlowTest {
         // a non-Myntra connection is indistinguishable from an unknown one
         String mockConnection = createActiveChannel(seller, "MOCK", "Mock Cb " + suffix, "MCB-" + suffix);
         mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + mockConnection)
+                        .header("x-api-key", "cb-key-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"a\":1}"))
                 .andExpect(status().isUnauthorized());
@@ -623,6 +651,7 @@ class MyntraMarketplaceFlowTest {
                         .content("{\"status\":\"INACTIVE\"}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/marketplace/myntra/callbacks/" + connectionId)
+                        .header("x-api-key", "cb-key-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"a\":1}"))
                 .andExpect(status().isUnauthorized());

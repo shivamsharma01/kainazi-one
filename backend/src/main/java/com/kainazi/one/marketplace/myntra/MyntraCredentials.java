@@ -217,9 +217,10 @@ public record MyntraCredentials(
                 throw MyntraException.productionConfigurationRequired(
                         "environment=PRODUCTION needs productionBaseUrl (or baseUrl with productionBaseUrlConfigured=true)");
             }
-            URI uri = parseUri(candidate, "productionBaseUrl", properties);
-            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            // Apply PRODUCTION business rules before DNS/IP SSRF checks so misconfiguration errors stay clear.
+            URI uri = parseUriStructure(candidate, "productionBaseUrl");
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             if (!"https".equals(scheme)) {
                 throw MyntraException.productionConfigurationRequired("PRODUCTION base URL must use HTTPS");
             }
@@ -227,6 +228,7 @@ public record MyntraCredentials(
                 throw MyntraException.productionConfigurationRequired(
                         "PRODUCTION base URL points at a staging/mock host; configure the real production URL");
             }
+            MyntraUrlSafety.validate(uri, "productionBaseUrl", properties);
             return uri;
         }
         String candidate = baseUrl != null && !baseUrl.isBlank() ? baseUrl : properties.getStagingBaseUrl();
@@ -245,27 +247,17 @@ public record MyntraCredentials(
     }
 
     private static URI parseUri(String raw, String field, MyntraProperties properties) {
-        URI uri;
+        URI uri = parseUriStructure(raw, field);
+        MyntraUrlSafety.validate(uri, field, properties);
+        return uri;
+    }
+
+    private static URI parseUriStructure(String raw, String field) {
         try {
-            uri = URI.create(raw.trim());
+            return URI.create(raw.trim());
         } catch (IllegalArgumentException ex) {
             throw new MyntraException(422, MyntraException.CREDENTIALS_INVALID, field + " is not a valid URL");
         }
-        String scheme = uri.getScheme();
-        if (scheme == null
-                || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                || uri.getHost() == null
-                || uri.getUserInfo() != null) {
-            throw new MyntraException(
-                    422, MyntraException.CREDENTIALS_INVALID, field + " must be an absolute http(s) URL without user info");
-        }
-        if (!properties.getAllowedBaseUrlHosts().isEmpty()
-                && properties.getAllowedBaseUrlHosts().stream()
-                        .noneMatch(allowed -> allowed.equalsIgnoreCase(uri.getHost()))) {
-            throw new MyntraException(
-                    422, MyntraException.CREDENTIALS_INVALID, field + " host is not in kainazi.myntra.allowed-base-url-hosts");
-        }
-        return uri;
     }
 
     public MyntraCredentials withTokens(String newAccessToken, String newRefreshToken, Instant newExpiresAt) {

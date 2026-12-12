@@ -31,7 +31,11 @@ final class MyntraTestFixtures {
     }
 
     static MyntraProperties properties() {
-        return new MyntraProperties();
+        MyntraProperties properties = new MyntraProperties();
+        // Unit tests exercise localhost HttpServer URLs; keep IP SSRF on unless a host allowlist is set.
+        properties.setAllowLocalDestinations(true);
+        properties.setAllowedBaseUrlHosts(java.util.List.of());
+        return properties;
     }
 
     static MyntraRequestFactory factory() {

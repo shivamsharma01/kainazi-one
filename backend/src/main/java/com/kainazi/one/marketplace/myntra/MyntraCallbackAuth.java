@@ -4,9 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Callback authentication: if a callbackApiKey is configured the {@code x-api-key} header must match it.
- * If none is configured, MOCKIFY connections accept the callback while PRODUCTION connections refuse it
- * (an open production callback endpoint is never acceptable).
+ * Callback authentication via the per-connection {@code x-api-key} header.
+ * A configured callback API key is always required — MOCKIFY connections are not exempt.
+ * There is no verified Myntra signature contract; do not invent one.
  */
 public final class MyntraCallbackAuth {
 
@@ -18,9 +18,9 @@ public final class MyntraCallbackAuth {
     public static boolean isAuthorized(MyntraCredentials credentials, String presentedKey) {
         String expected = credentials.callbackApiKey();
         if (expected == null || expected.isBlank()) {
-            return !credentials.isProduction();
+            return false;
         }
-        if (presentedKey == null) {
+        if (presentedKey == null || presentedKey.isBlank()) {
             return false;
         }
         // Compare digests so length differences do not short-circuit the comparison.

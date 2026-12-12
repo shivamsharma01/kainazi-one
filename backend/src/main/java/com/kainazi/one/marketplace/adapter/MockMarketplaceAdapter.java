@@ -4,6 +4,7 @@ import com.kainazi.one.channel.ChannelType;
 import com.kainazi.one.marketplace.MarketplaceAuthType;
 import com.kainazi.one.marketplace.MarketplaceCapability;
 import com.kainazi.one.marketplace.MarketplaceDtos;
+import com.kainazi.one.marketplace.MarketplaceMockProperties;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.AuthResult;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.FulfillmentUpdate;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.InboundEventEnvelope;
@@ -18,17 +19,35 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
+@EnableConfigurationProperties(MarketplaceMockProperties.class)
 public class MockMarketplaceAdapter implements MarketplaceAdapter {
 
+    static final String CONTEXT_CONNECTION_ID = "connectionId";
+    static final String CONTEXT_TENANT_ID = "tenantId";
+
     private final ConcurrentMap<String, NormalizedOrder> seededOrders = new ConcurrentHashMap<>();
+    private final ConcurrentLinkedQueue<String> insertionOrder = new ConcurrentLinkedQueue<>();
+    private final MarketplaceMockProperties properties;
+    private final ObjectMapper mapper;
+
+    public MockMarketplaceAdapter(MarketplaceMockProperties properties, ObjectMapper mapper) {
+        this.properties = properties;
+        this.mapper = mapper;
+    }
 
     @Override
     public ChannelType marketplaceCode() {
@@ -60,28 +79,46 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
 
     @Override
     public AuthResult authenticate(String credentialsJson) {
+        requireEnabled();
         if (credentialsJson == null || credentialsJson.isBlank() || !credentialsJson.contains("apiKey")) {
             return new AuthResult(false, null, "INVALID_CREDENTIALS", "MOCK credentials must include apiKey");
         }
         return new AuthResult(true, Instant.now().plusSeconds(3600), null, null);
     }
 
-    public NormalizedOrder seedOrder(MarketplaceDtos.MockSeedOrderRequest request) {
+    public NormalizedOrder seedOrder(
+            UUID tenantId, UUID connectionId, MarketplaceDtos.MockSeedOrderRequest request) {
+        requireEnabled();
+        if (tenantId == null || connectionId == null) {
+            throw new ApiException(500, "MOCK seed requires tenant and connection context");
+        }
         NormalizedOrder order = toNormalized(request);
-        seededOrders.put(order.externalOrderId(), order);
+        String key = storageKey(tenantId, connectionId, order.externalOrderId());
+        seededOrders.put(key, order);
+        insertionOrder.offer(key);
+        evictIfNeeded();
         return order;
     }
 
     @Override
     public List<NormalizedOrder> fetchOrders(String credentialsJson) {
         requireAuth(credentialsJson);
-        return new ArrayList<>(seededOrders.values());
+        Scope scope = requireScope(credentialsJson);
+        List<NormalizedOrder> out = new ArrayList<>();
+        String prefix = scope.tenantId() + ":" + scope.connectionId() + ":";
+        for (Map.Entry<String, NormalizedOrder> entry : seededOrders.entrySet()) {
+            if (entry.getKey().startsWith(prefix)) {
+                out.add(entry.getValue());
+            }
+        }
+        return out;
     }
 
     @Override
     public NormalizedOrder fetchOrderDetail(String credentialsJson, String externalOrderId) {
         requireAuth(credentialsJson);
-        NormalizedOrder order = seededOrders.get(externalOrderId);
+        Scope scope = requireScope(credentialsJson);
+        NormalizedOrder order = seededOrders.get(storageKey(scope.tenantId(), scope.connectionId(), externalOrderId));
         if (order == null) {
             throw new ApiException(404, "MOCK order not found: " + externalOrderId);
         }
@@ -91,7 +128,8 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
     @Override
     public OutboundResult acknowledgeOrder(String credentialsJson, String externalOrderId) {
         requireAuth(credentialsJson);
-        if (!seededOrders.containsKey(externalOrderId)) {
+        Scope scope = requireScope(credentialsJson);
+        if (!seededOrders.containsKey(storageKey(scope.tenantId(), scope.connectionId(), externalOrderId))) {
             return new OutboundResult(false, false, "NOT_FOUND", "MOCK order not found");
         }
         return new OutboundResult(true, false, null, null);
@@ -117,7 +155,7 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
 
     @Override
     public boolean validateWebhook(String credentialsJson, String rawBody, String signatureHeader) {
-        // Foundation: accept only when signature header equals the configured mock secret marker.
+        requireEnabled();
         return signatureHeader != null
                 && credentialsJson != null
                 && credentialsJson.contains("webhookSecret")
@@ -126,6 +164,7 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
 
     public InboundEventEnvelope toEventEnvelope(
             UUID channelConnectionId, MarketplaceDtos.MockInboundEventRequest request) {
+        requireEnabled();
         return new InboundEventEnvelope(
                 channelConnectionId,
                 ChannelType.MOCK.name(),
@@ -136,10 +175,78 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
                 request.receivedAt() == null ? Instant.now() : request.receivedAt());
     }
 
+    /** Test/helper access: number of seeded entries currently retained. */
+    int seededSize() {
+        return seededOrders.size();
+    }
+
+    private void requireEnabled() {
+        if (!properties.isEnabled()) {
+            throw new ApiException(403, "MOCK marketplace operations are disabled in this environment");
+        }
+    }
+
     private void requireAuth(String credentialsJson) {
+        requireEnabled();
         AuthResult result = authenticate(credentialsJson);
         if (!result.success()) {
             throw new ApiException(401, result.errorMessage() == null ? "MOCK auth failed" : result.errorMessage());
+        }
+    }
+
+    private Scope requireScope(String credentialsJson) {
+        try {
+            JsonNode root = mapper.readTree(credentialsJson);
+            UUID connectionId = uuid(text(root, CONTEXT_CONNECTION_ID));
+            UUID tenantId = uuid(text(root, CONTEXT_TENANT_ID));
+            if (connectionId == null || tenantId == null) {
+                throw new ApiException(500, "MOCK credentials are missing connection context");
+            }
+            return new Scope(tenantId, connectionId);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ApiException(500, "MOCK credentials are missing connection context");
+        }
+    }
+
+    private void evictIfNeeded() {
+        int max = Math.max(1, properties.getMaxSeededOrders());
+        while (seededOrders.size() > max) {
+            String oldest = insertionOrder.poll();
+            if (oldest == null) {
+                // Queue drifted; drop an arbitrary entry.
+                Iterator<String> keys = seededOrders.keySet().iterator();
+                if (!keys.hasNext()) {
+                    return;
+                }
+                oldest = keys.next();
+            }
+            seededOrders.remove(oldest);
+        }
+    }
+
+    private static String storageKey(UUID tenantId, UUID connectionId, String externalOrderId) {
+        return tenantId + ":" + connectionId + ":" + externalOrderId.trim();
+    }
+
+    private static String text(JsonNode root, String field) {
+        JsonNode node = root.get(field);
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        String value = node.asString();
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static UUID uuid(String text) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException ex) {
+            return null;
         }
     }
 
@@ -173,5 +280,8 @@ public class MockMarketplaceAdapter implements MarketplaceAdapter {
                 request.shippingAmount(),
                 request.notes(),
                 items);
+    }
+
+    private record Scope(UUID tenantId, UUID connectionId) {
     }
 }

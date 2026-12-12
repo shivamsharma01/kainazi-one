@@ -36,7 +36,7 @@ class MyntraClientTest {
     @BeforeEach
     void setUp() {
         server = new MyntraTestServer();
-        properties = new MyntraProperties();
+        properties = MyntraTestFixtures.properties();
         store = new InMemoryMyntraCredentialStore();
         MyntraRequestFactory factory = new MyntraRequestFactory(MAPPER, properties);
         MyntraHttpTransport transport = new MyntraHttpTransport(properties, new MyntraRateLimiter(properties));
@@ -279,7 +279,7 @@ class MyntraClientTest {
     void simulatorCallsInProductionFailBeforeAnyNetworkOrTokenActivity() {
         MyntraCredentials production = new MyntraCredentials(
                 CONNECTION, TENANT, "M", "test-secret", MyntraEnvironment.PRODUCTION, null, null,
-                "https://prod.invalid", false, null, null, null, null, null, null, InventoryAvailableMode.ON_HAND, null);
+                "https://example.com", false, null, null, null, null, null, null, InventoryAvailableMode.ON_HAND, null);
         store.put(production);
         MyntraDtos.Endpoint endpoint = new MyntraDtos.Endpoint("http://cb.example", Map.of(), "POST");
 

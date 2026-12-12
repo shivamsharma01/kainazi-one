@@ -26,8 +26,9 @@ class MyntraCallbackAuthTest {
     }
 
     @Test
-    void unsetKeyIsAcceptedForMockifyButNeverForProduction() {
-        assertThat(MyntraCallbackAuth.isAuthorized(withKey(mockify("http://x"), null), null)).isTrue();
+    void missingCallbackKeyIsNeverAcceptedForMockifyOrProduction() {
+        assertThat(MyntraCallbackAuth.isAuthorized(withKey(mockify("http://x"), null), null)).isFalse();
+        assertThat(MyntraCallbackAuth.isAuthorized(withKey(mockify("http://x"), ""), "any")).isFalse();
         assertThat(MyntraCallbackAuth.isAuthorized(withKey(production(null, "https://p.example", false), null), null))
                 .isFalse();
         assertThat(MyntraCallbackAuth.isAuthorized(withKey(production(null, "https://p.example", false), "k"), "k"))

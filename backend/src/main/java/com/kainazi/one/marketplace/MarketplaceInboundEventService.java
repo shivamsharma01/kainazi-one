@@ -101,16 +101,26 @@ public class MarketplaceInboundEventService {
             throw new IllegalArgumentException("Raw capture event types must end with " + RAW_EVENT_SUFFIX);
         }
         Instant now = Instant.now();
+        String payloadDigest = digest(rawBody);
+        // Stable external id from body digest enables safe duplicate detection without a verified event schema.
+        String externalEventId = payloadDigest == null ? null : "raw:" + payloadDigest;
+        if (externalEventId != null) {
+            Optional<MarketplaceInboundEvent> existing = events.findByTenantIdAndChannelConnectionIdAndExternalEventId(
+                    connection.getTenantId(), connection.getId(), externalEventId);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
         return events.save(new MarketplaceInboundEvent(
                 UUID.randomUUID(),
                 connection.getTenantId(),
                 connection.getId(),
                 connection.getChannelType().name(),
                 eventType,
-                null,
+                externalEventId,
                 null,
                 now,
-                digest(rawBody),
+                payloadDigest,
                 truncatePayload(rawBody),
                 now));
     }

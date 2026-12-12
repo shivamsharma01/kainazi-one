@@ -54,6 +54,7 @@ public class MyntraCallbackService {
     /**
      * Resolves the connection (and therefore the tenant) and verifies x-api-key. Unknown, non-Myntra, inactive and
      * unauthenticated callers all get the same 401 so connection ids cannot be probed.
+     * A configured callback API key is always required.
      */
     @Transactional(readOnly = true)
     public ChannelConnection authenticate(UUID connectionId, String presentedApiKey) {
@@ -66,7 +67,7 @@ public class MyntraCallbackService {
         MyntraCredentials credentials;
         try {
             credentials = MyntraCredentials.parse(mapper, cipher.decrypt(connection.getCredentialsCiphertext()));
-        } catch (ApiException ex) {
+        } catch (RuntimeException ex) {
             throw new ApiException(401, UNAUTHORIZED);
         }
         if (!MyntraCallbackAuth.isAuthorized(credentials, presentedApiKey)) {
@@ -83,15 +84,20 @@ public class MyntraCallbackService {
         String raw = new String(body, StandardCharsets.UTF_8);
         MarketplaceInboundEvent event =
                 inboundEvents.captureRaw(connection, MyntraMarketplaceAdapter.RAW_CALLBACK_EVENT_TYPE, raw);
-        payloads.save(new MyntraCallbackPayload(
-                event.getId(),
-                connection.getTenantId(),
-                connection.getId(),
-                contentType == null ? null : (contentType.length() > 120 ? contentType.substring(0, 120) : contentType),
-                raw,
-                body.length,
-                Instant.now()));
-        return new MyntraDtos.CallbackAck(event.getId(), "RECEIVED");
+        boolean duplicate = payloads.findByInboundEventIdAndTenantId(event.getId(), connection.getTenantId()).isPresent();
+        if (!duplicate) {
+            payloads.save(new MyntraCallbackPayload(
+                    event.getId(),
+                    connection.getTenantId(),
+                    connection.getId(),
+                    contentType == null
+                            ? null
+                            : (contentType.length() > 120 ? contentType.substring(0, 120) : contentType),
+                    raw,
+                    body.length,
+                    Instant.now()));
+        }
+        return new MyntraDtos.CallbackAck(event.getId(), duplicate ? "DUPLICATE" : "RECEIVED");
     }
 
     /** Authenticated (JWT) read of the full raw body of a captured callback, tenant scoped. */
