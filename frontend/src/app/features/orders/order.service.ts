@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   BulkActionResponse,
+  BulkPreviewResponse,
   OrderBulkAction,
   OrderDetail,
   OrderPage,
@@ -18,38 +19,43 @@ export class OrderService {
   list(
     filters: {
       q?: string;
+      internalOrderId?: string;
+      externalOrderId?: string;
+      sku?: string;
+      warehouseId?: string;
       status?: OrderStatus | '';
       channelConnectionId?: string;
+      channelType?: string;
       source?: OrderSource | '';
       fromDate?: string;
       toDate?: string;
+      slaBefore?: string;
+      slaAfter?: string;
       sort?: string;
     },
     page = 0,
     size = 20,
   ): Promise<OrderPage> {
     let params = new HttpParams().set('page', page).set('size', size);
-    if (filters.q?.trim()) {
-      params = params.set('q', filters.q.trim());
-    }
-    if (filters.status) {
-      params = params.set('status', filters.status);
-    }
-    if (filters.channelConnectionId) {
-      params = params.set('channelConnectionId', filters.channelConnectionId);
-    }
-    if (filters.source) {
-      params = params.set('source', filters.source);
-    }
-    if (filters.fromDate) {
-      params = params.set('fromDate', filters.fromDate);
-    }
-    if (filters.toDate) {
-      params = params.set('toDate', filters.toDate);
-    }
-    if (filters.sort) {
-      params = params.set('sort', filters.sort);
-    }
+    const set = (key: string, value?: string) => {
+      if (value?.trim()) {
+        params = params.set(key, value.trim());
+      }
+    };
+    set('q', filters.q);
+    set('internalOrderId', filters.internalOrderId);
+    set('externalOrderId', filters.externalOrderId);
+    set('sku', filters.sku);
+    set('warehouseId', filters.warehouseId);
+    set('status', filters.status || undefined);
+    set('channelConnectionId', filters.channelConnectionId);
+    set('channelType', filters.channelType);
+    set('source', filters.source || undefined);
+    set('fromDate', filters.fromDate);
+    set('toDate', filters.toDate);
+    set('slaBefore', filters.slaBefore);
+    set('slaAfter', filters.slaAfter);
+    set('sort', filters.sort);
     return firstValueFrom(this.http.get<OrderPage>('/api/orders', { params }));
   }
 
@@ -81,9 +87,35 @@ export class OrderService {
     return firstValueFrom(this.http.get<StatusHistoryEntry[]>(`/api/orders/${id}/history`));
   }
 
-  bulkAction(orderIds: string[], action: OrderBulkAction, reason?: string): Promise<BulkActionResponse> {
+  previewBulk(
+    orderIds: string[],
+    action: OrderBulkAction,
+    extras?: { warehouseId?: string; batchId?: string },
+  ): Promise<BulkPreviewResponse> {
     return firstValueFrom(
-      this.http.post<BulkActionResponse>('/api/orders/bulk-action', { orderIds, action, reason }),
+      this.http.post<BulkPreviewResponse>('/api/orders/bulk-preview', {
+        orderIds,
+        action,
+        warehouseId: extras?.warehouseId || null,
+        batchId: extras?.batchId || null,
+      }),
+    );
+  }
+
+  bulkAction(
+    orderIds: string[],
+    action: OrderBulkAction,
+    reason?: string,
+    extras?: { warehouseId?: string; batchId?: string },
+  ): Promise<BulkActionResponse> {
+    return firstValueFrom(
+      this.http.post<BulkActionResponse>('/api/orders/bulk-action', {
+        orderIds,
+        action,
+        reason,
+        warehouseId: extras?.warehouseId || null,
+        batchId: extras?.batchId || null,
+      }),
     );
   }
 }

@@ -3,7 +3,8 @@ import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { OrderDetail, StatusHistoryEntry } from './order.models';
+import { ActivityEvent, OrderDetail, OrderException, StatusHistoryEntry } from './order.models';
+import { OrderOpsService } from './order-ops.service';
 import { OrderService } from './order.service';
 
 @Component({
@@ -16,6 +17,11 @@ export class OrderDetailPage implements OnInit {
   reason = '';
   readonly order = signal<OrderDetail | null>(null);
   readonly history = signal<StatusHistoryEntry[]>([]);
+  readonly timeline = signal<ActivityEvent[]>([]);
+  readonly openExceptions = signal<OrderException[]>([]);
+  readonly batchId = signal<string | null>(null);
+  readonly batchNumber = signal<string | null>(null);
+  readonly fulfillmentStatus = signal<string | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
@@ -24,6 +30,7 @@ export class OrderDetailPage implements OnInit {
   constructor(
     readonly auth: AuthService,
     private readonly orders: OrderService,
+    private readonly orderOps: OrderOpsService,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
   ) {}
@@ -45,8 +52,18 @@ export class OrderDetailPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.order.set(await this.orders.get(id));
-      this.history.set(await this.orders.history(id));
+      const [order, history, ops] = await Promise.all([
+        this.orders.get(id),
+        this.orders.history(id),
+        this.orderOps.orderDetail(id),
+      ]);
+      this.order.set(order);
+      this.history.set(history);
+      this.timeline.set(ops.timeline);
+      this.openExceptions.set(ops.openExceptions);
+      this.batchId.set(ops.batchId);
+      this.batchNumber.set(ops.batchNumber);
+      this.fulfillmentStatus.set(ops.fulfillmentStatus);
     } catch {
       this.error.set('Could not load that order');
       this.order.set(null);

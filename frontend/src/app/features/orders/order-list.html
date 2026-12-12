@@ -1,11 +1,13 @@
 <header>
   <strong>Kainazi One</strong>
-      <nav>
+  <nav>
     <a routerLink="/home">Home</a>
     <a routerLink="/products">Products</a>
     <a routerLink="/warehouses">Warehouses</a>
     <a routerLink="/inventory">Inventory</a>
     <a routerLink="/orders">Orders</a>
+    <a routerLink="/order-ops/batches">Batches</a>
+    <a routerLink="/order-ops/exceptions">Exceptions</a>
     <a routerLink="/fulfillment">Fulfillment</a>
     <a routerLink="/shipping">Shipping</a>
     <a routerLink="/returns">Returns</a>
@@ -18,16 +20,43 @@
 <main>
   <div class="toolbar">
     <div>
-      <h1>Orders</h1>
-      <p class="muted">Manual and channel orders share one lifecycle. Confirmation reserves inventory.</p>
+      <h1>Order operations</h1>
+      <p class="muted">
+        Search, filter, and bulk-process tenant orders. Marketplace and fulfillment statuses stay separate.
+      </p>
     </div>
-    <a class="button" routerLink="/orders/new">Create order</a>
+    <div class="actions">
+      <a class="button secondary" routerLink="/order-ops/batches">Batches</a>
+      <a class="button secondary" routerLink="/order-ops/exceptions">Exceptions</a>
+      <a class="button" routerLink="/orders/new">Create order</a>
+    </div>
   </div>
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
       Search
-      <input name="q" [(ngModel)]="q" placeholder="Order number or external id" />
+      <input name="q" [(ngModel)]="q" placeholder="Order number or marketplace id" />
+    </label>
+    <label>
+      Internal order ID
+      <input name="internalOrderId" [(ngModel)]="internalOrderId" />
+    </label>
+    <label>
+      Marketplace order ID
+      <input name="externalOrderId" [(ngModel)]="externalOrderId" />
+    </label>
+    <label>
+      SKU
+      <input name="sku" [(ngModel)]="sku" />
+    </label>
+    <label>
+      Warehouse
+      <select name="warehouseId" [(ngModel)]="warehouseId">
+        <option value="">All</option>
+        @for (warehouse of warehouses(); track warehouse.id) {
+          <option [value]="warehouse.id">{{ warehouse.name }}</option>
+        }
+      </select>
     </label>
     <label>
       Status
@@ -43,11 +72,21 @@
       </select>
     </label>
     <label>
-      Channel
+      Marketplace
+      <select name="channelType" [(ngModel)]="channelType">
+        <option value="">All</option>
+        <option value="MYNTRA">MYNTRA</option>
+        <option value="AMAZON">AMAZON</option>
+        <option value="FLIPKART">FLIPKART</option>
+        <option value="MOCK">MOCK</option>
+      </select>
+    </label>
+    <label>
+      Channel connection
       <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
         <option value="">All</option>
         @for (channel of channels(); track channel.id) {
-          <option [value]="channel.id">{{ channel.displayName }}</option>
+          <option [value]="channel.id">{{ channel.displayName }} ({{ channel.channelType }})</option>
         }
       </select>
     </label>
@@ -68,10 +107,15 @@
       <input name="toDate" type="datetime-local" [(ngModel)]="toDate" />
     </label>
     <label>
+      SLA before
+      <input name="slaBefore" type="datetime-local" [(ngModel)]="slaBefore" />
+    </label>
+    <label>
       Sort
       <select name="sort" [(ngModel)]="sort">
         <option value="orderDate,desc">Order date ↓</option>
         <option value="orderDate,asc">Order date ↑</option>
+        <option value="slaDeadline,asc">SLA ↑</option>
         <option value="totalAmount,desc">Total ↓</option>
         <option value="createdAt,desc">Created ↓</option>
       </select>
@@ -80,14 +124,51 @@
   </form>
 
   <section class="card actions">
+    <p class="muted">Selected: {{ selected().size }} · Clear / preview before bulk execute.</p>
+    <button type="button" class="secondary" (click)="clearSelection()">Clear selection</button>
     <label>
-      Cancel reason (bulk cancel)
+      Cancel reason
       <input name="cancelReason" [(ngModel)]="cancelReason" />
     </label>
-    <button type="button" [disabled]="busy()" (click)="bulk('CONFIRM')">Confirm selected</button>
-    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('HOLD')">Hold selected</button>
-    <button type="button" class="danger" [disabled]="busy()" (click)="bulk('CANCEL')">Cancel selected</button>
+    <label>
+      Assign warehouse
+      <select name="assignWarehouseId" [(ngModel)]="assignWarehouseId">
+        <option value="">—</option>
+        @for (warehouse of warehouses(); track warehouse.id) {
+          <option [value]="warehouse.id">{{ warehouse.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Batch id
+      <input name="addBatchId" [(ngModel)]="addBatchId" />
+    </label>
+    <button type="button" [disabled]="busy()" (click)="bulk('CONFIRM')">Confirm</button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('HOLD')">Hold</button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('RELEASE_HOLD')">Release hold</button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('MOVE_TO_PROCESSING')">
+      Move to processing
+    </button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('ASSIGN_WAREHOUSE')">
+      Assign warehouse
+    </button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('ADD_TO_BATCH')">Add to batch</button>
+    <button type="button" class="secondary" [disabled]="busy()" (click)="bulk('EXPORT')">Export</button>
+    <button type="button" class="danger" [disabled]="busy()" (click)="bulk('CANCEL')">Cancel</button>
   </section>
+
+  @if (preview(); as items) {
+    <section class="card">
+      <h2>Eligibility preview</h2>
+      <ul>
+        @for (item of items; track item.orderId) {
+          <li [class.ok]="item.eligible" [class.error]="!item.eligible">
+            {{ item.orderId }} — {{ item.reason }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   @if (bulkResults(); as results) {
     <section class="card">
@@ -123,15 +204,18 @@
               <th>
                 <input
                   type="checkbox"
-                  [checked]="selected().size === result.items.length"
+                  [checked]="selected().size === result.items.length && result.items.length > 0"
                   (change)="toggleAll($any($event.target).checked)"
                 />
               </th>
               <th>Order</th>
+              <th>Marketplace</th>
+              <th>Warehouse</th>
+              <th>Lines</th>
               <th>Status</th>
-              <th>Channel</th>
-              <th>Customer</th>
-              <th>Total</th>
+              <th>Fulfillment</th>
+              <th>SLA</th>
+              <th>Exception</th>
               <th>Date</th>
             </tr>
           </thead>
@@ -147,12 +231,21 @@
                 </td>
                 <td>
                   <a [routerLink]="['/orders', order.id]">{{ order.internalOrderNumber }}</a>
-                  <div class="muted">{{ order.orderSource }}</div>
+                  <div class="muted">{{ order.externalOrderId || '—' }}</div>
                 </td>
-                <td><span class="status" [class]="order.status">{{ order.status }}</span></td>
-                <td>{{ order.channelDisplayName }}</td>
-                <td>{{ order.customerName }}</td>
-                <td>{{ order.currency }} {{ order.totalAmount }}</td>
+                <td>
+                  {{ order.channelDisplayName }}
+                  <div class="muted">{{ order.channelType || '—' }}</div>
+                </td>
+                <td>{{ order.warehouseName || '—' }}</td>
+                <td>{{ order.itemCount }}</td>
+                <td><span class="status">{{ order.status }}</span></td>
+                <td>{{ order.fulfillmentStatus || '—' }}</td>
+                <td>
+                  <span class="status">{{ order.slaState || 'NONE' }}</span>
+                  <div class="muted">{{ order.slaDeadline || '—' }}</div>
+                </td>
+                <td>{{ order.exceptionOpen ? 'Open' : '—' }}</td>
                 <td>{{ order.orderDate }}</td>
               </tr>
             }
@@ -160,9 +253,18 @@
         </table>
         @if (result.totalPages > 1) {
           <div class="pager">
-            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">Previous</button>
+            <button type="button" class="secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">
+              Previous
+            </button>
             <span>Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
-            <button type="button" class="secondary" [disabled]="result.page + 1 >= result.totalPages" (click)="load(result.page + 1)">Next</button>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="result.page + 1 >= result.totalPages"
+              (click)="load(result.page + 1)"
+            >
+              Next
+            </button>
           </div>
         }
       </section>

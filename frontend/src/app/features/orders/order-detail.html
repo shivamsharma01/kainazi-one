@@ -6,6 +6,8 @@
     <a routerLink="/warehouses">Warehouses</a>
     <a routerLink="/inventory">Inventory</a>
     <a routerLink="/orders">Orders</a>
+    <a routerLink="/order-ops/batches">Batches</a>
+    <a routerLink="/order-ops/exceptions">Exceptions</a>
     <a routerLink="/fulfillment">Fulfillment</a>
     <a routerLink="/shipping">Shipping</a>
     <a routerLink="/returns">Returns</a>
@@ -45,7 +47,11 @@
       <p><span class="status" [class]="current.status">{{ current.status }}</span> · {{ current.orderSource }}</p>
       <p>Channel: {{ current.channelDisplayName }}</p>
       @if (current.externalOrderId) {
-        <p>External id: {{ current.externalOrderId }}</p>
+        <p>Marketplace order id: {{ current.externalOrderId }}</p>
+      }
+      <p>Fulfillment: {{ fulfillmentStatus() || '—' }} · SLA: {{ current.slaDeadline || '—' }}</p>
+      @if (batchId()) {
+        <p>Batch: <a [routerLink]="['/order-ops/batches', batchId()]">{{ batchNumber() }}</a></p>
       }
       <p>Customer: {{ current.customerName }}
         @if (current.customerEmail) { · {{ current.customerEmail }} }
@@ -69,6 +75,7 @@
           <tr>
             <th>Product</th>
             <th>SKU</th>
+            <th>External line</th>
             <th>Qty</th>
             <th>Unit</th>
             <th>Line total</th>
@@ -79,6 +86,7 @@
             <tr>
               <td>{{ item.productName }}</td>
               <td>{{ item.sellerSkuCode }}</td>
+              <td>{{ item.externalLineId || '—' }}</td>
               <td>{{ item.quantity }}</td>
               <td>{{ item.unitPrice }}</td>
               <td>{{ item.lineTotal }}</td>
@@ -86,6 +94,48 @@
           }
         </tbody>
       </table>
+    </section>
+
+    @if (openExceptions().length) {
+      <section class="card">
+        <h2>Open exceptions</h2>
+        <ul>
+          @for (ex of openExceptions(); track ex.id) {
+            <li>
+              <a [routerLink]="['/order-ops/exceptions']" [queryParams]="{ orderId: current.id }">
+                {{ ex.exceptionType }}
+              </a>
+              — {{ ex.description }}
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Activity timeline</h2>
+      @if (!timeline().length) {
+        <p class="muted">No activity events yet.</p>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Event</th>
+              <th>Metadata</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (event of timeline(); track event.id) {
+              <tr>
+                <td>{{ event.createdAt }}</td>
+                <td>{{ event.eventType }}</td>
+                <td>{{ event.metadataJson || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
     </section>
 
     @if (current.reservations.length) {

@@ -1,0 +1,71 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/home">Home</a>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/order-ops/batches">Batches</a>
+    <a routerLink="/order-ops/exceptions">Exceptions</a>
+    <a routerLink="/fulfillment">Fulfillment</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Fulfillment batches</h1>
+      <p class="muted">Group eligible orders by warehouse for pick/pack operations.</p>
+    </div>
+  </div>
+  <section class="card actions">
+    <label>
+      Warehouse
+      <select name="warehouseId" [(ngModel)]="warehouseId">
+        <option value="">Select…</option>
+        @for (warehouse of warehouses(); track warehouse.id) {
+          <option [value]="warehouse.id">{{ warehouse.name }}</option>
+        }
+      </select>
+    </label>
+    <button type="button" [disabled]="busy()" (click)="create()">Create batch</button>
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter" (change)="load(0)">
+        <option value="">All</option>
+        <option value="OPEN">OPEN</option>
+        <option value="PROCESSING">PROCESSING</option>
+        <option value="COMPLETED">COMPLETED</option>
+        <option value="CANCELLED">CANCELLED</option>
+      </select>
+    </label>
+  </section>
+  @if (loading()) {
+    <p class="card" role="status">Loading batches…</p>
+  } @else if (error()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    <section class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Batch</th>
+            <th>Warehouse</th>
+            <th>Status</th>
+            <th>Orders</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (batch of result.items; track batch.id) {
+            <tr>
+              <td><a [routerLink]="['/order-ops/batches', batch.id]">{{ batch.batchNumber }}</a></td>
+              <td>{{ batch.warehouseName || batch.warehouseId }}</td>
+              <td><span class="status">{{ batch.status }}</span></td>
+              <td>{{ batch.orderCount }}</td>
+              <td>{{ batch.createdAt }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>

@@ -1,0 +1,76 @@
+<header>
+  <strong>Kainazi One</strong>
+  <nav>
+    <a routerLink="/orders">Orders</a>
+    <a routerLink="/order-ops/batches">Batches</a>
+    <a routerLink="/order-ops/exceptions">Exceptions</a>
+    <button type="button" (click)="logout()">Sign out</button>
+  </nav>
+</header>
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>Order exceptions</h1>
+      <p class="muted">Operational exception queue. Non-idempotent marketplace retries stay manual.</p>
+    </div>
+  </div>
+  <form class="card filters" (ngSubmit)="load(0)">
+    <label>
+      Status
+      <select name="statusFilter" [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        <option value="OPEN">OPEN</option>
+        <option value="RESOLVED">RESOLVED</option>
+      </select>
+    </label>
+    <label>
+      Order id
+      <input name="orderId" [(ngModel)]="orderId" />
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+  @if (loading()) {
+    <p class="card" role="status">Loading exceptions…</p>
+  } @else if (error()) {
+    <p class="card error" role="alert">{{ error() }}</p>
+  } @else if (page(); as result) {
+    <section class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Description</th>
+            <th>Order</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of result.items; track item.id) {
+            <tr>
+              <td>{{ item.exceptionType }}</td>
+              <td>{{ item.description }}</td>
+              <td>
+                @if (item.orderId) {
+                  <a [routerLink]="['/orders', item.orderId]">{{ item.orderId }}</a>
+                } @else {
+                  —
+                }
+              </td>
+              <td><span class="status">{{ item.status }}</span></td>
+              <td>{{ item.createdAt }}</td>
+              <td>
+                @if (item.status === 'OPEN') {
+                  <button type="button" class="secondary" [disabled]="busy()" (click)="resolve(item.id)">
+                    Resolve
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+</main>

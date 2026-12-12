@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { OrderDetailPage } from './order-detail';
+import { OrderOpsService } from './order-ops.service';
 import { OrderDetail } from './order.models';
 import { OrderService } from './order.service';
 
@@ -34,6 +35,7 @@ const detail: OrderDetail = {
   shippingAmount: 0,
   totalAmount: 20,
   notes: null,
+  slaDeadline: null,
   items: [
     {
       id: 'i1',
@@ -41,6 +43,7 @@ const detail: OrderDetail = {
       warehouseId: 'w1',
       sellerSkuCode: 'TEE-M',
       productName: 'Black Tee',
+      externalLineId: null,
       quantity: 2,
       unitPrice: 10,
       discount: 0,
@@ -94,6 +97,28 @@ describe('OrderDetailPage', () => {
           },
         },
         { provide: OrderService, useValue: { get, history, confirm, hold: vi.fn(), reopen: vi.fn(), cancel: vi.fn() } },
+        {
+          provide: OrderOpsService,
+          useValue: {
+            orderDetail: async () => ({
+              order: detail,
+              timeline: [
+                {
+                  id: 'a1',
+                  orderId: 'o1',
+                  eventType: 'ORDER_CREATED',
+                  actorUserId: 'u1',
+                  metadataJson: null,
+                  createdAt: '2026-12-11T00:00:00Z',
+                },
+              ],
+              openExceptions: [],
+              batchId: null,
+              batchNumber: null,
+              fulfillmentStatus: null,
+            }),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(OrderDetailPage);

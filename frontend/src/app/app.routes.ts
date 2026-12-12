@@ -117,6 +117,21 @@ export const routes: Routes = [
     loadComponent: () => import('./features/orders/order-detail').then((m) => m.OrderDetailPage),
   },
   {
+    path: 'order-ops/batches',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/batch-list').then((m) => m.BatchListPage),
+  },
+  {
+    path: 'order-ops/batches/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/batch-detail').then((m) => m.BatchDetailPage),
+  },
+  {
+    path: 'order-ops/exceptions',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/orders/exception-list').then((m) => m.ExceptionListPage),
+  },
+  {
     path: 'fulfillment',
     canActivate: [authGuard],
     loadComponent: () =>
