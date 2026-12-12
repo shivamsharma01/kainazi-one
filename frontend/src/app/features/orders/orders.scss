@@ -44,9 +44,17 @@
   color: var(--danger);
 }
 
+.filter-draft-note {
+  margin: var(--space-2) 0 0;
+}
+
 @media (max-width: 960px) {
   .item-row {
     grid-template-columns: 1fr;
+  }
+
+  .data-table .col-secondary {
+    display: none;
   }
 }
 

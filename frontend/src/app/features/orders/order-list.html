@@ -112,8 +112,13 @@
       </button>
     </div>
 
+    @if (filtersDirty()) {
+      <p class="muted filter-draft-note" role="status">
+        Filter drafts are not applied yet — click Apply filters to refresh results.
+      </p>
+    }
     @if (activeFilterChips().length) {
-      <div class="filter-chips" aria-label="Active filters">
+      <div class="filter-chips" aria-label="Applied filters">
         @for (chip of activeFilterChips(); track chip.key) {
           <span class="chip">{{ chip.label }}</span>
         }
@@ -161,9 +166,14 @@
     </section>
   }
 
-  @if (preview(); as items) {
+  @if (previewError()) {
+    <app-alert tone="danger" role="alert">{{ previewError() }}</app-alert>
+  }
+
+  @if (previewValid() && preview(); as items) {
     <section class="card">
       <h2>Eligibility preview</h2>
+      <p class="muted">Preview is valid for the current selection. Changing selection clears it.</p>
       <ul class="preview-list">
         @for (item of items; track item.orderId) {
           <li [class.ok]="item.eligible" [class.error]="!item.eligible">
@@ -188,6 +198,10 @@
         }
       </ul>
     </section>
+  }
+
+  @if (refreshWarning()) {
+    <app-alert tone="warning" role="status">{{ refreshWarning() }}</app-alert>
   }
 
   @if (error() && page()) {
@@ -219,21 +233,21 @@
                   (change)="toggleAll($any($event.target).checked)"
                 />
               </th>
-              <th>Order</th>
-              <th>Marketplace</th>
-              <th>Warehouse</th>
-              <th class="num">Lines</th>
-              <th>Status</th>
-              <th>Fulfillment</th>
-              <th>SLA</th>
-              <th>Exception</th>
-              <th>Date</th>
+              <th class="col-priority">Order</th>
+              <th class="col-priority">Marketplace</th>
+              <th class="col-secondary">Warehouse</th>
+              <th class="num col-secondary">Lines</th>
+              <th class="col-priority">Status</th>
+              <th class="col-priority">Fulfillment</th>
+              <th class="col-priority">SLA</th>
+              <th class="col-priority">Exception</th>
+              <th class="col-secondary">Date</th>
             </tr>
           </thead>
           <tbody>
             @for (order of result.items; track order.id) {
               <tr>
-                <td>
+                <td class="col-priority">
                   <input
                     type="checkbox"
                     [attr.aria-label]="'Select order ' + order.internalOrderNumber"
@@ -241,36 +255,36 @@
                     (change)="toggle(order.id, $any($event.target).checked)"
                   />
                 </td>
-                <td>
+                <td class="col-priority">
                   <a [routerLink]="['/orders', order.id]">{{ order.internalOrderNumber }}</a>
                   <div class="muted">{{ order.externalOrderId || '—' }}</div>
                 </td>
-                <td>
+                <td class="col-priority">
                   {{ order.channelDisplayName }}
                   <div class="muted">{{ order.channelType || '—' }}</div>
                 </td>
-                <td>{{ order.warehouseName || '—' }}</td>
-                <td class="num">{{ order.itemCount }}</td>
-                <td><app-status-badge [value]="order.status" /></td>
-                <td>
+                <td class="col-secondary">{{ order.warehouseName || '—' }}</td>
+                <td class="num col-secondary">{{ order.itemCount }}</td>
+                <td class="col-priority"><app-status-badge [value]="order.status" /></td>
+                <td class="col-priority">
                   @if (order.fulfillmentStatus) {
                     <app-status-badge [value]="order.fulfillmentStatus" />
                   } @else {
                     —
                   }
                 </td>
-                <td>
+                <td class="col-priority">
                   <app-status-badge [value]="order.slaState || 'NONE'" />
                   <div class="muted">{{ order.slaDeadline || '—' }}</div>
                 </td>
-                <td>
+                <td class="col-priority">
                   @if (order.exceptionOpen) {
                     <app-status-badge value="OPEN" />
                   } @else {
                     —
                   }
                 </td>
-                <td>{{ order.orderDate }}</td>
+                <td class="col-secondary">{{ order.orderDate }}</td>
               </tr>
             }
           </tbody>

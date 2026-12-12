@@ -7,7 +7,7 @@ import { OrderListPage } from './order-list';
 import { OrderService } from './order.service';
 
 describe('OrderListPage', () => {
-  async function setup() {
+  async function setup(options?: { previewFails?: boolean }) {
     const list = vi.fn(async () => ({
       items: [
         {
@@ -35,19 +35,54 @@ describe('OrderListPage', () => {
           createdAt: '2026-01-01T00:00:00Z',
           updatedAt: '2026-01-01T00:00:00Z',
         },
+        {
+          id: 'o2',
+          channelConnectionId: 'c1',
+          channelDisplayName: 'Myntra',
+          channelType: 'MYNTRA',
+          externalOrderId: 'SO-2',
+          internalOrderNumber: 'ORD-2',
+          orderSource: 'CHANNEL',
+          status: 'NEW',
+          orderDate: '2026-01-01T00:00:00Z',
+          customerName: 'Buyer',
+          currency: 'INR',
+          totalAmount: 20,
+          itemCount: 1,
+          warehouseId: 'w1',
+          warehouseName: 'Delhi',
+          fulfillmentStatus: null,
+          slaDeadline: null,
+          slaState: 'NONE',
+          exceptionOpen: true,
+          batchId: null,
+          batchNumber: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
       ],
       page: 0,
       size: 20,
-      totalItems: 1,
+      totalItems: 2,
       totalPages: 1,
     }));
-    const previewBulk = vi.fn(async () => ({
-      items: [{ orderId: 'o1', eligible: true, reason: 'Eligible', status: 'NEW' }],
-      eligibleCount: 1,
-      ineligibleCount: 0,
-    }));
+    const previewBulk = options?.previewFails
+      ? vi.fn(async () => {
+          throw new Error('preview down');
+        })
+      : vi.fn(async () => ({
+          items: [
+            { orderId: 'o1', eligible: true, reason: 'Eligible', status: 'NEW' },
+            { orderId: 'o2', eligible: false, reason: 'Not eligible', status: 'NEW' },
+          ],
+          eligibleCount: 1,
+          ineligibleCount: 1,
+        }));
     const bulkAction = vi.fn(async () => ({
-      results: [{ orderId: 'o1', success: true, message: 'OK', status: 'CONFIRMED' }],
+      results: [
+        { orderId: 'o1', success: true, message: 'OK', status: 'CONFIRMED' },
+        { orderId: 'o2', success: false, message: 'Blocked', status: 'NEW' },
+      ],
     }));
 
     await TestBed.configureTestingModule({
@@ -103,9 +138,31 @@ describe('OrderListPage', () => {
     await fixture.componentInstance.bulk('CONFIRM');
     expect(previewBulk).toHaveBeenCalled();
     expect(bulkAction).toHaveBeenCalled();
+    expect(fixture.componentInstance.bulkResults()?.some((r) => !r.success)).toBe(true);
   });
 
-  it('collapses more filters and resets applied filters', async () => {
+  it('does not execute when preview fails', async () => {
+    const { fixture, bulkAction } = await setup({ previewFails: true });
+    fixture.componentInstance.toggle('o1', true);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await fixture.componentInstance.bulk('CONFIRM');
+    expect(bulkAction).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.previewValid()).toBe(false);
+    expect(fixture.componentInstance.previewError()).toBeTruthy();
+  });
+
+  it('invalidates preview when selection changes', async () => {
+    const { fixture } = await setup();
+    fixture.componentInstance.toggle('o1', true);
+    const ok = await fixture.componentInstance.previewAction('CONFIRM');
+    expect(ok).toBe(true);
+    expect(fixture.componentInstance.previewValid()).toBe(true);
+    fixture.componentInstance.toggle('o2', true);
+    expect(fixture.componentInstance.previewValid()).toBe(false);
+    expect(fixture.componentInstance.preview()).toBeNull();
+  });
+
+  it('distinguishes applied filters from drafts', async () => {
     const { fixture, list } = await setup();
     expect(fixture.componentInstance.showMoreFilters()).toBe(false);
     fixture.componentInstance.showMoreFilters.set(true);
@@ -115,6 +172,11 @@ describe('OrderListPage', () => {
     fixture.componentInstance.q = 'SO-1';
     fixture.componentInstance.statusFilter = 'NEW';
     fixture.detectChanges();
+    expect(fixture.componentInstance.filtersDirty()).toBe(true);
+    expect(fixture.componentInstance.activeFilterChips().some((c) => c.key === 'q')).toBe(false);
+
+    await fixture.componentInstance.search();
+    expect(fixture.componentInstance.filtersDirty()).toBe(false);
     expect(fixture.componentInstance.activeFilterChips().some((c) => c.key === 'q')).toBe(true);
 
     await fixture.componentInstance.resetFilters();
@@ -130,5 +192,28 @@ describe('OrderListPage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     await fixture.componentInstance.bulk('CANCEL');
     expect(bulkAction).not.toHaveBeenCalled();
+  });
+
+  it('prevents duplicate preview while busy', async () => {
+    const { fixture, previewBulk } = await setup();
+    fixture.componentInstance.toggle('o1', true);
+    let resolvePreview: () => void = () => undefined;
+    previewBulk.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = () =>
+            resolve({
+              items: [{ orderId: 'o1', eligible: true, reason: 'Eligible', status: 'NEW' }],
+              eligibleCount: 1,
+              ineligibleCount: 0,
+            });
+        }),
+    );
+    const first = fixture.componentInstance.previewAction('CONFIRM');
+    const second = fixture.componentInstance.previewAction('CONFIRM');
+    resolvePreview();
+    const results = await Promise.all([first, second]);
+    expect(previewBulk).toHaveBeenCalledTimes(1);
+    expect(results.filter(Boolean)).toHaveLength(1);
   });
 });

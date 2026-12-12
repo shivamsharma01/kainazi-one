@@ -38,8 +38,11 @@
 
   @if (loading()) {
     <app-loading-block message="Loading movements…" />
-  } @else if (error() && !page()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+  } @else if (error()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="retry()">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
       <app-empty-state title="No movements found." description="Try clearing the filters, or receive stock to create the first movement." />

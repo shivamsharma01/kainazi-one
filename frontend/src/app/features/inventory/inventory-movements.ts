@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { InventoryMovementPage, InventoryMovementType } from './inventory.models';
 import { InventoryService } from './inventory.service';
@@ -57,11 +58,16 @@ export class InventoryMovementsPage implements OnInit {
           20,
         ),
       );
-    } catch {
-      this.error.set('Could not load movement history');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load movement history').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async retry(): Promise<void> {
+    await this.load(0);
   }
 
   async search(): Promise<void> {

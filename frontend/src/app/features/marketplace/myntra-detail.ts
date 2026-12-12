@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { ChannelConnection } from '../channels/channel.models';
 import { ChannelService } from '../channels/channel.service';
@@ -184,15 +185,19 @@ export class MyntraDetailPage implements OnInit {
   }
 
   async submitInventory(): Promise<void> {
+    const eligible = this.selectCompleteInventoryRows();
+    if (eligible === null) {
+      return;
+    }
     await this.run(async () => {
       const result = await this.myntra.updateInventory(
         this.connectionId,
-        this.inventoryItems.filter((item) => item.sku.trim() && item.storeCode.trim()),
+        eligible,
         this.inventoryAsync,
       );
       this.lastResult.set(result);
       await this.refreshPanelData();
-      this.message.set('Inventory update submitted');
+      this.message.set(`Inventory update submitted (${eligible.length} row(s))`);
     }, 'Inventory update failed');
   }
 
@@ -249,17 +254,21 @@ export class MyntraDetailPage implements OnInit {
   }
 
   async submitRtd(): Promise<void> {
+    const eligible = this.selectCompleteRtdLines();
+    if (eligible === null) {
+      return;
+    }
     await this.run(async () => {
       this.lastResult.set(
         await this.myntra.readyToDispatch(
           this.connectionId,
           this.rtdWarehouse,
-          this.rtdLines.filter((line) => line.sellerOrderId.trim() && line.orderLineId.trim()),
+          eligible,
           this.sellerInvoice,
         ),
       );
       await this.refreshPanelData();
-      this.message.set('Ready-to-dispatch submitted');
+      this.message.set(`Ready-to-dispatch submitted (${eligible.length} line(s))`);
     }, 'Ready-to-dispatch failed');
   }
 
@@ -551,7 +560,8 @@ export class MyntraDetailPage implements OnInit {
     };
   }
 
-  private emptyRtdLine(): ReadyToDispatchLineForm {
+  /** Used by tests and the Add line control. */
+  emptyRtdLine(): ReadyToDispatchLineForm {
     return {
       sellerOrderId: '',
       orderLineId: '',
@@ -565,14 +575,97 @@ export class MyntraDetailPage implements OnInit {
     };
   }
 
+  /**
+   * Completely blank rows are ignored. Partially filled rows block submit so no eligible
+   * line is silently dropped while another incomplete row disappears.
+   */
+  selectCompleteRtdLines(): ReadyToDispatchLineForm[] | null {
+    const complete: ReadyToDispatchLineForm[] = [];
+    const partialIndexes: number[] = [];
+    this.rtdLines.forEach((line, index) => {
+      const hasIds = Boolean(line.sellerOrderId.trim() && line.orderLineId.trim());
+      const touched =
+        Boolean(line.sellerOrderId.trim()) ||
+        Boolean(line.orderLineId.trim()) ||
+        Boolean(line.invoiceNumber.trim()) ||
+        Boolean(line.invoiceDate.trim()) ||
+        line.unitTotalAmount != null ||
+        line.taxRate != null ||
+        Boolean(line.taxType.trim() && line.taxType.trim() !== 'GST') ||
+        line.unitTaxAmount != null ||
+        line.unitTaxableAmount != null;
+      if (hasIds) {
+        if (this.sellerInvoice) {
+          const invoiceReady =
+            Boolean(line.invoiceNumber.trim()) &&
+            Boolean(line.invoiceDate.trim()) &&
+            line.unitTotalAmount != null &&
+            line.taxRate != null &&
+            line.unitTaxAmount != null &&
+            line.unitTaxableAmount != null;
+          if (!invoiceReady) {
+            partialIndexes.push(index + 1);
+            return;
+          }
+        }
+        complete.push(line);
+      } else if (touched) {
+        partialIndexes.push(index + 1);
+      }
+    });
+    if (partialIndexes.length) {
+      this.error.set(
+        `RTD line(s) ${partialIndexes.join(', ')} are incomplete. Finish or clear them before submit — partial lines are not dropped silently.`,
+      );
+      return null;
+    }
+    if (!complete.length) {
+      this.error.set('Add at least one complete RTD line (seller order ID and order line ID)');
+      return null;
+    }
+    return complete;
+  }
+
+  selectCompleteInventoryRows(): InventoryItemForm[] | null {
+    const complete: InventoryItemForm[] = [];
+    const partialIndexes: number[] = [];
+    this.inventoryItems.forEach((item, index) => {
+      const hasKeys = Boolean(item.sku.trim() && item.storeCode.trim());
+      const touched =
+        Boolean(item.sku.trim()) ||
+        Boolean(item.storeCode.trim()) ||
+        item.quantity != null ||
+        item.processingSla != null;
+      if (hasKeys) {
+        complete.push(item);
+      } else if (touched) {
+        partialIndexes.push(index + 1);
+      }
+    });
+    if (partialIndexes.length) {
+      this.error.set(
+        `Inventory row(s) ${partialIndexes.join(', ')} are incomplete. Finish or clear them before submit.`,
+      );
+      return null;
+    }
+    if (!complete.length) {
+      this.error.set('Add at least one complete inventory row (SKU and store code)');
+      return null;
+    }
+    return complete;
+  }
+
   private async run(action: () => Promise<void>, failMessage: string): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     this.message.set(null);
     try {
       await action();
-    } catch {
-      this.error.set(failMessage);
+    } catch (error) {
+      this.error.set(parseApiError(error, failMessage).message);
     } finally {
       this.busy.set(false);
     }

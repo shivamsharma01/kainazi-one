@@ -60,6 +60,14 @@ Supported where business rules allow (preview before execute):
 
 Each order (and line where relevant) is validated independently. Mixed eligibility returns eligible, ineligible, and reasons. One failure must not mark the whole selection successful.
 
+**Operational UI (Assignment J):**
+
+- Bulk execution requires a successful preview for the **current** selection. Failed previews clear any prior preview; changing selection or reloading the list invalidates preview. Filter chips show **applied** filters only — unsaved filter drafts are labeled separately and do not authorize bulk scope.
+- Picking **Complete** persists the quantity currently shown in the UI before calling complete (never the previously saved server value alone). Requested, saved picked, remaining, and submit qty are shown distinctly.
+- Package dispatch carrier/AWB drafts are **per package id** — shared form fields must not leak across parcels.
+- Inventory list failures clear the previous page so stale balances cannot be mistaken for the latest filter result; Retry reloads without resetting filters.
+- Myntra RTD ignores only fully blank rows. Partially completed lines block submit so eligible lines are never silently dropped.
+
 Bulk RTD is **not** implemented as a single unvalidated multi-order call; RTD remains line-validated via the Myntra adapter.
 
 ## Batches

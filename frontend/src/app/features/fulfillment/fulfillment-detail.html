@@ -18,6 +18,9 @@
     @if (error()) {
       <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
+    @if (refreshWarning()) {
+      <app-alert tone="warning" role="status">{{ refreshWarning() }}</app-alert>
+    }
     @if (message()) {
       <app-alert tone="success" role="status">{{ message() }}</app-alert>
     }
@@ -61,7 +64,9 @@
           <tr>
             <th>Task</th>
             <th>Requested</th>
-            <th>Picked</th>
+            <th>Saved picked</th>
+            <th>Qty to submit</th>
+            <th>Remaining</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -71,9 +76,18 @@
             <tr>
               <td>{{ task.id }}</td>
               <td>{{ task.requestedQuantity }}</td>
+              <td>{{ task.pickedQuantity }}</td>
               <td>
-                <input [name]="'pick' + task.id" [(ngModel)]="pickQuantities[task.id]" type="number" min="0" />
+                <input
+                  [name]="'pick' + task.id"
+                  [(ngModel)]="pickQuantities[task.id]"
+                  type="number"
+                  min="0"
+                  [attr.max]="task.requestedQuantity"
+                  [attr.aria-label]="'Pick quantity for ' + task.id"
+                />
               </td>
+              <td>{{ remainingPick(task.id) }}</td>
               <td>
                 <app-status-badge [value]="task.status" />
                 @if (task.status === 'SHORT') {
@@ -82,7 +96,9 @@
               </td>
               <td class="actions">
                 <button type="button" class="secondary" [disabled]="busy()" (click)="recordPick(task.id)">Save qty</button>
-                <button type="button" [disabled]="busy()" (click)="completePick(task.id)">Complete</button>
+                <button type="button" [disabled]="busy()" (click)="completePick(task.id)">
+                  Complete ({{ pickQuantities[task.id] || 0 }})
+                </button>
               </td>
             </tr>
           }
@@ -141,9 +157,21 @@
           }
           @if (pkg.status === 'PACKED') {
             <div class="actions">
-              <input name="carrierName" placeholder="Carrier" [(ngModel)]="carrierName" />
-              <input name="trackingNumber" placeholder="Tracking" [(ngModel)]="trackingNumber" />
-              <button type="button" [disabled]="busy()" (click)="dispatch(pkg.id)">Dispatch</button>
+              <input
+                [name]="'carrier-' + pkg.id"
+                placeholder="Carrier"
+                [ngModel]="draftFor(pkg.id).carrierName"
+                (ngModelChange)="draftFor(pkg.id).carrierName = $event"
+                [attr.aria-label]="'Carrier for ' + pkg.packageReference"
+              />
+              <input
+                [name]="'tracking-' + pkg.id"
+                placeholder="Tracking / AWB"
+                [ngModel]="draftFor(pkg.id).trackingNumber"
+                (ngModelChange)="draftFor(pkg.id).trackingNumber = $event"
+                [attr.aria-label]="'Tracking for ' + pkg.packageReference"
+              />
+              <button type="button" [disabled]="busy()" (click)="dispatch(pkg.id)">Dispatch {{ pkg.packageReference }}</button>
             </div>
           }
           @if (pkg.status === 'DISPATCHED') {

@@ -111,12 +111,56 @@ describe('InventoryListPage', () => {
     await fixture.componentInstance.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Could not load inventory balances');
+    expect(fixture.nativeElement.textContent).toContain('Retry');
+  });
+
+  it('does not present stale balances after a failed query', async () => {
+    let failNext = false;
+    const listBalances = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([balance]);
+    });
+    const fixture = await render(listBalances);
+    await fixture.whenStable();
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('TEE-BLK-M');
+
+    failNext = true;
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('TEE-BLK-M');
+    expect(fixture.nativeElement.textContent).toContain('Could not load inventory balances');
+  });
+
+  it('retries a failed inventory query', async () => {
+    let failNext = true;
+    const listBalances = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([balance]);
+    });
+    const fixture = await render(listBalances);
+    await fixture.whenStable();
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+
+    failNext = false;
+    await fixture.componentInstance.retry();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('TEE-BLK-M');
+    expect(listBalances.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it('shows empty state when there are no balances', async () => {
     const fixture = await render(async () => pageOf([]));
     await fixture.componentInstance.load();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No inventory balances found.');
+    expect(fixture.nativeElement.textContent).toContain('No inventory balances for these filters.');
   });
 });

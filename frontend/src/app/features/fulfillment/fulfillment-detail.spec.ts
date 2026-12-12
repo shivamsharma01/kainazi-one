@@ -127,6 +127,81 @@ describe('FulfillmentDetailPage', () => {
     expect(pick).toHaveBeenCalledWith('pt1', 1);
   });
 
+  it('persists the edited quantity before completing a pick', async () => {
+    pick.mockResolvedValue({ ...detail.pickTasks[0], pickedQuantity: 2 });
+    completePick.mockResolvedValue({ ...detail.pickTasks[0], pickedQuantity: 2, status: 'COMPLETED' });
+    const fixture = await render();
+    fixture.componentInstance.pickQuantities['pt1'] = '2';
+    await fixture.componentInstance.completePick('pt1');
+    expect(pick).toHaveBeenCalledWith('pt1', 2);
+    expect(completePick).toHaveBeenCalledWith('pt1');
+    expect(fixture.componentInstance.message()).toContain('2');
+  });
+
+  it('rejects invalid pick quantities and does not complete', async () => {
+    const fixture = await render();
+    fixture.componentInstance.pickQuantities['pt1'] = '-1';
+    await fixture.componentInstance.completePick('pt1');
+    expect(pick).not.toHaveBeenCalled();
+    expect(completePick).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.error()).toContain('valid picked quantity');
+  });
+
+  it('prevents duplicate completion while busy', async () => {
+    let resolvePick: () => void = () => undefined;
+    pick.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePick = () => resolve({ ...detail.pickTasks[0], pickedQuantity: 2 });
+        }),
+    );
+    completePick.mockResolvedValue({ ...detail.pickTasks[0], pickedQuantity: 2, status: 'COMPLETED' });
+    const fixture = await render();
+    fixture.componentInstance.pickQuantities['pt1'] = '2';
+    const first = fixture.componentInstance.completePick('pt1');
+    const second = fixture.componentInstance.completePick('pt1');
+    resolvePick();
+    await Promise.all([first, second]);
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(completePick).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps independent tracking drafts per package', async () => {
+    get.mockResolvedValue({
+      ...detail,
+      packages: [
+        detail.packages[0],
+        {
+          ...detail.packages[0],
+          id: 'p2',
+          packageReference: 'BOX-2',
+        },
+      ],
+    });
+    const fixture = await render();
+    fixture.componentInstance.draftFor('p1').carrierName = 'Delhivery';
+    fixture.componentInstance.draftFor('p1').trackingNumber = 'AWB-1';
+    fixture.componentInstance.draftFor('p2').carrierName = 'Bluedart';
+    fixture.componentInstance.draftFor('p2').trackingNumber = 'AWB-2';
+    expect(fixture.componentInstance.draftFor('p1').trackingNumber).toBe('AWB-1');
+    expect(fixture.componentInstance.draftFor('p2').trackingNumber).toBe('AWB-2');
+
+    dispatch.mockResolvedValue({
+      id: 'sh1',
+      fulfillmentId: 'f1',
+      packageId: 'p1',
+      shipmentReference: 'SHP-1',
+      carrierName: 'Delhivery',
+      trackingNumber: 'AWB-1',
+      status: 'DISPATCHED',
+      dispatchedAt: '',
+      createdAt: '',
+    });
+    await fixture.componentInstance.dispatch('p1');
+    expect(dispatch).toHaveBeenCalledWith('p1', 'Delhivery', 'AWB-1');
+    expect(fixture.componentInstance.draftFor('p2').trackingNumber).toBe('AWB-2');
+  });
+
   it('dispatches a packed package', async () => {
     dispatch.mockResolvedValue({
       id: 'sh1',
@@ -145,10 +220,13 @@ describe('FulfillmentDetailPage', () => {
     expect(fixture.componentInstance.message()).toContain('SHP-1');
   });
 
-  it('shows dispatch errors', async () => {
-    dispatch.mockRejectedValue(new HttpErrorResponse({ error: { error: 'Package has already been dispatched' }, status: 409 }));
+  it('shows dispatch errors without success', async () => {
+    dispatch.mockRejectedValue(
+      new HttpErrorResponse({ error: { error: 'Package has already been dispatched' }, status: 409 }),
+    );
     const fixture = await render();
     await fixture.componentInstance.dispatch('p1');
     expect(fixture.componentInstance.error()).toBe('Package has already been dispatched');
+    expect(fixture.componentInstance.message()).toBeNull();
   });
 });

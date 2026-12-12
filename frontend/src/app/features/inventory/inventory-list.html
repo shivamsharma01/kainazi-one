@@ -22,15 +22,22 @@
     <button type="submit">Filter</button>
   </form>
 
+  @if (!loading() && !error() && page()) {
+    <p class="muted" role="status">Applied: {{ appliedFilterLabel() }}</p>
+  }
+
   @if (loading()) {
     <app-loading-block message="Loading inventory…" />
-  } @else if (error() && !page()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+  } @else if (error()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="retry()">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
       <app-empty-state
-        title="No inventory balances found."
-        description="Receive stock into a warehouse to see on-hand quantities here."
+        title="No inventory balances for these filters."
+        description="Receive stock into a warehouse, or clear filters to broaden the search."
         actionLabel="Receive stock"
         actionLink="/inventory/receive"
       />

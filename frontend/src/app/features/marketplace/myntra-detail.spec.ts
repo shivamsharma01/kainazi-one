@@ -216,6 +216,110 @@ describe('MyntraDetailPage', () => {
     expect(myntra.updateInventory).toHaveBeenCalled();
   });
 
+  it('preserves multiple complete RTD lines and ignores blank rows only', async () => {
+    const { page, myntra } = await setup();
+    myntra.readyToDispatch.mockResolvedValue({
+      syncOperationId: 's-rtd',
+      syncStatus: 'SUCCEEDED',
+      httpStatus: 200,
+      body: {},
+      rawText: '{}',
+      notes: [],
+    });
+    page.rtdWarehouse = 'WH1';
+    page.rtdLines = [
+      {
+        sellerOrderId: 'SO-1',
+        orderLineId: 'L1',
+        invoiceNumber: '',
+        invoiceDate: '',
+        unitTotalAmount: null,
+        taxRate: null,
+        taxType: 'GST',
+        unitTaxAmount: null,
+        unitTaxableAmount: null,
+      },
+      {
+        sellerOrderId: 'SO-1',
+        orderLineId: 'L2',
+        invoiceNumber: '',
+        invoiceDate: '',
+        unitTotalAmount: null,
+        taxRate: null,
+        taxType: 'GST',
+        unitTaxAmount: null,
+        unitTaxableAmount: null,
+      },
+      page.emptyRtdLine(),
+    ];
+    await page.submitRtd();
+    expect(myntra.readyToDispatch).toHaveBeenCalledWith(
+      'c1',
+      'WH1',
+      expect.arrayContaining([
+        expect.objectContaining({ orderLineId: 'L1' }),
+        expect.objectContaining({ orderLineId: 'L2' }),
+      ]),
+      false,
+    );
+    expect(myntra.readyToDispatch.mock.calls[0][2]).toHaveLength(2);
+    expect(page.message()).toContain('2 line');
+  });
+
+  it('blocks submit when a second RTD line is only partially filled', async () => {
+    const { page, myntra } = await setup();
+    page.rtdWarehouse = 'WH1';
+    page.rtdLines = [
+      {
+        sellerOrderId: 'SO-1',
+        orderLineId: 'L1',
+        invoiceNumber: '',
+        invoiceDate: '',
+        unitTotalAmount: null,
+        taxRate: null,
+        taxType: 'GST',
+        unitTaxAmount: null,
+        unitTaxableAmount: null,
+      },
+      {
+        sellerOrderId: 'SO-2',
+        orderLineId: '',
+        invoiceNumber: '',
+        invoiceDate: '',
+        unitTotalAmount: null,
+        taxRate: null,
+        taxType: 'GST',
+        unitTaxAmount: null,
+        unitTaxableAmount: null,
+      },
+    ];
+    await page.submitRtd();
+    expect(myntra.readyToDispatch).not.toHaveBeenCalled();
+    expect(page.error()).toContain('incomplete');
+  });
+
+  it('does not show success when RTD booking fails', async () => {
+    const { page, myntra } = await setup();
+    myntra.readyToDispatch.mockRejectedValue(new Error('RTD rejected'));
+    page.rtdWarehouse = 'WH1';
+    page.rtdLines = [
+      {
+        sellerOrderId: 'SO-1',
+        orderLineId: 'L1',
+        invoiceNumber: '',
+        invoiceDate: '',
+        unitTotalAmount: null,
+        taxRate: null,
+        taxType: 'GST',
+        unitTaxAmount: null,
+        unitTaxableAmount: null,
+      },
+    ];
+    await page.submitRtd();
+    expect(page.message()).toBeNull();
+    expect(page.error()).toBeTruthy();
+  });
+
   it('exposes Mockify console only for MOCKIFY environment', async () => {
     const mockify = await setup({ environment: 'MOCKIFY' });
     mockify.fixture.detectChanges();

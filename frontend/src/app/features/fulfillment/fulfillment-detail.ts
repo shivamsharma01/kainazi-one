@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { FulfillmentDetail, StatusHistoryEntry } from './fulfillment.models';
 import { FulfillmentService } from './fulfillment.service';
@@ -21,14 +21,16 @@ export class FulfillmentDetailPage implements OnInit {
   packageItemId = '';
   packageItemQty = '1';
   selectedPackageId = '';
-  carrierName = '';
-  trackingNumber = '';
+  /** Per-package dispatch drafts — never shared across parcels. */
+  packageDispatchDrafts: Record<string, { carrierName: string; trackingNumber: string }> = {};
   readonly detail = signal<FulfillmentDetail | null>(null);
   readonly history = signal<StatusHistoryEntry[]>([]);
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
+  /** Mutation succeeded but a follow-up reload failed. */
+  readonly refreshWarning = signal<string | null>(null);
 
   constructor(
     readonly auth: AuthService,
@@ -57,17 +59,31 @@ export class FulfillmentDetailPage implements OnInit {
       this.detail.set(detail);
       this.history.set(await this.fulfillments.history(id));
       for (const task of detail.pickTasks) {
-        this.pickQuantities[task.id] = String(task.pickedQuantity || task.requestedQuantity);
+        if (this.pickQuantities[task.id] === undefined) {
+          this.pickQuantities[task.id] = String(task.pickedQuantity || task.requestedQuantity);
+        }
+      }
+      for (const pkg of detail.packages) {
+        if (!this.packageDispatchDrafts[pkg.id]) {
+          this.packageDispatchDrafts[pkg.id] = { carrierName: '', trackingNumber: '' };
+        }
       }
       if (!this.selectedPackageId && detail.packages.length) {
         this.selectedPackageId = detail.packages[0].id;
       }
-    } catch {
-      this.error.set('Could not load fulfillment');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load fulfillment').message);
       this.detail.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  draftFor(packageId: string): { carrierName: string; trackingNumber: string } {
+    if (!this.packageDispatchDrafts[packageId]) {
+      this.packageDispatchDrafts[packageId] = { carrierName: '', trackingNumber: '' };
+    }
+    return this.packageDispatchDrafts[packageId];
   }
 
   filteredTasks() {
@@ -81,28 +97,74 @@ export class FulfillmentDetailPage implements OnInit {
     return detail.pickTasks.filter((task) => task.warehouseId === this.warehouseFilter.trim());
   }
 
+  remainingPick(taskId: string): number {
+    const task = this.detail()?.pickTasks.find((entry) => entry.id === taskId);
+    if (!task) {
+      return 0;
+    }
+    return Math.max(0, task.requestedQuantity - task.pickedQuantity);
+  }
+
   async recordPick(taskId: string): Promise<void> {
-    const quantity = Number(this.pickQuantities[taskId]);
-    if (!Number.isInteger(quantity) || quantity < 0) {
-      this.error.set('Enter a valid picked quantity');
+    const quantity = this.parsePickQuantity(taskId);
+    if (quantity === null) {
       return;
     }
     const task = this.detail()?.pickTasks.find((entry) => entry.id === taskId);
+    if (task && quantity > task.requestedQuantity) {
+      this.error.set(`Picked quantity cannot exceed requested (${task.requestedQuantity})`);
+      return;
+    }
     if (task && quantity < task.requestedQuantity) {
-      if (!confirm(`Short pick: record ${quantity} of ${task.requestedQuantity}? Unpicked reserved stock stays reserved.`)) {
+      if (
+        !confirm(
+          `Short pick: record ${quantity} of ${task.requestedQuantity}? Unpicked reserved stock stays reserved.`,
+        )
+      ) {
         return;
       }
     }
     await this.run(async () => {
       await this.fulfillments.pick(taskId, quantity);
-      this.message.set('Pick quantity saved');
+      this.message.set(`Pick quantity saved: ${quantity}`);
     });
   }
 
+  /**
+   * Persists the currently displayed draft quantity, then completes.
+   * Never completes using only previously saved server state when the UI shows a different value.
+   */
   async completePick(taskId: string): Promise<void> {
+    const quantity = this.parsePickQuantity(taskId);
+    if (quantity === null) {
+      return;
+    }
+    const task = this.detail()?.pickTasks.find((entry) => entry.id === taskId);
+    if (!task) {
+      this.error.set('Pick task not found');
+      return;
+    }
+    if (quantity > task.requestedQuantity) {
+      this.error.set(`Picked quantity cannot exceed requested (${task.requestedQuantity})`);
+      return;
+    }
+    if (quantity < task.requestedQuantity) {
+      if (
+        !confirm(
+          `Complete short pick with ${quantity} of ${task.requestedQuantity}? Unpicked reserved stock stays reserved.`,
+        )
+      ) {
+        return;
+      }
+    }
     await this.run(async () => {
+      await this.fulfillments.pick(taskId, quantity);
       const result = await this.fulfillments.completePick(taskId);
-      this.message.set(result.status === 'SHORT' ? 'Pick completed as short pick' : 'Pick completed');
+      this.message.set(
+        result.status === 'SHORT'
+          ? `Pick completed as short pick (${quantity} of ${task.requestedQuantity})`
+          : `Pick completed (${quantity})`,
+      );
     });
   }
 
@@ -113,6 +175,7 @@ export class FulfillmentDetailPage implements OnInit {
         weightKg: this.weightKg ? Number(this.weightKg) : undefined,
       });
       this.selectedPackageId = created.id;
+      this.packageDispatchDrafts[created.id] = { carrierName: '', trackingNumber: '' };
       this.message.set(`Created package ${created.packageReference}`);
       this.packageReference = '';
       this.weightKg = '';
@@ -143,29 +206,48 @@ export class FulfillmentDetailPage implements OnInit {
   }
 
   async dispatch(packageId: string): Promise<void> {
-    if (!confirm('Dispatch this package? Inventory will be deducted.')) {
+    const draft = this.draftFor(packageId);
+    if (!confirm(`Dispatch package ${packageId}? Inventory will be deducted.`)) {
       return;
     }
     await this.run(async () => {
       const shipment = await this.fulfillments.dispatch(
         packageId,
-        this.carrierName.trim() || undefined,
-        this.trackingNumber.trim() || undefined,
+        draft.carrierName.trim() || undefined,
+        draft.trackingNumber.trim() || undefined,
       );
       this.message.set(`Dispatched as ${shipment.shipmentReference}`);
+      this.packageDispatchDrafts[packageId] = { carrierName: '', trackingNumber: '' };
     });
   }
 
+  private parsePickQuantity(taskId: string): number | null {
+    const raw = this.pickQuantities[taskId];
+    const quantity = Number(raw);
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      this.error.set('Enter a valid picked quantity (whole number, zero or greater)');
+      return null;
+    }
+    return quantity;
+  }
+
   private async run(work: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     this.message.set(null);
+    this.refreshWarning.set(null);
     try {
       await work();
-      await this.reload();
+      try {
+        await this.reload();
+      } catch {
+        this.refreshWarning.set('Action saved, but the screen could not refresh. Use Reload.');
+      }
     } catch (error) {
-      const apiError = error as HttpErrorResponse;
-      this.error.set(apiError.error?.error || 'Fulfillment action failed');
+      this.error.set(parseApiError(error, 'Fulfillment action failed').message);
     } finally {
       this.busy.set(false);
     }

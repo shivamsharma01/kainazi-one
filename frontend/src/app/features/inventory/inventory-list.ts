@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { InventoryBalancePage } from './inventory.models';
 import { InventoryService } from './inventory.service';
@@ -15,6 +16,9 @@ import { Alert, EmptyState, LoadingBlock, PageHeader } from '../../shared';
 export class InventoryListPage implements OnInit {
   skuId = '';
   warehouseId = '';
+  /** Last filters that produced a successful page load. */
+  appliedSkuId = '';
+  appliedWarehouseId = '';
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly page = signal<InventoryBalancePage | null>(null);
@@ -64,6 +68,17 @@ export class InventoryListPage implements OnInit {
     }
   }
 
+  appliedFilterLabel(): string {
+    const parts: string[] = [];
+    if (this.appliedSkuId) {
+      parts.push(`SKU ${this.appliedSkuId}`);
+    }
+    if (this.appliedWarehouseId) {
+      parts.push(`Warehouse ${this.appliedWarehouseId}`);
+    }
+    return parts.length ? parts.join(' · ') : 'No filters';
+  }
+
   async load(page = 0): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
@@ -71,21 +86,28 @@ export class InventoryListPage implements OnInit {
       if (!this.auth.user()) {
         await this.auth.loadMe();
       }
-      this.page.set(
-        await this.inventory.listBalances(
-          {
-            skuId: this.skuId || undefined,
-            warehouseId: this.warehouseId || undefined,
-          },
-          page,
-          20,
-        ),
+      const result = await this.inventory.listBalances(
+        {
+          skuId: this.skuId || undefined,
+          warehouseId: this.warehouseId || undefined,
+        },
+        page,
+        20,
       );
-    } catch {
-      this.error.set('Could not load inventory balances');
+      this.page.set(result);
+      this.appliedSkuId = this.skuId;
+      this.appliedWarehouseId = this.warehouseId;
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load inventory balances').message);
+      // Do not keep previous balances as if they match the latest filters.
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async retry(): Promise<void> {
+    await this.load(0);
   }
 
   async search(): Promise<void> {
