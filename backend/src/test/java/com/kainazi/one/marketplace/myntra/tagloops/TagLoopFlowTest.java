@@ -137,15 +137,6 @@ class TagLoopFlowTest {
                         .header("Authorization", bearer(seller))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"startTagLoop\":\"MP00010\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rows[0].issueCode").value("PREVIOUSLY_ASSIGNED"));
-        mockMvc.perform(post("/api/marketplace/myntra/connections/" + connectionId + "/tag-loops/jobs/" + job2 + "/generate")
-                        .header("Authorization", bearer(seller)))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/marketplace/myntra/connections/" + connectionId + "/tag-loops/jobs/" + job2 + "/complete")
-                        .header("Authorization", bearer(seller))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"confirmPortalUploadReminder\":true}"))
                 .andExpect(status().isConflict());
     }
 

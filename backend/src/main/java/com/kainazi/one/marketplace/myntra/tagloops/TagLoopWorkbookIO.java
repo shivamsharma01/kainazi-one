@@ -249,7 +249,12 @@ public class TagLoopWorkbookIO {
         if (cell == null) {
             return "";
         }
-        return FORMATTER.formatCellValue(cell).trim();
+        // Keep identifiers as strings for JSON/JS safety; normalize Excel numeric displays (e.g. 123.0 → 123).
+        String raw = FORMATTER.formatCellValue(cell).trim();
+        if (raw.matches("^-?\\d+\\.0$")) {
+            return raw.substring(0, raw.length() - 2);
+        }
+        return raw;
     }
 
     private static String blankToNull(String value) {

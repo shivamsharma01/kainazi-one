@@ -464,6 +464,19 @@ The `marketplace` package reuses `channel_connections` as marketplace seller acc
 | Tag Loops workbook | Package `marketplace.myntra.tagloops`; API under `/api/marketplace/myntra/connections/{id}/tag-loops/...`; UI `/marketplace/myntra/:connectionId/tag-loops`. Portal upload of the finished file remains manual. |
 | Frontend | `/marketplace`, `/marketplace/myntra`, `/marketplace/myntra/:connectionId`, Tag Loops route above |
 
+#### Tag Loop concurrency and integrity
+
+| Concern | Strategy |
+| --- | --- |
+| Job mutations | Tenant-scoped `SELECT … FOR UPDATE` on `myntra_tag_loop_jobs` for import/template/assign/generate/reupload/complete. |
+| Completed jobs | Terminal: no reopen, reupload, source reload, or second complete (HTTP 409). |
+| Assignment reservation | Hard conflict at assign if value already reserved; defensive re-check at generate/complete; unique `(tenant, connection, value)`. |
+| Failed reupload | Keeps prior status (usually `GENERATED`) with `reuploadMatch=false`; completion rejected until a matching reupload. |
+| Workbook download | Only when status is `GENERATED` / `REUPLOAD_VALIDATED` / `COMPLETED` and a current storage key exists; reassignment clears generated artifacts. |
+| Source reimport | Flush/clear delete of rows then insert; avoids transient unique violations on `(job_id, source_row_number)`. |
+| Overrides | Request overrides > persisted `sellerEdited` > sequence from `startTagLoop`. |
+| `FAILED` / `EXCLUDED` | Present in schema; unused by current APIs (documented, not invented workflows). |
+
 ### Deployment requirements
 
 - Set unique `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` (each at least 32 bytes). Do not reuse local development placeholders. Prefer `SPRING_PROFILES_ACTIVE=prod`.
@@ -568,6 +581,7 @@ Package `orderops` adds seller operational surfaces on top of `order` / `fulfill
 - Backend unit and integration tests cover inventory consume/restock, fulfillment, returns, shipping, marketplace foundation, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V15**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
+- Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.
 - Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
 - Docker must be running for the backend integration test.
 

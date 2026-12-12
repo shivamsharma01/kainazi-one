@@ -286,7 +286,33 @@ the sheet back to the portal.
 * sellers may edit any proposed cell before generation;
 * contiguity warnings are shown when edits break the sequence (portal bulk upload has been *observed* to prefer
   contiguous serials — that observation is not a verified contract);
-* on job completion, values are reserved per connection to block accidental reuse.
+* on job completion, values are reserved per connection to block accidental reuse;
+* **availability is checked at assign** (HTTP 409 if already reserved) and re-checked at generate/complete; the unique
+  index on `(tenant, connection, tag_loop_value)` is the final guard.
+
+### Assignment precedence
+
+1. Explicit `rowOverrides` in the assign request (authoritative).
+2. Persisted `sellerEdited` assigned values from a prior assign (seller override).
+3. Sequence proposed from the job-level `startTagLoop`.
+
+Previously generated values with `sellerEdited=false` are **not** sticky; changing the start regenerates them.
+Reassignment clears the current generated/reupload workbook artifacts so download cannot return a stale sheet.
+
+### Job lifecycle and locking
+
+Statuses: `CREATED → SOURCE_LOADED → TEMPLATE_READY → RECONCILED → ASSIGNED → GENERATED → REUPLOAD_VALIDATED → COMPLETED`.
+`COMPLETED` and `FAILED` are terminal (no reopen). Schema also has row `EXCLUDED` and job `FAILED`; current APIs do
+not transition into them — reserved for a future explicit workflow.
+
+Mutating operations take a tenant-scoped `SELECT … FOR UPDATE` on the job row for the duration of the transaction
+(same pattern as order lifecycle). Soft `processing_lock_*` columns remain for observability but are not the
+cross-request lock.
+
+Failed reupload validation stores `reuploadMatch=false` and **does not** advance to `REUPLOAD_VALIDATED`; completion
+is blocked until a matching reupload succeeds (or the seller regenerates after a fresh assign). Corrected source
+reimport replaces rows via a flush/clear delete then insert so `(job_id, source_row_number)` uniqueness is preserved.
+Pack Log ID is always a JSON/API **string**.
 
 Package: `com.kainazi.one.marketplace.myntra.tagloops`. Routes under
 `/api/marketplace/myntra/connections/{id}/tag-loops/...`. UI: `/marketplace/myntra/:connectionId/tag-loops`.
@@ -297,8 +323,9 @@ Flyway **V13**. Workbook bytes use existing `LabelStorage`. Sync type `TAG_LOOP_
 * **400 missing columns** — headers must include Pack Log ID + SKU Code (source) and also Tag Loop (template); aliases
   are documented in `TagLoopColumnMapper`.
 * **400 only .xlsx** — legacy `.xls` is refused.
-* **409 previously assigned** — complete reserved that Tag Loop for the connection; start a new roll range.
-* **409 job locked** — another request is processing the same job (short TTL lock).
+* **409 already reserved** — assign/generate/complete when the Tag Loop value is already reserved for the connection.
+* **409 job closed / already completed** — completed jobs cannot be reopened, reuploaded, or completed again.
+* **409 reupload validation failed** — complete is blocked until a matching workbook is reuploaded.
 
 ## 12. Frontend
 

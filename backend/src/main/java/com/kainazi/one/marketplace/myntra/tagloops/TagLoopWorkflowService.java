@@ -22,7 +22,6 @@ import com.kainazi.one.shipping.storage.LabelStorage;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -41,7 +41,6 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class TagLoopWorkflowService {
 
-    private static final Duration LOCK_TTL = Duration.ofMinutes(5);
     private static final long MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
     private final ChannelConnectionService channels;
@@ -109,151 +108,143 @@ public class TagLoopWorkflowService {
 
     @Transactional
     public JobView importSource(UUID connectionId, UUID jobId, String filename, byte[] bytes) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        // Job-row FOR UPDATE serializes concurrent import/assign/complete on this job.
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
         assertMutable(job);
         validateUpload(bytes, filename);
-        UUID lock = acquireLock(job);
-        try {
-            ParsedSource parsed = workbooks.parseSource(bytes);
-            String checksum = sha256(bytes);
-            String storageKey = "tagloop-src-" + job.getId().toString().replace("-", "") + ".xlsx";
-            storage.store(job.getTenantId(), storageKey, bytes);
-            Instant now = Instant.now();
-            rows.deleteByTenantIdAndJobId(job.getTenantId(), job.getId());
-            List<TagLoopRow> created = new ArrayList<>();
-            Set<String> seenPackLogs = new HashSet<>();
-            for (SourceRow source : parsed.rows()) {
-                TagLoopRow row = new TagLoopRow(
-                        UUID.randomUUID(),
-                        job.getTenantId(),
-                        job.getId(),
-                        source.excelRowNumber(),
-                        source.packLogId(),
-                        source.skuCode(),
-                        TagLoopRowStatus.PENDING,
-                        null,
-                        null,
-                        writeJson(source.cells()),
-                        now);
-                if (source.packLogId() == null || source.packLogId().isBlank()) {
-                    row.markRejected("BLANK_PACK_LOG_ID", "Pack Log ID is blank", now);
-                } else if (!seenPackLogs.add(source.packLogId())) {
-                    row.markRejected("DUPLICATE_PACK_LOG_ID", "Duplicate Pack Log ID in source file", now);
-                } else if (source.skuCode() == null || source.skuCode().isBlank()) {
-                    row.markRejected("BLANK_SKU", "SKU Code is blank", now);
-                } else if (!sequences.looksLikeSku(source.skuCode())) {
-                    row.markRejected("INVALID_SKU", "SKU Code format is not accepted", now);
-                } else {
-                    row.markEligible(now);
-                }
-                created.add(row);
-            }
-            rows.saveAll(created);
-            job.applySource(
-                    safeName(filename),
-                    checksum,
-                    bytes.length,
-                    storageKey,
-                    parsed.sheetName(),
-                    parsed.layout().headerRowIndex(),
-                    parsed.layout().packLogCol(),
-                    parsed.layout().skuCol(),
-                    created.size(),
+        ParsedSource parsed = workbooks.parseSource(bytes);
+        String checksum = sha256(bytes);
+        String storageKey = "tagloop-src-" + job.getId().toString().replace("-", "") + ".xlsx";
+        storage.store(job.getTenantId(), storageKey, bytes);
+        Instant now = Instant.now();
+        // Flush+clear delete avoids unique (job_id, source_row_number) clashes on reimport.
+        rows.deleteAllForJob(job.getTenantId(), job.getId());
+        List<TagLoopRow> created = new ArrayList<>();
+        Set<String> seenPackLogs = new HashSet<>();
+        for (SourceRow source : parsed.rows()) {
+            TagLoopRow row = new TagLoopRow(
+                    UUID.randomUUID(),
+                    job.getTenantId(),
+                    job.getId(),
+                    source.excelRowNumber(),
+                    source.packLogId(),
+                    source.skuCode(),
+                    TagLoopRowStatus.PENDING,
+                    null,
+                    null,
+                    writeJson(source.cells()),
                     now);
-            if (job.getTemplateId() != null) {
-                reconcile(job, created, now);
+            if (source.packLogId() == null || source.packLogId().isBlank()) {
+                row.markRejected("BLANK_PACK_LOG_ID", "Pack Log ID is blank", now);
+            } else if (!seenPackLogs.add(source.packLogId())) {
+                row.markRejected("DUPLICATE_PACK_LOG_ID", "Duplicate Pack Log ID in source file", now);
+            } else if (source.skuCode() == null || source.skuCode().isBlank()) {
+                row.markRejected("BLANK_SKU", "SKU Code is blank", now);
+            } else if (!sequences.looksLikeSku(source.skuCode())) {
+                row.markRejected("INVALID_SKU", "SKU Code format is not accepted", now);
+            } else {
+                row.markEligible(now);
             }
-            jobs.save(job);
-            audit(
-                    job,
-                    "SOURCE_IMPORTED",
-                    Map.of(
-                            "filename", safeName(filename),
-                            "checksum", checksum,
-                            "rows", created.size(),
-                            "priorImportsWithSameChecksum",
-                            jobs.findByTenantIdAndChannelConnectionIdAndSourceChecksum(
-                                            job.getTenantId(), job.getChannelConnectionId(), checksum)
-                                    .size()));
-            return fullView(job);
-        } finally {
-            releaseLock(job, lock);
+            created.add(row);
         }
+        rows.saveAll(created);
+        job.applySource(
+                safeName(filename),
+                checksum,
+                bytes.length,
+                storageKey,
+                parsed.sheetName(),
+                parsed.layout().headerRowIndex(),
+                parsed.layout().packLogCol(),
+                parsed.layout().skuCol(),
+                created.size(),
+                now);
+        if (job.getTemplateId() != null) {
+            reconcile(job, created, now);
+        }
+        jobs.save(job);
+        audit(
+                job,
+                "SOURCE_IMPORTED",
+                Map.of(
+                        "filename", safeName(filename),
+                        "checksum", checksum,
+                        "rows", created.size(),
+                        "priorImportsWithSameChecksum",
+                        jobs.findByTenantIdAndChannelConnectionIdAndSourceChecksum(
+                                        job.getTenantId(), job.getChannelConnectionId(), checksum)
+                                .size()));
+        return fullView(job);
     }
 
     @Transactional
     public JobView uploadTemplate(UUID connectionId, UUID jobId, String filename, byte[] bytes) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
         assertMutable(job);
         validateUpload(bytes, filename);
-        UUID lock = acquireLock(job);
-        try {
-            ParsedTemplate parsed = workbooks.parseTemplate(bytes);
-            String checksum = sha256(bytes);
-            Instant now = Instant.now();
-            TagLoopTemplate existing = templates
-                    .findByTenantIdAndChannelConnectionIdAndContentChecksum(
-                            job.getTenantId(), job.getChannelConnectionId(), checksum)
-                    .orElse(null);
-            TagLoopTemplate template;
-            if (existing != null) {
-                template = existing;
-            } else {
-                for (TagLoopTemplate active :
-                        templates.findByTenantIdAndChannelConnectionIdAndActiveTrueOrderByCreatedAtDesc(
-                                job.getTenantId(), job.getChannelConnectionId())) {
-                    if (!active.getHeaderFingerprint().equals(parsed.layout().fingerprint())) {
-                        active.deactivate();
-                        templates.save(active);
-                    }
+        ParsedTemplate parsed = workbooks.parseTemplate(bytes);
+        String checksum = sha256(bytes);
+        Instant now = Instant.now();
+        TagLoopTemplate existing = templates
+                .findByTenantIdAndChannelConnectionIdAndContentChecksum(
+                        job.getTenantId(), job.getChannelConnectionId(), checksum)
+                .orElse(null);
+        TagLoopTemplate template;
+        if (existing != null) {
+            template = existing;
+        } else {
+            for (TagLoopTemplate active :
+                    templates.findByTenantIdAndChannelConnectionIdAndActiveTrueOrderByCreatedAtDesc(
+                            job.getTenantId(), job.getChannelConnectionId())) {
+                if (!active.getHeaderFingerprint().equals(parsed.layout().fingerprint())) {
+                    active.deactivate();
+                    templates.save(active);
                 }
-                String storageKey = "tagloop-tpl-" + UUID.randomUUID().toString().replace("-", "") + ".xlsx";
-                storage.store(job.getTenantId(), storageKey, bytes);
-                template = new TagLoopTemplate(
-                        UUID.randomUUID(),
-                        job.getTenantId(),
-                        job.getChannelConnectionId(),
-                        safeName(filename),
-                        checksum,
-                        bytes.length,
-                        storageKey,
-                        parsed.layout().fingerprint(),
-                        parsed.sheetName(),
-                        parsed.layout().headerRowIndex(),
-                        parsed.layout().packLogCol(),
-                        parsed.layout().skuCol(),
-                        parsed.layout().tagLoopCol(),
-                        TenantContext.userId(),
-                        now);
-                templates.save(template);
             }
-            if (job.getTemplateHeaderFingerprint() != null
-                    && !job.getTemplateHeaderFingerprint().equals(template.getHeaderFingerprint())) {
-                audit(
-                        job,
-                        "TEMPLATE_HEADERS_CHANGED",
-                        Map.of(
-                                "previousFingerprint", job.getTemplateHeaderFingerprint(),
-                                "newFingerprint", template.getHeaderFingerprint()));
-            }
-            job.applyTemplate(template.getId(), template.getContentChecksum(), template.getHeaderFingerprint(), now);
-            List<TagLoopRow> jobRows = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId());
-            if (!jobRows.isEmpty()) {
-                reconcile(job, jobRows, now);
-            }
-            jobs.save(job);
+            String storageKey = "tagloop-tpl-" + UUID.randomUUID().toString().replace("-", "") + ".xlsx";
+            storage.store(job.getTenantId(), storageKey, bytes);
+            template = new TagLoopTemplate(
+                    UUID.randomUUID(),
+                    job.getTenantId(),
+                    job.getChannelConnectionId(),
+                    safeName(filename),
+                    checksum,
+                    bytes.length,
+                    storageKey,
+                    parsed.layout().fingerprint(),
+                    parsed.sheetName(),
+                    parsed.layout().headerRowIndex(),
+                    parsed.layout().packLogCol(),
+                    parsed.layout().skuCol(),
+                    parsed.layout().tagLoopCol(),
+                    TenantContext.userId(),
+                    now);
+            templates.save(template);
+        }
+        if (job.getTemplateHeaderFingerprint() != null
+                && !job.getTemplateHeaderFingerprint().equals(template.getHeaderFingerprint())) {
             audit(
                     job,
-                    "TEMPLATE_UPLOADED",
+                    "TEMPLATE_HEADERS_CHANGED",
                     Map.of(
-                            "templateId", template.getId().toString(),
-                            "checksum", checksum,
-                            "headerFingerprint", template.getHeaderFingerprint(),
-                            "reused", existing != null));
-            return fullView(job);
-        } finally {
-            releaseLock(job, lock);
+                            "previousFingerprint", job.getTemplateHeaderFingerprint(),
+                            "newFingerprint", template.getHeaderFingerprint()));
         }
+        job.applyTemplate(template.getId(), template.getContentChecksum(), template.getHeaderFingerprint(), now);
+        List<TagLoopRow> jobRows = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId());
+        if (!jobRows.isEmpty()) {
+            reconcile(job, jobRows, now);
+        }
+        jobs.save(job);
+        audit(
+                job,
+                "TEMPLATE_UPLOADED",
+                Map.of(
+                        "templateId", template.getId().toString(),
+                        "checksum", checksum,
+                        "headerFingerprint", template.getHeaderFingerprint(),
+                        "reused", existing != null));
+        return fullView(job);
     }
 
     @Transactional(readOnly = true)
@@ -269,7 +260,7 @@ public class TagLoopWorkflowService {
 
     @Transactional
     public JobView selectTemplate(UUID connectionId, UUID jobId, UUID templateId) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
         assertMutable(job);
         TagLoopTemplate template = templates
                 .findByIdAndTenantIdAndChannelConnectionId(templateId, job.getTenantId(), job.getChannelConnectionId())
@@ -288,73 +279,86 @@ public class TagLoopWorkflowService {
         return fullView(job);
     }
 
+    /**
+     * Assignment precedence:
+     * <ol>
+     *   <li>Explicit {@code rowOverrides} in the request (authoritative).</li>
+     *   <li>Persisted {@code sellerEdited} assigned values (seller override from a prior assign).</li>
+     *   <li>Sequence proposed from the job-level {@code startTagLoop}.</li>
+     * </ol>
+     * Previously generated values with {@code sellerEdited=false} are not sticky; changing the start
+     * value regenerates them.
+     */
     @Transactional
     public JobView assign(UUID connectionId, UUID jobId, AssignRequest request) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
         if (job.getStatus() != TagLoopJobStatus.RECONCILED
                 && job.getStatus() != TagLoopJobStatus.ASSIGNED
                 && job.getStatus() != TagLoopJobStatus.GENERATED
                 && job.getStatus() != TagLoopJobStatus.REUPLOAD_VALIDATED) {
             throw new ApiException(409, "Reconcile source and template before assigning Tag Loops");
         }
-        UUID lock = acquireLock(job);
-        try {
-            Instant now = Instant.now();
-            List<TagLoopRow> jobRows = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId());
-            List<TagLoopRow> eligible = jobRows.stream()
-                    .filter(r -> r.getRowStatus() == TagLoopRowStatus.ELIGIBLE
-                            || r.getRowStatus() == TagLoopRowStatus.WARNING
-                            || r.getRowStatus() == TagLoopRowStatus.ASSIGNED)
-                    .toList();
-            if (eligible.isEmpty()) {
-                throw new ApiException(400, "No eligible rows to assign");
-            }
-            List<ProposedAssignment> proposed = sequences.propose(request.startTagLoop(), eligible.size());
-            Map<UUID, String> overrides = new HashMap<>();
-            if (request.rowOverrides() != null) {
-                for (RowAssignment override : request.rowOverrides()) {
-                    overrides.put(override.rowId(), override.tagLoop().trim());
-                }
-            }
-            Set<String> usedInJob = new HashSet<>();
-            List<String> assignedValues = new ArrayList<>();
-            for (int i = 0; i < eligible.size(); i++) {
-                TagLoopRow row = eligible.get(i);
-                String value = overrides.getOrDefault(row.getId(), proposed.get(i).value());
-                boolean edited = overrides.containsKey(row.getId()) && !Objects.equals(value, proposed.get(i).value());
-                if (!usedInJob.add(value)) {
-                    throw new ApiException(409, "Duplicate Tag Loop assignment in this job: " + value);
-                }
-                if (assignments.existsByTenantIdAndChannelConnectionIdAndTagLoopValue(
-                        job.getTenantId(), job.getChannelConnectionId(), value)) {
-                    row.markWarning(
-                            "PREVIOUSLY_ASSIGNED",
-                            "Tag Loop was already used in a completed job for this connection",
-                            now);
-                }
-                row.assign(proposed.get(i).value(), value, edited, now);
-                assignedValues.add(value);
-            }
-            rows.saveAll(eligible);
-            job.applyAssignment(request.startTagLoop().trim(), now);
-            jobs.save(job);
-            audit(
-                    job,
-                    "SEQUENCE_ASSIGNED",
-                    Map.of(
-                            "startTagLoop", request.startTagLoop().trim(),
-                            "rule", TagLoopSequenceService.RULE_SELLER_CONFIRMED_CONSECUTIVE,
-                            "count", assignedValues.size(),
-                            "continuityWarnings", sequences.continuityWarnings(assignedValues)));
-            return fullView(job);
-        } finally {
-            releaseLock(job, lock);
+        Instant now = Instant.now();
+        List<TagLoopRow> jobRows = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId());
+        List<TagLoopRow> eligible = jobRows.stream()
+                .filter(r -> r.getRowStatus() == TagLoopRowStatus.ELIGIBLE
+                        || r.getRowStatus() == TagLoopRowStatus.WARNING
+                        || r.getRowStatus() == TagLoopRowStatus.ASSIGNED)
+                .toList();
+        if (eligible.isEmpty()) {
+            throw new ApiException(400, "No eligible rows to assign");
         }
+        List<ProposedAssignment> proposed = sequences.propose(request.startTagLoop(), eligible.size());
+        Map<UUID, String> overrides = new HashMap<>();
+        if (request.rowOverrides() != null) {
+            for (RowAssignment override : request.rowOverrides()) {
+                overrides.put(override.rowId(), override.tagLoop().trim());
+            }
+        }
+        Set<String> usedInJob = new HashSet<>();
+        List<String> assignedValues = new ArrayList<>();
+        for (int i = 0; i < eligible.size(); i++) {
+            TagLoopRow row = eligible.get(i);
+            String proposedValue = proposed.get(i).value();
+            String value;
+            boolean edited;
+            if (overrides.containsKey(row.getId())) {
+                value = overrides.get(row.getId());
+                edited = !Objects.equals(value, proposedValue);
+            } else if (row.isSellerEdited() && row.getAssignedTagLoop() != null) {
+                value = row.getAssignedTagLoop();
+                edited = true;
+            } else {
+                value = proposedValue;
+                edited = false;
+            }
+            if (!usedInJob.add(value)) {
+                throw new ApiException(409, "Duplicate Tag Loop assignment in this job: " + value);
+            }
+            if (assignments.existsByTenantIdAndChannelConnectionIdAndTagLoopValue(
+                    job.getTenantId(), job.getChannelConnectionId(), value)) {
+                throw new ApiException(409, "Tag Loop already reserved for this connection: " + value);
+            }
+            row.assign(proposedValue, value, edited, now);
+            assignedValues.add(value);
+        }
+        rows.saveAll(eligible);
+        job.applyAssignment(request.startTagLoop().trim(), now);
+        jobs.save(job);
+        audit(
+                job,
+                "SEQUENCE_ASSIGNED",
+                Map.of(
+                        "startTagLoop", request.startTagLoop().trim(),
+                        "rule", TagLoopSequenceService.RULE_SELLER_CONFIRMED_CONSECUTIVE,
+                        "count", assignedValues.size(),
+                        "continuityWarnings", sequences.continuityWarnings(assignedValues)));
+        return fullView(job);
     }
 
     @Transactional
     public JobView generate(UUID connectionId, UUID jobId) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
         if (job.getStatus() != TagLoopJobStatus.ASSIGNED
                 && job.getStatus() != TagLoopJobStatus.GENERATED
                 && job.getStatus() != TagLoopJobStatus.REUPLOAD_VALIDATED) {
@@ -363,73 +367,74 @@ public class TagLoopWorkflowService {
         if (job.getTemplateId() == null) {
             throw new ApiException(409, "Template is required");
         }
-        UUID lock = acquireLock(job);
-        MarketplaceSyncOperation sync = null;
-        try {
-            TagLoopTemplate template = templates
-                    .findByIdAndTenantIdAndChannelConnectionId(
-                            job.getTemplateId(), job.getTenantId(), job.getChannelConnectionId())
-                    .orElseThrow(() -> new ApiException(404, "Template not found"));
-            byte[] templateBytes = storage.load(job.getTenantId(), template.getStorageKey());
-            List<TagLoopRow> assigned = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId())
-                    .stream()
-                    .filter(r -> r.getRowStatus() == TagLoopRowStatus.ASSIGNED
-                            || (r.getRowStatus() == TagLoopRowStatus.WARNING && r.getAssignedTagLoop() != null))
-                    .toList();
-            if (assigned.isEmpty()) {
-                throw new ApiException(400, "No assigned rows to generate");
-            }
-            List<SourceRow> sourceRows = new ArrayList<>();
-            List<String> tags = new ArrayList<>();
-            for (TagLoopRow row : assigned) {
-                Map<String, String> cells = readCells(row.getSourceCellsJson());
-                sourceRows.add(new SourceRow(row.getSourceRowNumber(), row.getPackLogId(), row.getSkuCode(), cells));
-                tags.add(row.getAssignedTagLoop());
-            }
-            ParsedTemplate parsedTemplate = workbooks.parseTemplate(templateBytes);
-            if (!parsedTemplate.layout().fingerprint().equals(template.getHeaderFingerprint())) {
-                throw new ApiException(409, "Stored template headers changed; upload the current official template");
-            }
-            var layout = parsedTemplate.layout();
-
-            ChannelConnection connection = channels.requireOwnedEntity(job.getChannelConnectionId());
-            sync = syncs.begin(
-                    connection,
-                    SyncOperationType.TAG_LOOP_WORKBOOK,
-                    SyncDirection.OUTBOUND,
-                    "tag-loop-generate:" + job.getId(),
-                    job.getId().toString());
-            JobView generatedView = syncs.complete(
-                    sync,
-                    attempt -> {
-                        byte[] generated = workbooks.generateFromTemplate(templateBytes, layout, sourceRows, tags);
-                        String checksum = sha256(generated);
-                        String storageKey = "tagloop-out-" + job.getId().toString().replace("-", "") + ".xlsx";
-                        storage.store(job.getTenantId(), storageKey, generated);
-                        Instant now = Instant.now();
-                        job.applyGenerated(storageKey, checksum, generated.length, now);
-                        jobs.save(job);
-                        audit(
-                                job,
-                                "WORKBOOK_GENERATED",
-                                Map.of(
-                                        "checksum", checksum,
-                                        "byteSize", generated.length,
-                                        "templateChecksum", template.getContentChecksum(),
-                                        "rowCount", assigned.size()));
-                        return fullView(job);
-                    },
-                    view -> "generated rows=" + view.eligibleRowCount() + " checksum=" + view.generatedChecksum());
-            return generatedView;
-        } finally {
-            releaseLock(job, lock);
+        TagLoopTemplate template = templates
+                .findByIdAndTenantIdAndChannelConnectionId(
+                        job.getTemplateId(), job.getTenantId(), job.getChannelConnectionId())
+                .orElseThrow(() -> new ApiException(404, "Template not found"));
+        byte[] templateBytes = storage.load(job.getTenantId(), template.getStorageKey());
+        List<TagLoopRow> assigned = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId())
+                .stream()
+                .filter(r -> r.getRowStatus() == TagLoopRowStatus.ASSIGNED
+                        || (r.getRowStatus() == TagLoopRowStatus.WARNING && r.getAssignedTagLoop() != null))
+                .toList();
+        if (assigned.isEmpty()) {
+            throw new ApiException(400, "No assigned rows to generate");
         }
+        for (TagLoopRow row : assigned) {
+            if (assignments.existsByTenantIdAndChannelConnectionIdAndTagLoopValue(
+                    job.getTenantId(), job.getChannelConnectionId(), row.getAssignedTagLoop())) {
+                throw new ApiException(
+                        409, "Tag Loop already reserved for this connection: " + row.getAssignedTagLoop());
+            }
+        }
+        List<SourceRow> sourceRows = new ArrayList<>();
+        List<String> tags = new ArrayList<>();
+        for (TagLoopRow row : assigned) {
+            Map<String, String> cells = readCells(row.getSourceCellsJson());
+            sourceRows.add(new SourceRow(row.getSourceRowNumber(), row.getPackLogId(), row.getSkuCode(), cells));
+            tags.add(row.getAssignedTagLoop());
+        }
+        ParsedTemplate parsedTemplate = workbooks.parseTemplate(templateBytes);
+        if (!parsedTemplate.layout().fingerprint().equals(template.getHeaderFingerprint())) {
+            throw new ApiException(409, "Stored template headers changed; upload the current official template");
+        }
+        var layout = parsedTemplate.layout();
+
+        ChannelConnection connection = channels.requireOwnedEntity(job.getChannelConnectionId());
+        MarketplaceSyncOperation sync = syncs.begin(
+                connection,
+                SyncOperationType.TAG_LOOP_WORKBOOK,
+                SyncDirection.OUTBOUND,
+                "tag-loop-generate:" + job.getId(),
+                job.getId().toString());
+        return syncs.complete(
+                sync,
+                attempt -> {
+                    byte[] generated = workbooks.generateFromTemplate(templateBytes, layout, sourceRows, tags);
+                    String checksum = sha256(generated);
+                    String storageKey = "tagloop-out-" + job.getId().toString().replace("-", "") + ".xlsx";
+                    storage.store(job.getTenantId(), storageKey, generated);
+                    Instant now = Instant.now();
+                    job.applyGenerated(storageKey, checksum, generated.length, now);
+                    jobs.save(job);
+                    audit(
+                            job,
+                            "WORKBOOK_GENERATED",
+                            Map.of(
+                                    "checksum", checksum,
+                                    "byteSize", generated.length,
+                                    "templateChecksum", template.getContentChecksum(),
+                                    "rowCount", assigned.size()));
+                    return fullView(job);
+                },
+                view -> "generated rows=" + view.eligibleRowCount() + " checksum=" + view.generatedChecksum());
     }
 
     @Transactional(readOnly = true)
     public byte[] downloadGenerated(UUID connectionId, UUID jobId) {
         TagLoopJob job = requireJob(connectionId, jobId);
-        if (job.getGeneratedStorageKey() == null) {
+        if (!TagLoopJobStatusTransitions.canDownloadGenerated(job.getStatus())
+                || job.getGeneratedStorageKey() == null) {
             throw new ApiException(404, "Generated workbook is not available");
         }
         return storage.load(job.getTenantId(), job.getGeneratedStorageKey());
@@ -437,10 +442,11 @@ public class TagLoopWorkflowService {
 
     @Transactional
     public JobView validateReupload(UUID connectionId, UUID jobId, String filename, byte[] bytes) {
-        TagLoopJob job = requireJob(connectionId, jobId);
-        if (job.getStatus() != TagLoopJobStatus.GENERATED
-                && job.getStatus() != TagLoopJobStatus.REUPLOAD_VALIDATED
-                && job.getStatus() != TagLoopJobStatus.COMPLETED) {
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
+        if (TagLoopJobStatusTransitions.isTerminal(job.getStatus())) {
+            throw new ApiException(409, "Completed jobs cannot be reopened for re-upload");
+        }
+        if (job.getStatus() != TagLoopJobStatus.GENERATED && job.getStatus() != TagLoopJobStatus.REUPLOAD_VALIDATED) {
             throw new ApiException(409, "Generate a workbook before validating a re-upload");
         }
         if (job.getTemplateId() == null || job.getGeneratedStorageKey() == null) {
@@ -451,14 +457,6 @@ public class TagLoopWorkflowService {
                 .findByIdAndTenantIdAndChannelConnectionId(
                         job.getTemplateId(), job.getTenantId(), job.getChannelConnectionId())
                 .orElseThrow(() -> new ApiException(404, "Template not found"));
-        var expectedLayout = new TagLoopColumnMapper.ColumnLayout(
-                template.getHeaderRowIndex(),
-                template.getPackLogCol(),
-                template.getSkuCol(),
-                template.getTagLoopCol(),
-                List.of("Pack Log ID", "SKU Code", "Tag Loop"),
-                template.getHeaderFingerprint());
-        // Use fingerprint from stored template; reader re-detects and compares fingerprint.
         List<Map<String, String>> uploaded;
         boolean headersMatch = true;
         List<String> differences = new ArrayList<>();
@@ -492,10 +490,7 @@ public class TagLoopWorkflowService {
             if (!Objects.equals(expected.getPackLogId(), actual.get("packLogId"))
                     || !Objects.equals(expected.getSkuCode(), actual.get("skuCode"))
                     || !Objects.equals(expected.getAssignedTagLoop(), actual.get("tagLoop"))) {
-                differences.add(
-                        "Row "
-                                + (i + 1)
-                                + " differs (packLogId/sku/tagLoop)");
+                differences.add("Row " + (i + 1) + " differs (packLogId/sku/tagLoop)");
             }
         }
         boolean valuesMatch = headersMatch && rowCountMatch && differences.isEmpty();
@@ -503,72 +498,80 @@ public class TagLoopWorkflowService {
         String storageKey = "tagloop-re-" + job.getId().toString().replace("-", "") + ".xlsx";
         storage.store(job.getTenantId(), storageKey, bytes);
         Instant now = Instant.now();
+        // Failed match keeps GENERATED (or prior status) and sets reuploadMatch=false → completion blocked.
         job.applyReupload(storageKey, checksum, valuesMatch, now);
         jobs.save(job);
         audit(
                 job,
-                "REUPLOAD_VALIDATED",
+                valuesMatch ? "REUPLOAD_VALIDATED" : "REUPLOAD_VALIDATION_FAILED",
                 Map.of(
                         "filename", safeName(filename),
                         "checksum", checksum,
                         "match", valuesMatch,
                         "differences", differences));
-        JobView view = fullView(job);
-        // Attach validation summary into audit already; return view as-is.
-        return view;
+        return fullView(job);
     }
 
     @Transactional
     public JobView complete(UUID connectionId, UUID jobId, ConfirmRequest request) {
-        TagLoopJob job = requireJob(connectionId, jobId);
+        TagLoopJob job = requireJobForUpdate(connectionId, jobId);
+        if (job.getStatus() == TagLoopJobStatus.COMPLETED) {
+            throw new ApiException(409, "Job is already completed");
+        }
         if (job.getStatus() != TagLoopJobStatus.GENERATED && job.getStatus() != TagLoopJobStatus.REUPLOAD_VALIDATED) {
             throw new ApiException(409, "Generate (and optionally validate) the workbook before completing");
+        }
+        if (Boolean.FALSE.equals(job.getReuploadMatch())) {
+            throw new ApiException(
+                    409, "Re-upload validation failed; upload a matching workbook before completing");
+        }
+        if (job.getStatus() == TagLoopJobStatus.REUPLOAD_VALIDATED && !Boolean.TRUE.equals(job.getReuploadMatch())) {
+            throw new ApiException(409, "Accepted re-upload version is required before completing");
         }
         if (request == null || !Boolean.TRUE.equals(request.confirmPortalUploadReminder())) {
             throw new ApiException(
                     400, "Confirm that the final Myntra portal upload remains a manual seller action");
         }
-        UUID lock = acquireLock(job);
-        try {
-            Instant now = Instant.now();
-            List<TagLoopRow> assigned = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId())
-                    .stream()
-                    .filter(r -> r.getAssignedTagLoop() != null)
-                    .toList();
-            for (TagLoopRow row : assigned) {
-                if (assignments.existsByTenantIdAndChannelConnectionIdAndTagLoopValue(
-                        job.getTenantId(), job.getChannelConnectionId(), row.getAssignedTagLoop())) {
-                    throw new ApiException(
-                            409,
-                            "Tag Loop already reserved for this connection: " + row.getAssignedTagLoop());
-                }
+        Instant now = Instant.now();
+        List<TagLoopRow> assigned = rows.findByTenantIdAndJobIdOrderBySourceRowNumberAsc(job.getTenantId(), job.getId())
+                .stream()
+                .filter(r -> r.getAssignedTagLoop() != null)
+                .toList();
+        for (TagLoopRow row : assigned) {
+            if (assignments.existsByTenantIdAndChannelConnectionIdAndTagLoopValue(
+                    job.getTenantId(), job.getChannelConnectionId(), row.getAssignedTagLoop())) {
+                throw new ApiException(
+                        409, "Tag Loop already reserved for this connection: " + row.getAssignedTagLoop());
             }
-            List<TagLoopAssignment> toSave = new ArrayList<>();
-            for (TagLoopRow row : assigned) {
-                toSave.add(new TagLoopAssignment(
-                        UUID.randomUUID(),
-                        job.getTenantId(),
-                        job.getChannelConnectionId(),
-                        row.getAssignedTagLoop(),
-                        row.getPackLogId(),
-                        job.getId(),
-                        row.getId(),
-                        now,
-                        TenantContext.userId()));
-            }
-            assignments.saveAll(toSave);
-            job.markCompleted(TenantContext.userId(), now);
-            jobs.save(job);
-            audit(
-                    job,
-                    "JOB_COMPLETED",
-                    Map.of(
-                            "reservedValues", toSave.size(),
-                            "manualPortalUpload", true));
-            return fullView(job);
-        } finally {
-            releaseLock(job, lock);
         }
+        List<TagLoopAssignment> toSave = new ArrayList<>();
+        for (TagLoopRow row : assigned) {
+            toSave.add(new TagLoopAssignment(
+                    UUID.randomUUID(),
+                    job.getTenantId(),
+                    job.getChannelConnectionId(),
+                    row.getAssignedTagLoop(),
+                    row.getPackLogId(),
+                    job.getId(),
+                    row.getId(),
+                    now,
+                    TenantContext.userId()));
+        }
+        try {
+            assignments.saveAll(toSave);
+            jobs.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(409, "One or more Tag Loop values were reserved by another job");
+        }
+        job.markCompleted(TenantContext.userId(), now);
+        jobs.save(job);
+        audit(
+                job,
+                "JOB_COMPLETED",
+                Map.of(
+                        "reservedValues", toSave.size(),
+                        "manualPortalUpload", true));
+        return fullView(job);
     }
 
     private void reconcile(TagLoopJob job, List<TagLoopRow> jobRows, Instant now) {
@@ -629,8 +632,16 @@ public class TagLoopWorkflowService {
                 .orElseThrow(() -> new ApiException(404, "Tag Loop job not found"));
     }
 
+    /** Tenant-scoped pessimistic lock held for the remainder of the mutating transaction. */
+    private TagLoopJob requireJobForUpdate(UUID connectionId, UUID jobId) {
+        requireMyntra(connectionId);
+        return jobs.findByIdAndTenantIdAndChannelConnectionIdForUpdate(
+                        jobId, TenantContext.tenantId(), connectionId)
+                .orElseThrow(() -> new ApiException(404, "Tag Loop job not found"));
+    }
+
     private void assertMutable(TagLoopJob job) {
-        if (job.getStatus() == TagLoopJobStatus.COMPLETED || job.getStatus() == TagLoopJobStatus.FAILED) {
+        if (TagLoopJobStatusTransitions.isTerminal(job.getStatus())) {
             throw new ApiException(409, "Job is closed");
         }
     }
@@ -645,27 +656,6 @@ public class TagLoopWorkflowService {
         String name = filename == null ? "" : filename.toLowerCase();
         if (!name.endsWith(".xlsx")) {
             throw new ApiException(400, "Only .xlsx files are supported");
-        }
-    }
-
-    private UUID acquireLock(TagLoopJob job) {
-        Instant now = Instant.now();
-        if (job.getProcessingLockToken() != null
-                && job.getProcessingLockedAt() != null
-                && job.getProcessingLockedAt().plus(LOCK_TTL).isAfter(now)) {
-            throw new ApiException(409, "Job is being processed by another request");
-        }
-        UUID token = UUID.randomUUID();
-        job.lock(token, now);
-        jobs.save(job);
-        return token;
-    }
-
-    private void releaseLock(TagLoopJob job, UUID token) {
-        TagLoopJob fresh = jobs.findById(job.getId()).orElse(job);
-        if (token.equals(fresh.getProcessingLockToken())) {
-            fresh.unlock(Instant.now());
-            jobs.save(fresh);
         }
     }
 

@@ -292,6 +292,7 @@ public class TagLoopJob {
             int skuCol,
             int sourceRowCount,
             Instant now) {
+        TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.SOURCE_LOADED);
         this.sourceFilename = filename;
         this.sourceChecksum = checksum;
         this.sourceByteSize = byteSize;
@@ -301,19 +302,24 @@ public class TagLoopJob {
         this.sourcePackLogCol = packLogCol;
         this.sourceSkuCol = skuCol;
         this.sourceRowCount = sourceRowCount;
+        this.startTagLoop = null;
+        clearGeneratedArtifacts(now);
         this.status = TagLoopJobStatus.SOURCE_LOADED;
         this.updatedAt = now;
     }
 
     public void applyTemplate(UUID templateId, String checksum, String fingerprint, Instant now) {
+        TagLoopJobStatus next = TagLoopJobStatus.TEMPLATE_READY;
+        TagLoopJobStatusTransitions.requireAllowed(this.status, next);
         this.templateId = templateId;
         this.templateChecksum = checksum;
         this.templateHeaderFingerprint = fingerprint;
-        this.status = TagLoopJobStatus.TEMPLATE_READY;
+        this.status = next;
         this.updatedAt = now;
     }
 
     public void applyReconcileCounts(int eligible, int rejected, int warnings, Instant now) {
+        TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.RECONCILED);
         this.eligibleRowCount = eligible;
         this.rejectedRowCount = rejected;
         this.warningCount = warnings;
@@ -322,28 +328,42 @@ public class TagLoopJob {
     }
 
     public void applyAssignment(String startTagLoop, Instant now) {
+        TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.ASSIGNED);
         this.startTagLoop = startTagLoop;
+        clearGeneratedArtifacts(now);
         this.status = TagLoopJobStatus.ASSIGNED;
         this.updatedAt = now;
     }
 
     public void applyGenerated(String storageKey, String checksum, long byteSize, Instant now) {
+        TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.GENERATED);
         this.generatedStorageKey = storageKey;
         this.generatedChecksum = checksum;
         this.generatedByteSize = byteSize;
+        this.reuploadStorageKey = null;
+        this.reuploadChecksum = null;
+        this.reuploadMatch = null;
         this.status = TagLoopJobStatus.GENERATED;
         this.updatedAt = now;
     }
 
+    /**
+     * Stores reupload bytes/checksum. Only a matching upload advances to {@code REUPLOAD_VALIDATED};
+     * a failed match leaves status unchanged (typically {@code GENERATED}) and sets {@code reuploadMatch=false}.
+     */
     public void applyReupload(String storageKey, String checksum, boolean match, Instant now) {
         this.reuploadStorageKey = storageKey;
         this.reuploadChecksum = checksum;
         this.reuploadMatch = match;
-        this.status = TagLoopJobStatus.REUPLOAD_VALIDATED;
+        if (match) {
+            TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.REUPLOAD_VALIDATED);
+            this.status = TagLoopJobStatus.REUPLOAD_VALIDATED;
+        }
         this.updatedAt = now;
     }
 
     public void markCompleted(UUID userId, Instant now) {
+        TagLoopJobStatusTransitions.requireAllowed(this.status, TagLoopJobStatus.COMPLETED);
         this.confirmedByUserId = userId;
         this.confirmedAt = now;
         this.completedAt = now;
@@ -351,6 +371,17 @@ public class TagLoopJob {
         this.updatedAt = now;
         this.processingLockToken = null;
         this.processingLockedAt = null;
+    }
+
+    /** Drops current workbook/reupload artifacts so downloads cannot serve a stale assignment. */
+    public void clearGeneratedArtifacts(Instant now) {
+        this.generatedStorageKey = null;
+        this.generatedChecksum = null;
+        this.generatedByteSize = null;
+        this.reuploadStorageKey = null;
+        this.reuploadChecksum = null;
+        this.reuploadMatch = null;
+        this.updatedAt = now;
     }
 
     public void markFailed(Instant now) {
