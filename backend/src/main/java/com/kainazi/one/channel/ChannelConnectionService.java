@@ -2,11 +2,12 @@ package com.kainazi.one.channel;
 
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,13 +27,18 @@ public class ChannelConnectionService {
         }
         Page<ChannelConnection> result = connections.findByTenantId(
                 TenantContext.tenantId(),
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         return new ChannelDtos.ChannelPageResponse(
                 result.getContent().stream().map(this::toResponse).toList(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements(),
                 result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> findIdsByType(ChannelType channelType) {
+        return connections.findIdsByTenantIdAndChannelType(TenantContext.tenantId(), channelType);
     }
 
     @Transactional(readOnly = true)

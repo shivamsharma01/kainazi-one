@@ -11,7 +11,7 @@ const summary: ShipmentSummary = {
   packageId: 'p1',
   shipmentReference: 'SHP-1',
   carrierName: null,
-  trackingNumber: null,
+  trackingNumber: 'AWB-99',
   status: 'DISPATCHED',
   bookingStatus: 'NOT_BOOKED',
   courierConfigId: null,
@@ -58,5 +58,34 @@ describe('ShipmentListPage', () => {
     expect(el.textContent).toContain('SHP-1');
     expect(el.querySelector('a[href="/shipping/s1"]')).toBeTruthy();
     expect(el.querySelector('a[href="/shipping/couriers"]')).toBeTruthy();
+  });
+
+  it('searches by AWB and booking status via backend filters', async () => {
+    const listShipments = vi.fn(async () => pageOf([summary]));
+    const fixture = await render(listShipments);
+    fixture.componentInstance.q = 'AWB-99';
+    fixture.componentInstance.bookingStatus = 'NOT_BOOKED';
+    await fixture.componentInstance.search();
+    expect(listShipments).toHaveBeenCalledWith(0, 20, {
+      q: 'AWB-99',
+      bookingStatus: 'NOT_BOOKED',
+    });
+  });
+
+  it('clears results on failed search', async () => {
+    let fail = false;
+    const listShipments = vi.fn(async () => {
+      if (fail) {
+        throw new Error('network');
+      }
+      return pageOf([summary]);
+    });
+    const fixture = await render(listShipments);
+    expect(fixture.nativeElement.textContent).toContain('SHP-1');
+    fail = true;
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('SHP-1');
   });
 });

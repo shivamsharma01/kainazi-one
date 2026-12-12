@@ -71,11 +71,18 @@ public final class OrderOpsDtos {
             UUID channelConnectionId,
             OrderExceptionType exceptionType,
             String description,
+            String sourceReference,
             ExceptionStatus status,
             Instant createdAt,
             Instant updatedAt,
             Instant resolvedAt,
             UUID resolvedByUserId) {
+    }
+
+    public record WorkQueueItem(String key, String label, long count, String href, String nextAction) {
+    }
+
+    public record WorkQueuesResponse(List<WorkQueueItem> queues) {
     }
 
     public record ExceptionHistoryResponse(

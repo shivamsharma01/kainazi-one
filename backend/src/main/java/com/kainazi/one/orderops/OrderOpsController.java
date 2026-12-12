@@ -26,18 +26,26 @@ public class OrderOpsController {
     private final OrderActivityService activity;
     private final OrderService orders;
     private final OrderOpsHooksImpl hooks;
+    private final OperationalQueueService workQueues;
 
     public OrderOpsController(
             FulfillmentBatchService batches,
             OrderExceptionService exceptions,
             OrderActivityService activity,
             OrderService orders,
-            OrderOpsHooksImpl hooks) {
+            OrderOpsHooksImpl hooks,
+            OperationalQueueService workQueues) {
         this.batches = batches;
         this.exceptions = exceptions;
         this.activity = activity;
         this.orders = orders;
         this.hooks = hooks;
+        this.workQueues = workQueues;
+    }
+
+    @GetMapping("/work-queues")
+    public OrderOpsDtos.WorkQueuesResponse workQueues() {
+        return workQueues.queues();
     }
 
     @GetMapping("/orders/{id}")

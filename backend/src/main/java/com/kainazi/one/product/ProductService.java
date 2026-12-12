@@ -3,6 +3,7 @@ package com.kainazi.one.product;
 import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -35,7 +36,7 @@ public class ProductService {
     public ProductDtos.ProductPageResponse listProducts(String query, int page, int size) {
         requirePage(page, size);
         UUID tenantId = TenantContext.tenantId();
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page, size, PageSorts.desc("createdAt"));
         String name = normalizeQuery(query);
         Page<Product> result = name == null
                 ? products.findByTenantId(tenantId, pageable)
@@ -105,7 +106,7 @@ public class ProductService {
         Page<Sku> result = skus.findByTenantIdAndSellerSkuCodeContainingIgnoreCase(
                 TenantContext.tenantId(),
                 code,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "sellerSkuCode")));
+                PageRequest.of(page, size, PageSorts.asc("sellerSkuCode")));
         return new ProductDtos.SkuPageResponse(
                 result.getContent().stream().map(this::toSku).toList(),
                 result.getNumber(),

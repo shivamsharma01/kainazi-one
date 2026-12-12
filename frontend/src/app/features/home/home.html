@@ -1,11 +1,38 @@
 <main class="page-stack">
-  <app-page-header title="Home" description="Your company workspace and team." />
+  <app-page-header title="Home" description="Your company workspace, team, and work that needs attention." />
 
   @if (auth.user(); as user) {
     <section class="card">
       <h2>{{ user.tenantName }}</h2>
       <p class="user-line">{{ user.displayName }} · {{ user.email }}</p>
       <p class="user-line">Role <app-status-badge [value]="user.role" tone="info" /></p>
+    </section>
+
+    <section class="card">
+      <h2>Work queues</h2>
+      <p class="muted">Counts come from current tenant data. Open a queue to act on the underlying records.</p>
+      @if (queuesLoading()) {
+        <app-loading-block message="Loading work queues…" />
+      } @else if (queuesError()) {
+        <app-alert tone="danger" role="alert">
+          {{ queuesError() }}
+          <button type="button" class="btn secondary" (click)="loadQueues()">Retry</button>
+        </app-alert>
+      } @else if (!queues().length) {
+        <app-empty-state title="No queue definitions" description="Work queues will appear here when available." />
+      } @else {
+        <ul class="work-queue-list">
+          @for (queue of queues(); track queue.key) {
+            <li class="work-queue-item">
+              <div>
+                <a [routerLink]="queuePath(queue.href)" [queryParams]="queueQueryParams(queue.href)">{{ queue.label }}</a>
+                <div class="muted">{{ queue.nextAction }}</div>
+              </div>
+              <strong class="work-queue-count" [attr.aria-label]="queue.count + ' items'">{{ queue.count }}</strong>
+            </li>
+          }
+        </ul>
+      }
     </section>
 
     @if (user.role === 'OWNER') {

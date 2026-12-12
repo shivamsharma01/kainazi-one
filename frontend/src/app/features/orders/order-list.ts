@@ -1,6 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
@@ -116,9 +116,14 @@ export class OrderListPage implements OnInit {
     private readonly orders: OrderService,
     private readonly channelService: ChannelService,
     private readonly warehouseService: WarehouseService,
+    private readonly route: ActivatedRoute,
   ) {}
 
   ngOnInit(): void {
+    const status = this.route.snapshot.queryParamMap.get('status');
+    if (status) {
+      this.statusFilter = status as OrderStatus;
+    }
     void this.bootstrap();
   }
 

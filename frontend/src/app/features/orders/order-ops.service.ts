@@ -12,6 +12,7 @@ import {
   OpsOrderDetail,
   OrderException,
   Picklist,
+  WorkQueuesResponse,
 } from './order.models';
 
 @Injectable({ providedIn: 'root' })
@@ -76,6 +77,10 @@ export class OrderOpsService {
     return `/api/order-ops/batches/${id}/picklist.html`;
   }
 
+  workQueues(): Promise<WorkQueuesResponse> {
+    return firstValueFrom(this.http.get<WorkQueuesResponse>('/api/order-ops/work-queues'));
+  }
+
   listExceptions(
     filters: { status?: ExceptionStatus | ''; orderId?: string; type?: string },
     page = 0,
@@ -92,6 +97,10 @@ export class OrderOpsService {
       params = params.set('type', filters.type);
     }
     return firstValueFrom(this.http.get<ExceptionPage>('/api/order-ops/exceptions', { params }));
+  }
+
+  getException(id: string): Promise<{ exception: OrderException; history: unknown[] }> {
+    return firstValueFrom(this.http.get<{ exception: OrderException; history: unknown[] }>(`/api/order-ops/exceptions/${id}`));
   }
 
   resolveException(id: string, note?: string): Promise<OrderException> {

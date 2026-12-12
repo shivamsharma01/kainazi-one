@@ -1,5 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { ShipmentPage } from './shipping.models';
 import { ShippingService } from './shipping.service';
@@ -7,11 +9,13 @@ import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../
 
 @Component({
   selector: 'app-shipment-list',
-  imports: [RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
+  imports: [FormsModule, RouterLink, Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge],
   templateUrl: './shipment-list.html',
   styleUrl: './shipping.scss',
 })
 export class ShipmentListPage implements OnInit {
+  q = '';
+  bookingStatus = '';
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly page = signal<ShipmentPage | null>(null);
@@ -36,11 +40,21 @@ export class ShipmentListPage implements OnInit {
       if (!this.auth.user()) {
         await this.auth.loadMe();
       }
-      this.page.set(await this.shipping.listShipments(page, 20));
-    } catch {
-      this.error.set('Could not load shipments');
+      this.page.set(
+        await this.shipping.listShipments(page, 20, {
+          q: this.q.trim() || undefined,
+          bookingStatus: this.bookingStatus || undefined,
+        }),
+      );
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load shipments').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async search(): Promise<void> {
+    await this.load(0);
   }
 }

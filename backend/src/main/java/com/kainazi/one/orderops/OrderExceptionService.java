@@ -3,6 +3,7 @@ package com.kainazi.one.orderops;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,6 @@ import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -131,7 +131,7 @@ public class OrderExceptionService {
                 status,
                 type,
                 orderId,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         return new OrderOpsDtos.ExceptionPageResponse(
                 result.getContent().stream().map(this::toResponse).toList(),
                 result.getNumber(),
@@ -198,6 +198,7 @@ public class OrderExceptionService {
                 entity.getChannelConnectionId(),
                 entity.getExceptionType(),
                 entity.getDescription(),
+                entity.getSourceReference(),
                 entity.getStatus(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),

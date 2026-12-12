@@ -11,6 +11,7 @@ import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseDtos;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,7 +74,7 @@ public class FulfillmentBatchService {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
         }
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page, size, PageSorts.desc("createdAt"));
         Page<FulfillmentBatch> result = status == null
                 ? batches.findByTenantId(TenantContext.tenantId(), pageable)
                 : batches.findByTenantIdAndStatus(TenantContext.tenantId(), status, pageable);

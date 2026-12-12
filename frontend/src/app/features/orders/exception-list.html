@@ -1,12 +1,13 @@
 <main class="page-stack">
   <app-page-header
     title="Exceptions"
-    description="Operational exception queue. Marketplace retries that need a human stay here."
+    description="Operational exception queue. Marketplace retries that need a human stay here. Duplicate OPEN rows for the same source are prevented."
   >
     <a class="btn secondary" routerLink="/orders">Orders</a>
+    <a class="btn secondary" routerLink="/home">Work queues</a>
   </app-page-header>
 
-  <form class="card filter-panel" (ngSubmit)="load(0)">
+  <form class="card filter-panel" (ngSubmit)="search()">
     <div class="filter-row">
       <label>
         Status
@@ -14,6 +15,22 @@
           <option value="">All</option>
           <option value="OPEN">OPEN</option>
           <option value="RESOLVED">RESOLVED</option>
+        </select>
+      </label>
+      <label>
+        Category
+        <select name="typeFilter" [(ngModel)]="typeFilter">
+          <option value="">All</option>
+          <option value="UNMAPPED_SKU">UNMAPPED_SKU</option>
+          <option value="UNMAPPED_WAREHOUSE">UNMAPPED_WAREHOUSE</option>
+          <option value="INVALID_PAYLOAD">INVALID_PAYLOAD</option>
+          <option value="DUPLICATE_EXTERNAL_ORDER">DUPLICATE_EXTERNAL_ORDER</option>
+          <option value="INVENTORY_UNAVAILABLE">INVENTORY_UNAVAILABLE</option>
+          <option value="ORDER_ON_HOLD">ORDER_ON_HOLD</option>
+          <option value="FULFILLMENT_FAILED">FULFILLMENT_FAILED</option>
+          <option value="MARKETPLACE_SYNC_FAILED">MARKETPLACE_SYNC_FAILED</option>
+          <option value="AMBIGUOUS_MARKETPLACE_RESULT">AMBIGUOUS_MARKETPLACE_RESULT</option>
+          <option value="OTHER">OTHER</option>
         </select>
       </label>
       <label>
@@ -29,11 +46,15 @@
   @if (loading()) {
     <app-loading-block message="Loading exceptions…" />
   } @else if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="load(0)">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
+    <p class="muted" role="status">{{ result.totalItems }} exception(s) · page {{ result.page + 1 }} of {{ result.totalPages || 1 }}</p>
     @if (!result.items.length) {
       <app-empty-state
-        title="No exceptions"
+        title="No exceptions for these filters"
         description="Nothing in this queue right now. Clear filters if you expected open items."
       />
     } @else {
@@ -41,9 +62,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Type</th>
-              <th>Description</th>
+              <th>Category</th>
+              <th>Explanation</th>
               <th>Order</th>
+              <th>Source</th>
               <th>Status</th>
               <th>Created</th>
               <th></th>
@@ -56,11 +78,12 @@
                 <td>{{ item.description }}</td>
                 <td>
                   @if (item.orderId) {
-                    <a [routerLink]="['/orders', item.orderId]">{{ item.orderId }}</a>
+                    <a [routerLink]="['/orders', item.orderId]">Open order</a>
                   } @else {
                     —
                   }
                 </td>
+                <td class="muted">{{ item.sourceReference || '—' }}</td>
                 <td><app-status-badge [value]="item.status" /></td>
                 <td>{{ item.createdAt }}</td>
                 <td>
@@ -74,6 +97,22 @@
             }
           </tbody>
         </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="btn secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">
+              Previous
+            </button>
+            <span class="muted">Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button
+              type="button"
+              class="btn secondary"
+              [disabled]="result.page + 1 >= result.totalPages"
+              (click)="load(result.page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        }
       </section>
     }
   }

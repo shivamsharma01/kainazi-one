@@ -1,5 +1,6 @@
 package com.kainazi.one.fulfillment;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,8 @@ public interface FulfillmentRepository extends JpaRepository<Fulfillment, UUID> 
 
     List<Fulfillment> findByTenantIdAndOrderIdOrderByCreatedAtAsc(UUID tenantId, UUID orderId);
 
+    long countByTenantIdAndStatusIn(UUID tenantId, Collection<FulfillmentStatus> statuses);
+
     @Query(
             """
             SELECT f FROM Fulfillment f
@@ -26,11 +29,15 @@ public interface FulfillmentRepository extends JpaRepository<Fulfillment, UUID> 
               AND (:status IS NULL OR f.status = :status)
               AND (:orderId IS NULL OR f.orderId = :orderId)
               AND (:q IS NULL OR LOWER(f.fulfillmentNumber) LIKE LOWER(CONCAT('%', :q, '%')))
+              AND (:warehouseId IS NULL OR EXISTS (
+                    SELECT 1 FROM FulfillmentItem i
+                    WHERE i.fulfillmentId = f.id AND i.tenantId = :tenantId AND i.warehouseId = :warehouseId))
             """)
     Page<Fulfillment> search(
             @Param("tenantId") UUID tenantId,
             @Param("q") String q,
             @Param("status") FulfillmentStatus status,
             @Param("orderId") UUID orderId,
+            @Param("warehouseId") UUID warehouseId,
             Pageable pageable);
 }

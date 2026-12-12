@@ -106,8 +106,18 @@ Each exception has tenant, optional order, type, description, resolution status,
 - `/order-ops/batches`, `/order-ops/batches/:id`, picklist view
 - `/order-ops/exceptions`
 
+## Work queues and search (Assignment K)
+
+- `GET /api/order-ops/work-queues` returns persisted counts for actionable queues (orders awaiting processing / on hold, fulfillments in progress / packed, shipments awaiting booking, open exceptions, open returns, marketplace ops needing attention). Counts are tenant-scoped; hrefs open the existing filtered list screens.
+- Fulfillment warehouse filtering runs in JPQL **before** pagination; page totals match the filtered set. List sorts use a unique `id` tie-breaker.
+- Shipment list supports `q` (reference / AWB / carrier) and `bookingStatus` filters in the database.
+- Exception list responses include `sourceReference` when present (OPEN dedupe key from H). Category and status filters remain server-side.
+- Document downloads that exist today (shipping labels, batch picklist HTML, Myntra packet documents, Tag Loop workbooks) stay tenant-authorized. Native seller invoices and return PDFs are **not** implemented — absence is intentional, not inferred from related records.
+
 ## Outstanding limitations
 
 - Amazon / Flipkart order ops out of scope
 - Unverified Myntra callback → order mapping still blocked
 - Settlement, refunds, advanced WMS, Kafka not in scope
+- No native invoice / return document generation
+- Tag Loop job list remains connection-scoped without text job-ref search (jobs are UUID-addressed)

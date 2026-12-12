@@ -5,3 +5,24 @@
 .user-line {
   margin: 0 0 var(--space-2);
 }
+
+.work-queue-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.work-queue-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.work-queue-count {
+  font-variant-numeric: tabular-nums;
+  min-width: 2rem;
+  text-align: right;
+}

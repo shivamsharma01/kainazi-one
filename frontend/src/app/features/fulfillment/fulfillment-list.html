@@ -44,15 +44,18 @@
   @if (message()) {
     <app-alert tone="success" role="status">{{ message() }}</app-alert>
   }
-  @if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
-  }
 
   @if (loading()) {
     <app-loading-block message="Loading fulfillments…" />
+  } @else if (error()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="secondary" (click)="load(0)">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
+    <p class="muted" role="status">{{ result.totalItems }} fulfillment(s) · page {{ result.page + 1 }} of {{ result.totalPages || 1 }}</p>
     @if (result.totalItems === 0) {
-      <app-empty-state title="No fulfillments found." description="Create a fulfillment from a confirmed order using the form above, or adjust your filters." />
+      <app-empty-state title="No fulfillments for these filters." description="Create a fulfillment from a confirmed order using the form above, or clear filters." />
     } @else {
       <section class="card">
         <table>

@@ -5,6 +5,7 @@ import com.kainazi.one.orderops.OrderExceptionService;
 import com.kainazi.one.orderops.OrderExceptionType;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +41,7 @@ public class MarketplaceSyncService {
         if (page < 0 || size < 1 || size > 100) {
             throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
         }
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page, size, PageSorts.desc("createdAt"));
         Page<MarketplaceSyncOperation> result = channelConnectionId == null
                 ? operations.findByTenantIdOrderByCreatedAtDesc(TenantContext.tenantId(), pageable)
                 : operations.findByTenantIdAndChannelConnectionIdOrderByCreatedAtDesc(

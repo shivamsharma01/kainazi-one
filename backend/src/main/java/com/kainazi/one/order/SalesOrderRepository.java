@@ -31,6 +31,10 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
 
     boolean existsByTenantIdAndInternalOrderNumber(UUID tenantId, String internalOrderNumber);
 
+    long countByTenantIdAndStatus(UUID tenantId, OrderStatus status);
+
+    long countByTenantIdAndStatusIn(UUID tenantId, Collection<OrderStatus> statuses);
+
     @Query(
             """
             SELECT DISTINCT o FROM SalesOrder o

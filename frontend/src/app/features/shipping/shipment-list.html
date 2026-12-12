@@ -8,15 +8,38 @@
     }
   </app-page-header>
 
+  <form class="card filters" (ngSubmit)="search()">
+    <label>
+      Search
+      <input name="q" [(ngModel)]="q" placeholder="Shipment ref or AWB" />
+    </label>
+    <label>
+      Booking status
+      <select name="bookingStatus" [(ngModel)]="bookingStatus">
+        <option value="">All</option>
+        <option value="NOT_BOOKED">NOT_BOOKED</option>
+        <option value="PENDING">PENDING</option>
+        <option value="BOOKED">BOOKED</option>
+        <option value="FAILED">FAILED</option>
+        <option value="CANCELLED">CANCELLED</option>
+      </select>
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
   @if (loading()) {
     <app-loading-block message="Loading shipments…" />
   } @else if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="secondary" (click)="load(0)">Retry</button>
+    </app-alert>
   } @else if (page(); as current) {
+    <p class="muted" role="status">{{ current.totalItems }} shipment(s) · page {{ current.page + 1 }} of {{ current.totalPages || 1 }}</p>
     @if (!current.items.length) {
       <app-empty-state
-        title="No shipments yet."
-        description="Dispatch a packed package from Fulfillment to create one."
+        title="No shipments for these filters."
+        description="Dispatch a packed package from Fulfillment, or clear search filters."
         actionLabel="Go to Fulfillment"
         actionLink="/fulfillment"
       />

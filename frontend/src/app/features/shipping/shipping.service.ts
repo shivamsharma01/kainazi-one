@@ -17,8 +17,18 @@ import {
 export class ShippingService {
   constructor(private readonly http: HttpClient) {}
 
-  listShipments(page = 0, size = 20): Promise<ShipmentPage> {
-    const params = new HttpParams().set('page', page).set('size', size);
+  listShipments(
+    page = 0,
+    size = 20,
+    filters?: { q?: string; bookingStatus?: string },
+  ): Promise<ShipmentPage> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (filters?.q?.trim()) {
+      params = params.set('q', filters.q.trim());
+    }
+    if (filters?.bookingStatus) {
+      params = params.set('bookingStatus', filters.bookingStatus);
+    }
     return firstValueFrom(this.http.get<ShipmentPage>('/api/shipments', { params }));
   }
 

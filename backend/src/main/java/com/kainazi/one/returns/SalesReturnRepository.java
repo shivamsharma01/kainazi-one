@@ -2,6 +2,7 @@ package com.kainazi.one.returns;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,8 @@ public interface SalesReturnRepository extends JpaRepository<SalesReturn, UUID> 
 
     boolean existsByTenantIdAndShipmentIdAndReturnType(
             UUID tenantId, UUID shipmentId, ReturnType returnType);
+
+    long countByTenantIdAndStatusIn(UUID tenantId, Collection<ReturnStatus> statuses);
 
     @Query(
             """

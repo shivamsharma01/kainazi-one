@@ -235,11 +235,24 @@ export interface OrderException {
   channelConnectionId: string | null;
   exceptionType: string;
   description: string;
+  sourceReference: string | null;
   status: ExceptionStatus;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
   resolvedByUserId: string | null;
+}
+
+export interface WorkQueueItem {
+  key: string;
+  label: string;
+  count: number;
+  href: string;
+  nextAction: string;
+}
+
+export interface WorkQueuesResponse {
+  queues: WorkQueueItem[];
 }
 
 export interface ExceptionPage {

@@ -3,6 +3,7 @@ package com.kainazi.one.warehouse;
 import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +35,7 @@ public class WarehouseService {
     public WarehouseDtos.WarehousePageResponse list(String query, WarehouseStatus status, int page, int size) {
         requirePage(page, size);
         UUID tenantId = TenantContext.tenantId();
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page, size, PageSorts.desc("createdAt"));
         String search = normalizeQuery(query);
         Page<Warehouse> result;
         if (search == null && status == null) {

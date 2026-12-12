@@ -36,6 +36,8 @@ public interface OrderExceptionRepository extends JpaRepository<OrderExceptionEn
 
     long countByTenantIdAndOrderIdAndStatus(UUID tenantId, UUID orderId, ExceptionStatus status);
 
+    long countByTenantIdAndStatus(UUID tenantId, ExceptionStatus status);
+
     Optional<OrderExceptionEntity> findFirstByTenantIdAndSourceReferenceAndStatus(
             UUID tenantId, String sourceReference, ExceptionStatus status);
 }

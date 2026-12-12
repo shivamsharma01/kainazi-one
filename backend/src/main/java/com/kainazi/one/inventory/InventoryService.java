@@ -7,6 +7,7 @@ import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseDtos;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -54,7 +55,7 @@ public class InventoryService {
     public InventoryDtos.BalancePageResponse listBalances(UUID skuId, UUID warehouseId, int page, int size) {
         requirePage(page, size);
         UUID tenantId = TenantContext.tenantId();
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        PageRequest pageable = PageRequest.of(page, size, PageSorts.desc("updatedAt"));
         Page<InventoryBalance> result;
         if (skuId != null && warehouseId != null) {
             result = balances.findByTenantIdAndSkuIdAndWarehouseId(tenantId, skuId, warehouseId, pageable);
@@ -390,7 +391,7 @@ public class InventoryService {
                 warehouseId,
                 movementType,
                 normalizeQuery(referenceId),
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         Map<UUID, ProductDtos.SkuResponse> skuCache = new HashMap<>();
         Map<UUID, WarehouseDtos.WarehouseResponse> warehouseCache = new HashMap<>();
         return new InventoryDtos.MovementPageResponse(

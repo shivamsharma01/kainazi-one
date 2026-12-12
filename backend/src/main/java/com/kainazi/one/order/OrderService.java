@@ -105,10 +105,7 @@ public class OrderService {
         java.util.Collection<UUID> channelIds = java.util.List.of();
         boolean channelIdsEmpty = true;
         if (channelType != null) {
-            channelIds = channels.list(0, 100).items().stream()
-                    .filter(c -> c.channelType() == channelType)
-                    .map(ChannelDtos.ChannelResponse::id)
-                    .toList();
+            channelIds = channels.findIdsByType(channelType);
             channelIdsEmpty = false;
             if (channelIds.isEmpty()) {
                 return new OrderDtos.OrderPageResponse(java.util.List.of(), page, size, 0, 0);
@@ -757,7 +754,7 @@ public class OrderService {
 
     private Sort parseSort(String sort) {
         if (sort == null || sort.isBlank()) {
-            return Sort.by(Sort.Direction.DESC, "orderDate");
+            return com.kainazi.one.web.PageSorts.desc("orderDate");
         }
         String[] parts = sort.split(",");
         String property = parts[0].trim();
@@ -768,7 +765,7 @@ public class OrderService {
         Sort.Direction direction = parts.length > 1 && "asc".equalsIgnoreCase(parts[1].trim())
                 ? Sort.Direction.ASC
                 : Sort.Direction.DESC;
-        return Sort.by(direction, property);
+        return com.kainazi.one.web.PageSorts.by(direction, property);
     }
 
     private void validateOptionalBilling(OrderDtos.OptionalAddressDto billing) {

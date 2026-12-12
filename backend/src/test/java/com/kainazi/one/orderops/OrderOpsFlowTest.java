@@ -166,9 +166,20 @@ class OrderOpsFlowTest {
 
         mockMvc.perform(get("/api/order-ops/exceptions")
                         .header("Authorization", bearer(sellerA))
-                        .param("status", "OPEN"))
+                        .param("status", "OPEN")
+                        .param("type", "INVENTORY_UNAVAILABLE"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(1)));
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.totalItems").value(1));
+
+        mockMvc.perform(get("/api/order-ops/work-queues").header("Authorization", bearer(sellerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.queues", hasSize(org.hamcrest.Matchers.greaterThanOrEqualTo(6))))
+                .andExpect(jsonPath("$.queues[?(@.key=='open_exceptions')].count").value(org.hamcrest.Matchers.hasItem(1)));
+
+        mockMvc.perform(get("/api/order-ops/work-queues").header("Authorization", bearer(sellerB)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.queues[?(@.key=='open_exceptions')].count").value(org.hamcrest.Matchers.hasItem(0)));
 
         String exceptionId = JsonPath.read(
                 mockMvc.perform(get("/api/order-ops/exceptions")

@@ -10,6 +10,7 @@ import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -75,7 +76,7 @@ public class ReturnService {
                 warehouseId,
                 fromDate,
                 toDate,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         List<ReturnDtos.ReturnSummaryResponse> summaries = new ArrayList<>();
         for (SalesReturn salesReturn : result.getContent()) {
             summaries.add(toSummary(salesReturn, items.findByReturnIdAndTenantIdOrderByCreatedAtAsc(

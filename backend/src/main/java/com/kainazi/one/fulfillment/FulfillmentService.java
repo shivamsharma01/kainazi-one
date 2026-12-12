@@ -6,6 +6,7 @@ import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
+import com.kainazi.one.web.PageSorts;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,7 +18,6 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,15 +64,12 @@ public class FulfillmentService {
                 normalize(q),
                 status,
                 orderId,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                warehouseId,
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         List<FulfillmentDtos.FulfillmentSummaryResponse> summaries = new ArrayList<>();
         for (Fulfillment fulfillment : result.getContent()) {
             List<FulfillmentItem> fulfillmentItems =
                     items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
-            if (warehouseId != null
-                    && fulfillmentItems.stream().noneMatch(item -> item.getWarehouseId().equals(warehouseId))) {
-                continue;
-            }
             summaries.add(toSummary(fulfillment, fulfillmentItems));
         }
         return new FulfillmentDtos.FulfillmentPageResponse(
@@ -472,10 +469,13 @@ public class FulfillmentService {
     }
 
     @Transactional(readOnly = true)
-    public FulfillmentDtos.ShipmentPageResponse listShipments(int page, int size) {
+    public FulfillmentDtos.ShipmentPageResponse listShipments(String q, String bookingStatus, int page, int size) {
         requirePage(page, size);
-        Page<Shipment> result = shipments.findByTenantId(
-                TenantContext.tenantId(), PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        Page<Shipment> result = shipments.search(
+                TenantContext.tenantId(),
+                normalize(q),
+                normalize(bookingStatus),
+                PageRequest.of(page, size, PageSorts.desc("createdAt")));
         return new FulfillmentDtos.ShipmentPageResponse(
                 result.getContent().stream().map(this::toShipment).toList(),
                 result.getNumber(),

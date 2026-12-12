@@ -173,6 +173,59 @@ class FulfillmentFlowTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void filtersFulfillmentsByWarehouseBeforePaginationWithAccurateTotals() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF WH " + suffix, "owner-ff-wh-" + suffix + "@ff.test");
+
+        String channel = createChannel(seller.token(), "Myntra WH");
+        String product = createProduct(seller.token(), "Tee WH");
+        String sku = createSku(seller.token(), product, "FF-WH-SKU");
+        String warehouseA = createWarehouse(seller.token(), "Delhi A", "DEL-A");
+        String warehouseB = createWarehouse(seller.token(), "Delhi B", "DEL-B");
+        receive(seller.token(), sku, warehouseA, 5);
+        receive(seller.token(), sku, warehouseB, 5);
+
+        String orderA = createAndConfirmOrder(seller.token(), channel, sku, warehouseA, 1);
+        String orderB = createAndConfirmOrder(seller.token(), channel, sku, warehouseB, 1);
+        mockMvc.perform(post("/api/orders/" + orderA + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/orders/" + orderB + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .param("warehouseId", warehouseA)
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+
+        mockMvc.perform(get("/api/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .param("warehouseId", warehouseB)
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.totalItems").value(1));
+
+        mockMvc.perform(get("/api/shipments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .param("q", "NO-SUCH-AWB"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(0)))
+                .andExpect(jsonPath("$.totalItems").value(0));
+    }
+
     private String createAndConfirmOrder(String token, String channel, String sku, String warehouse, int qty)
             throws Exception {
         MvcResult created = mockMvc.perform(post("/api/orders")

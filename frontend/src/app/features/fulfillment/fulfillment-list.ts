@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { FulfillmentPage, FulfillmentStatus } from './fulfillment.models';
 import { FulfillmentService } from './fulfillment.service';
@@ -32,10 +33,19 @@ export class FulfillmentListPage implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const orderId = this.route.snapshot.queryParamMap.get('orderId');
+    const params = this.route.snapshot.queryParamMap;
+    const orderId = params.get('orderId');
     if (orderId) {
       this.orderId = orderId;
       this.createOrderId = orderId;
+    }
+    const status = params.get('status');
+    if (status) {
+      this.statusFilter = status as FulfillmentStatus;
+    }
+    const warehouseId = params.get('warehouseId');
+    if (warehouseId) {
+      this.warehouseId = warehouseId;
     }
     void this.load();
   }
@@ -59,14 +69,25 @@ export class FulfillmentListPage implements OnInit {
           20,
         ),
       );
-    } catch {
-      this.error.set('Could not load fulfillments');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load fulfillments').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
   }
 
   async search(): Promise<void> {
+    await this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: this.q.trim() || null,
+        status: this.statusFilter || null,
+        orderId: this.orderId.trim() || null,
+        warehouseId: this.warehouseId.trim() || null,
+      },
+      queryParamsHandling: '',
+    });
     await this.load(0);
   }
 
@@ -82,8 +103,8 @@ export class FulfillmentListPage implements OnInit {
       const created = await this.fulfillments.create(this.createOrderId.trim());
       this.message.set(`Created ${created.fulfillmentNumber}`);
       await this.router.navigate(['/fulfillment', created.id]);
-    } catch {
-      this.error.set('Could not create fulfillment for that order');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not create fulfillment for that order').message);
     } finally {
       this.busy.set(false);
     }

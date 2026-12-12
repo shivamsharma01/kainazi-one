@@ -106,8 +106,11 @@ public class FulfillmentController {
 
     @GetMapping("/api/shipments")
     public FulfillmentDtos.ShipmentPageResponse listShipments(
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return fulfillmentService.listShipments(page, size);
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String bookingStatus,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return fulfillmentService.listShipments(q, bookingStatus, page, size);
     }
 
     @GetMapping("/api/shipments/{id}")
