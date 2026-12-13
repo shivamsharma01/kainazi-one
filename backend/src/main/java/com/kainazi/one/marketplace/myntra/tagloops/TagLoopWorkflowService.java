@@ -401,11 +401,17 @@ public class TagLoopWorkflowService {
         var layout = parsedTemplate.layout();
 
         ChannelConnection connection = channels.requireOwnedEntity(job.getChannelConnectionId());
+        // Idempotency must change after reassignment so regenerate is allowed (same job id alone would
+        // reuse a SUCCEEDED sync op and 409 in complete).
+        String generateKey = "tag-loop-generate:"
+                + job.getId()
+                + ":"
+                + (job.getUpdatedAt() == null ? "0" : Long.toString(job.getUpdatedAt().toEpochMilli()));
         MarketplaceSyncOperation sync = syncs.begin(
                 connection,
                 SyncOperationType.TAG_LOOP_WORKBOOK,
                 SyncDirection.OUTBOUND,
-                "tag-loop-generate:" + job.getId(),
+                generateKey,
                 job.getId().toString());
         return syncs.complete(
                 sync,

@@ -55,6 +55,24 @@ class TagLoopWorkbookIOTest {
                 .isInstanceOf(ApiException.class);
     }
 
+    @Test
+    void keepsLargeNumericPackLogIdsAsPlainIntegers() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Pack Log ID");
+            header.createCell(1).setCellValue("SKU Code");
+            Row data = sheet.createRow(1);
+            data.createCell(0).setCellValue(9_007_199_254_740_991d); // 15 significant digits
+            data.createCell(1).setCellValue("SKU-A");
+            wb.write(out);
+            ParsedSource parsed = io.parseSource(out.toByteArray());
+            assertThat(parsed.rows()).hasSize(1);
+            assertThat(parsed.rows().getFirst().packLogId()).doesNotContainIgnoringCase("e");
+            assertThat(parsed.rows().getFirst().packLogId()).matches("^\\d+$");
+        }
+    }
+
     private static byte[] workbook(List<String> headers, List<List<String>> data) throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("Sheet1");

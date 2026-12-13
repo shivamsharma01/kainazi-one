@@ -200,6 +200,7 @@ public class OrderService {
 
         List<OrderItem> createdItems = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal itemsTotal = BigDecimal.ZERO.setScale(2);
         for (OrderDtos.CreateOrderItemRequest line : request.items()) {
             if (line.quantity() < 1) {
                 throw new ApiException(400, "Item quantity must be at least 1");
@@ -211,7 +212,9 @@ public class OrderService {
             BigDecimal discount = OrderMoney.moneyOrZero(line.discount(), "Item discount");
             BigDecimal tax = OrderMoney.moneyOrZero(line.tax(), "Item tax");
             BigDecimal lineTotal = OrderMoney.lineTotal(unitPrice, line.quantity(), discount, tax);
+            // Subtotal remains qty×unit (gross). Order total uses Σ line totals so line discount/tax apply (F-06).
             subtotal = subtotal.add(OrderMoney.lineGross(unitPrice, line.quantity()));
+            itemsTotal = itemsTotal.add(lineTotal);
             createdItems.add(new OrderItem(
                     UUID.randomUUID(),
                     tenantId,
@@ -229,7 +232,7 @@ public class OrderService {
                     now));
         }
 
-        BigDecimal total = OrderMoney.orderTotal(subtotal, discountAmount, taxAmount, shippingAmount);
+        BigDecimal total = OrderMoney.orderTotal(itemsTotal, discountAmount, taxAmount, shippingAmount);
         String internalNumber = nextInternalNumber(tenantId);
         String externalId = blankToNull(request.externalOrderId());
         if (source == OrderSource.CHANNEL && externalId != null) {

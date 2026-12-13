@@ -4,6 +4,7 @@ import com.kainazi.one.inventory.InventoryDtos;
 import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderService;
+import com.kainazi.one.order.OrderStatus;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import com.kainazi.one.web.PageSorts;
@@ -159,7 +160,11 @@ public class FulfillmentService {
         items.saveAll(createdItems);
         pickTasks.saveAll(createdTasks);
         recordHistory(fulfillment, null, FulfillmentStatus.CREATED, "Fulfillment created", now);
-        orders.markProcessing(order.id(), "Fulfillment " + fulfillment.getFulfillmentNumber() + " created");
+        // Only CONFIRMED → PROCESSING on the first fulfillment. Later waves must not call markProcessing
+        // (it rejects non-CONFIRMED and blocked second fulfillments — audit F-03).
+        if (order.status() == OrderStatus.CONFIRMED) {
+            orders.markProcessing(order.id(), "Fulfillment " + fulfillment.getFulfillmentNumber() + " created");
+        }
         return toDetail(fulfillment);
     }
 
@@ -249,8 +254,14 @@ public class FulfillmentService {
             transition(fulfillment, FulfillmentStatus.PACKING, "Packing started", now);
         }
         String reference = request.packageReference() == null || request.packageReference().isBlank()
-                ? nextNumber(TenantContext.tenantId(), "PKG").substring(0, Math.min(40, 20))
+                ? truncatePackageReference(nextNumber(TenantContext.tenantId(), "PKG"))
                 : request.packageReference().trim();
+        if (reference.isBlank()) {
+            throw new ApiException(400, "Package reference is required");
+        }
+        if (reference.length() > 40) {
+            throw new ApiException(400, "Package reference must be at most 40 characters");
+        }
         if (packages.existsByFulfillmentIdAndPackageReference(fulfillmentId, reference)) {
             throw new ApiException(409, "Package reference already exists for this fulfillment");
         }
@@ -619,6 +630,14 @@ public class FulfillmentService {
             }
         }
         throw new ApiException(500, "Could not allocate a reference number");
+    }
+
+    /** Safe for VARCHAR(40); never calls substring past the generated length (F-02). */
+    static String truncatePackageReference(String candidate) {
+        if (candidate == null || candidate.isBlank()) {
+            return "PKG";
+        }
+        return candidate.length() <= 40 ? candidate : candidate.substring(0, 40);
     }
 
     private FulfillmentDtos.FulfillmentSummaryResponse toSummary(Fulfillment fulfillment, List<FulfillmentItem> itemList) {

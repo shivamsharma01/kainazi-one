@@ -113,6 +113,49 @@ class OrderServiceTest {
     }
 
     @Test
+    void orderTotalIncludesLineDiscountAndTax() {
+        when(channels.get(channelId)).thenReturn(channel());
+        when(products.requireActiveSku(skuId)).thenReturn(sku());
+        when(warehouses.requireActiveWarehouse(warehouseId)).thenReturn(warehouse());
+        when(products.getProduct(productId)).thenReturn(product());
+        when(orders.existsByTenantIdAndInternalOrderNumber(eq(tenantId), any())).thenReturn(false);
+        when(orders.save(any(SalesOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(items.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(history.save(any(OrderStatusHistory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(any(), eq(tenantId)))
+                .thenAnswer(invocation -> List.of(sampleItem((UUID) invocation.getArgument(0))));
+        when(inventory.listActiveReservationsForReference(any())).thenReturn(List.of());
+
+        OrderDtos.CreateOrderRequest request = new OrderDtos.CreateOrderRequest(
+                channelId,
+                null,
+                Instant.now(),
+                "Buyer",
+                "buyer@example.com",
+                null,
+                shipping(),
+                null,
+                "INR",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                new BigDecimal("20.00"),
+                null,
+                List.of(new OrderDtos.CreateOrderItemRequest(
+                        skuId,
+                        warehouseId,
+                        2,
+                        new BigDecimal("100.00"),
+                        new BigDecimal("10.00"),
+                        new BigDecimal("5.00"))));
+
+        OrderDtos.OrderResponse response = service.create(request);
+
+        // Subtotal stays gross (2×100); total uses line net 195 + shipping 20 (F-06).
+        assertEquals(new BigDecimal("200.00"), response.subtotal());
+        assertEquals(new BigDecimal("215.00"), response.totalAmount());
+    }
+
+    @Test
     void rejectsInvalidItemQuantity() {
         when(channels.get(channelId)).thenReturn(channel());
         OrderDtos.CreateOrderRequest request = new OrderDtos.CreateOrderRequest(

@@ -157,6 +157,15 @@ public class MarketplaceSyncTx {
                 .orElseThrow(() -> new ApiException(404, "Sync operation not found"));
     }
 
+    /**
+     * Loads an attempt in a new read-only transaction so outer REPEATABLE READ snapshots
+     * (started before {@link #beginCommitted}) can still observe the committed attempt row.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public MarketplaceSyncAttempt requireAttemptVisible(UUID operationId, int attemptNumber) {
+        return requireAttempt(operationId, attemptNumber);
+    }
+
     private MarketplaceSyncAttempt requireAttempt(UUID operationId, int attemptNumber) {
         return attempts
                 .findBySyncOperationIdAndTenantIdOrderByAttemptNumberAsc(operationId, TenantContext.tenantId())

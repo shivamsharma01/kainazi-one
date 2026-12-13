@@ -226,6 +226,51 @@ class FulfillmentFlowTest {
                 .andExpect(jsonPath("$.totalItems").value(0));
     }
 
+    @Test
+    void allowsSecondFulfillmentForOutstandingQuantityAfterPartialWave() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF Wave " + suffix, "owner-wave-" + suffix + "@ff.test");
+        String channel = createChannel(seller.token(), "Myntra Wave");
+        String product = createProduct(seller.token(), "Wave Tee");
+        String sku = createSku(seller.token(), product, "WAVE-SKU");
+        String warehouse = createWarehouse(seller.token(), "Delhi", "DEL-WAVE");
+        receive(seller.token(), sku, warehouse, 10);
+        String orderId = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 4);
+        MvcResult order = mockMvc.perform(get("/api/orders/" + orderId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String orderItemId = JsonPath.read(order.getResponse().getContentAsString(), "$.items[0].id");
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[{"orderItemId":"%s","quantity":2}]}
+                                """.formatted(orderItemId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(2));
+
+        mockMvc.perform(get("/api/orders/" + orderId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("PROCESSING"));
+
+        // Second wave for remaining outstanding quantity must succeed (F-03).
+        mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[{"orderItemId":"%s","quantity":2}]}
+                                """.formatted(orderItemId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(2));
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isConflict());
+    }
+
     private String createAndConfirmOrder(String token, String channel, String sku, String warehouse, int qty)
             throws Exception {
         MvcResult created = mockMvc.perform(post("/api/orders")

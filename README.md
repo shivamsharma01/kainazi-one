@@ -11,6 +11,8 @@ Architecture decisions, versions, and package boundaries are in [ARCHITECTURE.md
 | [docs/modules/order-operations.md](docs/modules/order-operations.md) | Order ops lifecycle, batches, bulk actions, exceptions |
 | [docs/accessibility.md](docs/accessibility.md) | Keyboard, drawer focus, responsive tables, manual a11y checks |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback |
+| [docs/audit-closure-register.md](docs/audit-closure-register.md) | Audit findings closure status (Opus / Fable / Astra) |
+| [docs/seller-workflow-validation.md](docs/seller-workflow-validation.md) | Seller operating scenario and validation coverage |
 
 Competitive research (not build contracts):
 

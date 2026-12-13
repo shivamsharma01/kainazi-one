@@ -137,12 +137,10 @@ public class MarketplaceSyncService {
     }
 
     private MarketplaceSyncAttempt currentAttempt(MarketplaceSyncOperation operation) {
-        return attempts
-                .findBySyncOperationIdAndTenantIdOrderByAttemptNumberAsc(operation.getId(), TenantContext.tenantId())
-                .stream()
-                .filter(a -> a.getAttemptNumber() == operation.getAttemptCount())
-                .findFirst()
-                .orElseThrow(() -> new ApiException(500, "Missing sync attempt row"));
+        // Look up in a fresh transaction. Callers such as Tag Loop generate hold an outer
+        // @Transactional started before beginCommitted (REQUIRES_NEW); under MySQL REPEATABLE READ
+        // that outer snapshot cannot see the attempt row the inner TX just committed.
+        return syncTx.requireAttemptVisible(operation.getId(), operation.getAttemptCount());
     }
 
     private boolean isRetryable(RuntimeException ex) {

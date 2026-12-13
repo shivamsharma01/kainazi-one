@@ -249,10 +249,31 @@ public class TagLoopWorkbookIO {
         if (cell == null) {
             return "";
         }
+        // Prefer exact integer text for Pack Log IDs stored as Excel numbers (avoids scientific notation, F-10).
+        CellType type = cell.getCellType();
+        if (type == CellType.FORMULA) {
+            type = cell.getCachedFormulaResultType();
+        }
+        if (type == CellType.NUMERIC) {
+            double value = cell.getNumericCellValue();
+            if (Double.isFinite(value) && value == Math.rint(value) && Math.abs(value) < 1e15) {
+                return java.math.BigDecimal.valueOf(value).toBigInteger().toString();
+            }
+            if (Double.isFinite(value)) {
+                return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+            }
+        }
         // Keep identifiers as strings for JSON/JS safety; normalize Excel numeric displays (e.g. 123.0 → 123).
         String raw = FORMATTER.formatCellValue(cell).trim();
         if (raw.matches("^-?\\d+\\.0$")) {
             return raw.substring(0, raw.length() - 2);
+        }
+        if (raw.matches("^-?\\d+(\\.\\d+)?[eE][+-]?\\d+$")) {
+            try {
+                return new java.math.BigDecimal(raw).toPlainString();
+            } catch (NumberFormatException ignored) {
+                return raw;
+            }
         }
         return raw;
     }
