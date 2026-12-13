@@ -40,4 +40,20 @@ public interface FulfillmentRepository extends JpaRepository<Fulfillment, UUID> 
             @Param("orderId") UUID orderId,
             @Param("warehouseId") UUID warehouseId,
             Pageable pageable);
+
+    @Query(
+            """
+            select case when count(f) > 0 then true else false end from Fulfillment f
+            where f.tenantId = :tenantId
+              and f.status not in (
+                    com.kainazi.one.fulfillment.FulfillmentStatus.CANCELLED,
+                    com.kainazi.one.fulfillment.FulfillmentStatus.DISPATCHED)
+              and exists (
+                    select 1 from FulfillmentItem i
+                    where i.fulfillmentId = f.id
+                      and i.tenantId = :tenantId
+                      and i.warehouseId = :warehouseId)
+            """)
+    boolean existsOpenWorkForWarehouse(
+            @Param("tenantId") UUID tenantId, @Param("warehouseId") UUID warehouseId);
 }

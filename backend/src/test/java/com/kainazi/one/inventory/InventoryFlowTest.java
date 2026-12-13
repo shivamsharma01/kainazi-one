@@ -203,7 +203,9 @@ class InventoryFlowTest {
                 .andExpect(status().isBadRequest());
 
         String activeSku = createSku(sellerA.token(), productId, "INV-SKU-L");
-        mockMvc.perform(patch("/api/warehouses/" + warehouseId + "/status")
+        // Deactivate an empty warehouse (P3-8 refuses deactivate while stock remains).
+        String emptyWarehouse = createWarehouse(sellerA.token(), "Empty WH", "EMPTY-1");
+        mockMvc.perform(patch("/api/warehouses/" + emptyWarehouse + "/status")
                         .header("Authorization", "Bearer " + sellerA.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -215,7 +217,7 @@ class InventoryFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"skuId":"%s","warehouseId":"%s","quantity":1}
-                                """.formatted(activeSku, warehouseId)))
+                                """.formatted(activeSku, emptyWarehouse)))
                 .andExpect(status().isBadRequest());
 
         runConcurrentReservationRace(sellerA.token(), activeSku, createWarehouse(sellerA.token(), "Race WH", "RACE-1"));

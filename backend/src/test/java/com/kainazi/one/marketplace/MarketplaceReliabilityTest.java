@@ -331,7 +331,13 @@ class MarketplaceReliabilityTest {
                                 """.formatted(type, name, externalId)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        String id = JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(patch("/api/channels/" + id + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return id;
     }
 
     private Session register(String company, String email) throws Exception {

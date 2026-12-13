@@ -1,6 +1,8 @@
 package com.kainazi.one.warehouse;
 
 import com.kainazi.one.channel.ChannelConnectionService;
+import com.kainazi.one.fulfillment.FulfillmentService;
+import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import com.kainazi.one.web.PageSorts;
@@ -9,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -21,14 +24,20 @@ public class WarehouseService {
     private final WarehouseRepository warehouses;
     private final ChannelWarehouseMappingRepository mappings;
     private final ChannelConnectionService channelConnections;
+    private final InventoryService inventory;
+    private final FulfillmentService fulfillment;
 
     public WarehouseService(
             WarehouseRepository warehouses,
             ChannelWarehouseMappingRepository mappings,
-            ChannelConnectionService channelConnections) {
+            ChannelConnectionService channelConnections,
+            @Lazy InventoryService inventory,
+            @Lazy FulfillmentService fulfillment) {
         this.warehouses = warehouses;
         this.mappings = mappings;
         this.channelConnections = channelConnections;
+        this.inventory = inventory;
+        this.fulfillment = fulfillment;
     }
 
     @Transactional(readOnly = true)
@@ -150,6 +159,14 @@ public class WarehouseService {
             throw new ApiException(400, "Warehouse status is required");
         }
         Warehouse warehouse = requireWarehouse(id);
+        // P3-8: refuse deactivation while stock, reservations, or open fulfillment work remain.
+        // Inactive warehouses already reject new stock ops / allocations; stranding inventory is unsafe.
+        // Return restock / write-off also require an active receiving warehouse (kept intentional).
+        if (request.status() == WarehouseStatus.INACTIVE && warehouse.getStatus() != WarehouseStatus.INACTIVE) {
+            // Open fulfillment first (more specific), then stock/reservation balances.
+            fulfillment.assertNoOpenFulfillmentWork(id);
+            inventory.assertWarehouseClearForDeactivation(id);
+        }
         warehouse.changeStatus(request.status(), Instant.now());
         Warehouse saved = warehouses.save(warehouse);
         return toWarehouse(saved, mappings.countByWarehouseIdAndTenantId(saved.getId(), saved.getTenantId()));

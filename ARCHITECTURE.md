@@ -210,7 +210,7 @@ List responses contain `items`, `page`, `size`, `totalItems`, and `totalPages`.
 
 The `product` package owns `products`, `skus`, and `channel_sku_mappings`. Tenant id always comes from the authenticated request context. A client-supplied tenant id is ignored.
 
-Each seller has an independent catalog. A product can have several SKUs, and each SKU belongs to one product. Seller SKU codes are unique within a tenant, including archived codes. Products and SKUs are archived rather than deleted.
+Each seller has an independent catalog. A product can have several SKUs, and each SKU belongs to one product. Seller SKU codes are unique within a tenant, including archived codes. Products and SKUs are archived rather than deleted. Archiving a product cascades to its SKUs. `requireActiveSku` admits a SKU only when both the SKU and its parent product are `ACTIVE` (new orders, reservations, stock-in/out/adjust, fulfillment ensure-reserve). Return restock and write-off use `getSku` so archived SKUs remain correctable.
 
 A channel SKU mapping links one internal SKU to one channel connection owned by the same tenant. The same internal SKU may map to several connections. An external SKU id must be unique within one channel connection. Mapping is allowed for any connection owned by the tenant, including `PENDING` and `ACTIVE` records. Creating a mapping does not publish, synchronize, or verify the product on a marketplace.
 
@@ -240,7 +240,7 @@ Unauthenticated requests return 401. A product, SKU, mapping, or channel connect
 
 The `warehouse` package owns `warehouses` and `channel_warehouse_mappings`. Tenant id always comes from the authenticated request context. A client-supplied tenant id is ignored.
 
-Each seller can keep several warehouses. Warehouse codes are unique within a tenant, and different tenants may reuse the same code. Warehouses are activated or deactivated rather than deleted. Inactive warehouses cannot receive new inventory operations.
+Each seller can keep several warehouses. Warehouse codes are unique within a tenant, and different tenants may reuse the same code. Warehouses are activated or deactivated rather than deleted. Inactive warehouses cannot receive new inventory operations (including return restock and write-off). Deactivating a warehouse is rejected (`409`) while it still has open fulfillment work, on-hand stock, or reserved quantity—stock is never silently moved.
 
 A channel warehouse mapping links one internal warehouse to one channel connection owned by the same tenant. The same internal warehouse may map to several connections. An external warehouse id must be unique within one channel connection. Mapping is allowed for any connection owned by the tenant, including `PENDING` and `ACTIVE` records. Creating a mapping does not verify or synchronize a marketplace warehouse.
 
@@ -337,7 +337,7 @@ The `order` package owns `orders`, `order_items`, and `order_status_history`. Te
 
 ### Model decisions
 
-- Every order, including manual ones, requires a tenant-owned channel connection so marketplace-imported and manual orders share one model.
+- Every order, including manual ones, requires a tenant-owned **ACTIVE** channel connection so marketplace-imported and manual orders share one model. Creating an order against a non-`ACTIVE` connection returns `409` and creates no order, items, or reservations. Existing orders remain accessible after a channel is later deactivated. Marketplace import already required `ACTIVE` via `requireActiveOwnedEntity`; `createInternal` enforces the same rule for the manual path.
 - Each line item requires a warehouse id so confirmation can reserve stock through `InventoryService`.
 - Product name and seller SKU code are snapshotted on the line item.
 - Monetary fields use `DECIMAL(19,2)` / `BigDecimal`. The API recalculates line totals, subtotal, and order total; client totals are not trusted.

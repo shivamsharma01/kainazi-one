@@ -57,4 +57,14 @@ public interface InventoryBalanceRepository extends JpaRepository<InventoryBalan
 
     Page<InventoryBalance> findByTenantIdAndSkuIdAndWarehouseId(
             UUID tenantId, UUID skuId, UUID warehouseId, Pageable pageable);
+
+    @Query(
+            """
+            select case when count(b) > 0 then true else false end from InventoryBalance b
+            where b.tenantId = :tenantId
+              and b.warehouseId = :warehouseId
+              and (b.onHandQuantity > 0 or b.reservedQuantity > 0)
+            """)
+    boolean existsStockOrReservation(
+            @Param("tenantId") UUID tenantId, @Param("warehouseId") UUID warehouseId);
 }

@@ -1,6 +1,7 @@
 package com.kainazi.one.fulfillment;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -440,7 +441,13 @@ class FulfillmentCancelFlowTest {
                                 """.formatted(name, UUID.randomUUID())))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        String id = JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(patch("/api/channels/" + id + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return id;
     }
 
     private String createProduct(String token, String name) throws Exception {

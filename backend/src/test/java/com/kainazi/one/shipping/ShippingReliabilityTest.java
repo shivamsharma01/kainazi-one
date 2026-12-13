@@ -3,6 +3,7 @@ package com.kainazi.one.shipping;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -204,6 +205,11 @@ class ShippingReliabilityTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         String channelId = JsonPath.read(channel.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(patch("/api/channels/" + channelId + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
 
         MvcResult product = mockMvc.perform(post("/api/products")
                         .header("Authorization", "Bearer " + token)

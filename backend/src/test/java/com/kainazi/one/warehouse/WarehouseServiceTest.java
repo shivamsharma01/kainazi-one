@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.kainazi.one.channel.ChannelConnectionService;
+import com.kainazi.one.fulfillment.FulfillmentService;
+import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.time.Instant;
@@ -33,13 +35,19 @@ class WarehouseServiceTest {
     @Mock
     private ChannelConnectionService channelConnections;
 
+    @Mock
+    private InventoryService inventory;
+
+    @Mock
+    private FulfillmentService fulfillment;
+
     private WarehouseService service;
     private final UUID tenantId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new WarehouseService(warehouses, mappings, channelConnections);
+        service = new WarehouseService(warehouses, mappings, channelConnections, inventory, fulfillment);
         TenantContext.set(new TenantContext.TenantPrincipal(userId, tenantId, "OWNER", "owner@example.com"));
     }
 
@@ -105,10 +113,28 @@ class WarehouseServiceTest {
         WarehouseDtos.WarehouseResponse inactive = service.updateStatus(
                 existing.getId(), new WarehouseDtos.WarehouseStatusRequest(WarehouseStatus.INACTIVE));
         assertEquals(WarehouseStatus.INACTIVE, inactive.status());
+        verify(fulfillment).assertNoOpenFulfillmentWork(existing.getId());
+        verify(inventory).assertWarehouseClearForDeactivation(existing.getId());
 
         WarehouseDtos.WarehouseResponse active = service.updateStatus(
                 existing.getId(), new WarehouseDtos.WarehouseStatusRequest(WarehouseStatus.ACTIVE));
         assertEquals(WarehouseStatus.ACTIVE, active.status());
+    }
+
+    @Test
+    void refusesDeactivationWhenInventoryReportsBlockingBalances() {
+        Warehouse existing = warehouse(WarehouseStatus.ACTIVE);
+        when(warehouses.findByIdAndTenantId(existing.getId(), tenantId)).thenReturn(Optional.of(existing));
+        org.mockito.Mockito.doThrow(new ApiException(409, "Cannot deactivate a warehouse that still holds on-hand stock or reservations"))
+                .when(inventory)
+                .assertWarehouseClearForDeactivation(existing.getId());
+
+        ApiException ex = assertThrows(
+                ApiException.class,
+                () -> service.updateStatus(
+                        existing.getId(), new WarehouseDtos.WarehouseStatusRequest(WarehouseStatus.INACTIVE)));
+        assertEquals(409, ex.getStatus());
+        verify(warehouses, never()).save(any());
     }
 
     @Test

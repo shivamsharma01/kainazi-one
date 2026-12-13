@@ -85,6 +85,19 @@ public class InventoryService {
         return toBalance(balance, new HashMap<>(), new HashMap<>());
     }
 
+    /**
+     * P3-8: warehouses with on-hand stock or reserved quantity must not be deactivated
+     * (would strand sellable / committed inventory while inactive warehouses reject new ops).
+     */
+    @Transactional(readOnly = true)
+    public void assertWarehouseClearForDeactivation(UUID warehouseId) {
+        warehouses.get(warehouseId);
+        if (balances.existsStockOrReservation(TenantContext.tenantId(), warehouseId)) {
+            throw new ApiException(
+                    409, "Cannot deactivate a warehouse that still holds on-hand stock or reservations");
+        }
+    }
+
     @Transactional
     public InventoryDtos.BalanceResponse receive(InventoryDtos.StockMoveRequest request) {
         return applyOnHand(

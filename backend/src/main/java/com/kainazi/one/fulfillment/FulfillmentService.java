@@ -77,6 +77,17 @@ public class FulfillmentService {
                 summaries, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
 
+    /**
+     * P3-8: open (non-cancelled, non-dispatched) fulfillments referencing a warehouse block
+     * warehouse deactivation so pick/pack work is not stranded on an inactive location.
+     */
+    @Transactional(readOnly = true)
+    public void assertNoOpenFulfillmentWork(UUID warehouseId) {
+        if (fulfillments.existsOpenWorkForWarehouse(TenantContext.tenantId(), warehouseId)) {
+            throw new ApiException(409, "Cannot deactivate a warehouse with open fulfillment work");
+        }
+    }
+
     @Transactional(readOnly = true)
     public FulfillmentDtos.FulfillmentResponse get(UUID id) {
         return toDetail(requireFulfillment(id));

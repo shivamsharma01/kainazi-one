@@ -84,8 +84,18 @@ public class ProductService {
     @Transactional
     public ProductDtos.ProductResponse archiveProduct(UUID id) {
         Product product = requireProduct(id);
-        product.archive(Instant.now());
-        return toProduct(products.save(product));
+        Instant now = Instant.now();
+        product.archive(now);
+        Product saved = products.save(product);
+        // F-50: archived products must not leave child SKUs orderable / reservable.
+        List<Sku> childSkus = skus.findByProductIdAndTenantIdOrderBySellerSkuCodeAsc(saved.getId(), saved.getTenantId());
+        for (Sku sku : childSkus) {
+            if (sku.getStatus() != CatalogStatus.ARCHIVED) {
+                sku.archive(now);
+                skus.save(sku);
+            }
+        }
+        return toProduct(saved);
     }
 
     @Transactional(readOnly = true)
@@ -144,11 +154,20 @@ public class ProductService {
         return toSku(requireSku(id));
     }
 
+    /**
+     * Eligibility for new operational work (orders, reservations, stock-in/out/adjust, fulfillment
+     * ensure-reserve). A SKU is eligible only when both the SKU and its parent product are
+     * {@link CatalogStatus#ACTIVE}. Return restock and write-off use {@link #getSku} instead.
+     */
     @Transactional(readOnly = true)
     public ProductDtos.SkuResponse requireActiveSku(UUID id) {
         Sku sku = requireSku(id);
         if (sku.getStatus() == CatalogStatus.ARCHIVED) {
             throw new ApiException(400, "Archived SKUs cannot receive stock operations");
+        }
+        Product product = requireProduct(sku.getProductId());
+        if (product.getStatus() == CatalogStatus.ARCHIVED) {
+            throw new ApiException(400, "SKUs of archived products cannot receive stock operations");
         }
         return toSku(sku);
     }

@@ -342,7 +342,13 @@ class ShippingFlowTest {
                                 """.formatted(name)))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        String id = JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(patch("/api/channels/" + id + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return id;
     }
 
     private String createProduct(String token, String name) throws Exception {

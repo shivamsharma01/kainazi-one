@@ -80,6 +80,8 @@ class ProductServiceTest {
         Product existing = product(CatalogStatus.ACTIVE);
         when(products.findByIdAndTenantId(existing.getId(), tenantId)).thenReturn(Optional.of(existing));
         when(products.save(existing)).thenReturn(existing);
+        when(skus.findByProductIdAndTenantIdOrderBySellerSkuCodeAsc(existing.getId(), tenantId))
+                .thenReturn(java.util.List.of());
 
         ProductDtos.ProductResponse updated = service.updateProduct(
                 existing.getId(), new ProductDtos.ProductRequest("Navy Tee", "Updated", "North"));
@@ -142,6 +144,38 @@ class ProductServiceTest {
                 ApiException.class,
                 () -> service.createSku(product.getId(), new ProductDtos.SkuRequest("TSHIRT-BLK-S", null, null)));
         assertEquals(400, ex.getStatus());
+    }
+
+    @Test
+    void requireActiveSkuRejectsArchivedSkuAndArchivedParentProduct() {
+        Sku archivedSku = sku(CatalogStatus.ARCHIVED);
+        when(skus.findByIdAndTenantId(archivedSku.getId(), tenantId)).thenReturn(Optional.of(archivedSku));
+        ApiException archived = assertThrows(ApiException.class, () -> service.requireActiveSku(archivedSku.getId()));
+        assertEquals(400, archived.getStatus());
+
+        Sku activeSku = sku(CatalogStatus.ACTIVE);
+        Product archivedProduct = product(CatalogStatus.ARCHIVED);
+        // Force product id match for parent check.
+        when(skus.findByIdAndTenantId(activeSku.getId(), tenantId)).thenReturn(Optional.of(activeSku));
+        when(products.findByIdAndTenantId(activeSku.getProductId(), tenantId)).thenReturn(Optional.of(archivedProduct));
+        ApiException parent = assertThrows(ApiException.class, () -> service.requireActiveSku(activeSku.getId()));
+        assertEquals(400, parent.getStatus());
+    }
+
+    @Test
+    void archiveProductCascadesToActiveSkus() {
+        Product existing = product(CatalogStatus.ACTIVE);
+        Sku child = sku(CatalogStatus.ACTIVE);
+        when(products.findByIdAndTenantId(existing.getId(), tenantId)).thenReturn(Optional.of(existing));
+        when(products.save(existing)).thenReturn(existing);
+        when(skus.findByProductIdAndTenantIdOrderBySellerSkuCodeAsc(existing.getId(), tenantId))
+                .thenReturn(java.util.List.of(child));
+        when(skus.save(child)).thenReturn(child);
+
+        ProductDtos.ProductResponse archived = service.archiveProduct(existing.getId());
+        assertEquals(CatalogStatus.ARCHIVED, archived.status());
+        assertEquals(CatalogStatus.ARCHIVED, child.getStatus());
+        verify(skus).save(child);
     }
 
     @Test

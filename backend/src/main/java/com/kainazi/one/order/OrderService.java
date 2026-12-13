@@ -1,6 +1,7 @@
 package com.kainazi.one.order;
 
 import com.kainazi.one.channel.ChannelConnectionService;
+import com.kainazi.one.channel.ChannelConnectionStatus;
 import com.kainazi.one.channel.ChannelDtos;
 import com.kainazi.one.inventory.InventoryDtos;
 import com.kainazi.one.inventory.InventoryService;
@@ -175,6 +176,11 @@ public class OrderService {
 
     private OrderDtos.OrderResponse createInternal(OrderDtos.CreateOrderRequest request, OrderSource source) {
         ChannelDtos.ChannelResponse channel = channels.get(request.channelConnectionId());
+        // F-51: manual (and channel-import) order creation requires an ACTIVE connection.
+        // Marketplace sync already gates via requireActiveOwnedEntity; this closes the manual path.
+        if (channel.status() != ChannelConnectionStatus.ACTIVE) {
+            throw new ApiException(409, "Channel connection must be ACTIVE to create orders");
+        }
         if (request.items() == null || request.items().isEmpty()) {
             throw new ApiException(400, "At least one order item is required");
         }

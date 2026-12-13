@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`), Assignment T (committed `790aa22`), and Assignment U (Tag Loop `rowOverrides` validation in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–R / T / U (U committed `8e92dd3`) and Assignment V (catalog/channel/warehouse eligibility in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -12,16 +12,16 @@ Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`), Assi
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **10** |
+| Rows still OPEN | **8** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment T committed at `790aa22`. Assignment U implementation + tests are in the **working tree** pending review (not committed). |
+| Evidence location | Assignment U committed at `8e92dd3`. Assignment V implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**49** rows (distinct **49**): prior closures plus Assignment T **F-38**, **F-47**, **P3-4** and Assignment U **F-15** (Tag Loop `rowOverrides` cascading validation + fail-closed assign).
+**52** rows (distinct **52**): prior closures plus Assignment U **F-15** and Assignment V **F-50**, **F-51**, **P3-8** (product-archive SKU cascade + channel ACTIVE gate + warehouse deactivate guards).
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
@@ -29,21 +29,21 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 
 ### 4. Partially fixed (`PARTIALLY_FIXED`)
 
-**33** rows (distinct **25**): includes P2-1 (book path fixed; cancel/label/tracking still transactional), P2-2 / F-24 (release guarded; reserve not), F-21 (auth/dedupe only), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
+**32** rows (distinct **24**): includes P2-1 (book path fixed; cancel/label/tracking still transactional), P2-2 / F-24 (release guarded; reserve not), F-21 (auth/dedupe only), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
 
 ### 5. Still open (`OPEN`)
 
-**10** rows (distinct **10**):
+**8** rows (distinct **8**):
 
 | Source | IDs |
 |---|---|
 | Opus | P2-5, P3-1, P3-2, P3-5 |
-| Fable | F-48, F-50, F-51, F-54 |
+| Fable | F-48, F-54 |
 | Astra | A-15, A-23 |
 
 ### 6. Owner / product decisions
 
-Status `PRODUCT_DECISION_REQUIRED`: **F-22** only. Additional owner calls that gate engineering closure of non-OPEN rows: **F-52**, **F-36**, **P2-11**, **A-14 / A-17**, **P3-8**, and whether a third “approver” role is needed beyond the Q matrix (see §8). **F-04 / P1-3 / F-56 / P2-6** were decided in Assignment Q.
+Status `PRODUCT_DECISION_REQUIRED`: **F-22** only. Additional owner calls that gate engineering closure of non-OPEN rows: **F-52**, **F-36**, **P2-11**, **A-14 / A-17**, and whether a third “approver” role is needed beyond the Q matrix (see §8). **F-04 / P1-3 / F-56 / P2-6** were decided in Assignment Q. **P3-8** decided in Assignment V (refuse warehouse deactivate while stock/reservations/open fulfillment remain; keep active-warehouse requirement for restock/inspect).
 
 ### 7. Deferred items
 
@@ -65,7 +65,6 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 4. **Real courier + labels** — providers remain MANUAL/MOCK; P2-1 residual transactional I/O on cancel/label/tracking becomes material with real providers.
 5. **Production / approved-sandbox Myntra** — no live partner validation (MOCK/Mockify/local test server only).
 6. **Multi-replica** — P2-11 must be redesign or formally waived before HA deploy.
-7. **F-50 / F-51** — archived-product SKUs and inactive-channel manual orders still accepted.
 
 ### 10. Real-world validation still required
 
@@ -78,8 +77,8 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment U) | HEAD **`790aa22`** (Assignment T) + uncommitted Assignment U code/tests. Prior docs baseline `2806ecc` (S); app baseline before T was `755b9ca` (R). |
-| Commits after Q/R baseline | `2806ecc` (Assignment S docs); `790aa22` (Assignment T picklist/batch/activity). |
+| Verification target (Assignment V) | HEAD **`8e92dd3`** (Assignment U) + uncommitted Assignment V code/tests. |
+| Commits after Q/R baseline | `2806ecc` (S); `790aa22` (T); `8e92dd3` (U Tag Loop overrides). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
 | What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it, a browser run, or production Myntra/courier proof. |
@@ -118,12 +117,12 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opus / engineering (P0-1..P3-9d) | 30 | 12 | 2 | 7 | 4 | 0 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 37 | 10 | 6 | 4 | 1 | 0 | 0 |
+| Opus / engineering (P0-1..P3-9d) | 30 | 13 | 2 | 6 | 4 | 0 | 5 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 39 | 10 | 6 | 2 | 1 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 11 | 12 | 2 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
-| **Total rows** | **123** | **49** | **25** | **33** | **10** | **1** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **49** | **23** | **25** | **10** | **1** | **5** | **0** |
+| **Total rows** | **123** | **52** | **25** | **32** | **8** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **52** | **23** | **24** | **8** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -132,8 +131,8 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | P0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | P1 | 4 | 3 | 1 | 0 | 0 | 0 | 0 |
 | P2 | 12 | 3 | 1 | 6 | 1 | 0 | 1 |
-| P3 (incl. P3-9a..d) | 12 | 4 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | **30** | **12** | **2** | **7** | **4** | **0** | **5** |
+| P3 (incl. P3-9a..d) | 12 | 5 | 0 | 0 | 3 | 0 | 4 |
+| **Total** | **30** | **13** | **2** | **6** | **4** | **0** | **5** |
 
 ### 2.3 Fable by severity band
 
@@ -141,8 +140,8 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 |---|---:|---:|---:|---:|---:|---:|
 | P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
 | P2 (F-11..F-40) | 30 | 20 | 5 | 4 | 0 | 1 |
-| P3 (F-41..F-58) | 18 | 9 | 3 | 2 | 4 | 0 |
-| **Total** | **58** | **37** | **10** | **6** | **4** | **1** |
+| P3 (F-41..F-58) | 18 | 11 | 3 | 2 | 2 | 0 |
+| **Total** | **58** | **39** | **10** | **6** | **2** | **1** |
 
 ### 2.4 Astra by priority
 
@@ -217,7 +216,7 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P3-5 | Exceptions swallowed inside transactional methods | P3 | order / orderops | OPEN | `OrderOpsHooksImpl.enrichSummaries` catches `RuntimeException` around `warehouses.get`; `OrderService.toSummary` has `catch (RuntimeException ignored)` | None | Latent rollback-only risk remains |
 | Opus | P3-6 | Schema and migration hygiene | P3 | db | DEFERRED | Redundant `idx_skus_tenant_code` (V3) and misnamed `idx_returns_warehouse_created` (V8) unchanged; V14–V19 are single-purpose | `FlywayMigrationFlowTest` (asserts version **19**) | Subjective per the audit; no cleanup migration |
 | Opus | P3-7 | FKs are not tenant-composite | P3 | db | DEFERRED | No composite `(tenant_id, id)` FKs in V1–V19 | None | Defence in depth only; tenant scoping is at service level |
-| Opus | P3-8 | Deactivation and archiving rules are inconsistent | P3 | inventory / warehouse | PARTIALLY_FIXED | `InventoryService.restock` and `writeOff` pass `allowArchivedSku=true` | `ReturnIntegrityTest` (archived SKU restock), `InventoryRestockTest`, `InventoryIntegrityTest` | `applyOnHand` still requires an active warehouse and `ReturnService.inspect` requires an active receiving warehouse; `WarehouseService.updateStatus` still allows deactivating a warehouse that holds stock/reservations |
+| Opus | P3-8 | Deactivation and archiving rules are inconsistent | P3 | inventory / warehouse | FIXED_AND_VERIFIED | Assignment V: `WarehouseService.updateStatus` rejects `INACTIVE` when open fulfillment work or on-hand/reserved balances remain (`409`); restock/write-off keep `allowArchivedSku=true` but still require an active warehouse (intentional — corrective stock ops need a live location). Documented in `ARCHITECTURE.md` | `EligibilityLifecycleFlowTest`; `ReturnIntegrityTest` (archived SKU restock/write-off); `WarehouseServiceTest` | Inactive-warehouse restock remains refused by design |
 | Opus | P3-9a | Smaller items: `OrderService` (~800 lines) mixes lifecycle, bulk, preview and CSV export | P3 | order | DEFERRED | `OrderService.java` ~828 lines, bulk/preview/export still inside | None | Subjective; extraction of `OrderBulkService` not started |
 | Opus | P3-9b | Smaller items: `@Lazy OrderService self` and inline fully qualified names | P3 | order | DEFERRED | `@Lazy OrderService self` and inline qualified names still present | None | Style only |
 | Opus | P3-9c | Smaller items: CSV export does not escape leading `=`, `+`, `-`, `@` | P3 | order | FIXED_AND_VERIFIED | Assignment P: `CsvExport.escape` on all EXPORT cells (formula prefix + CSV quoting); used by `OrderService.bulkAction` EXPORT | `CsvExportTest`; `OrderServiceTest.exportCsvEscapesFormulaInjectionAndSpecialCharacters` | None material; same as F-53 |
@@ -292,8 +291,8 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-47 | Batch lifecycle has no checks | P3 | Batches | FIXED_AND_VERIFIED | Assignment T: complete requires PROCESSING + ≥1 order + zero outstanding pick + `hasFinishedPickWorkForOrders`; pessimistic lock; 409 otherwise; OPEN/empty/outstanding/cancelled-only rejected | `BatchPicklistCompletionFlowTest.batchCompleteRejects…`; concurrent complete serializes | Frontend Complete button only on PROCESSING |
 | Fable | F-48 | Order timeline: duplicate events and invalid JSON metadata | P3 | Orders | OPEN | `OrderService.bulkAction` still records `ORDER_ADDED_TO_BATCH` after `enroll` already does; `OrderActivityService.escape` escapes only `\` and `"` | None | Duplicate events and unescaped control characters remain |
 | Fable | F-49 | Fulfillment list: warehouse filter applied after paging | P3 | Fulfillment | FIXED_AND_VERIFIED | Filter moved into repository query | `FulfillmentFlowTest` (filtered paging) | None |
-| Fable | F-50 | SKUs of an archived product stay active and orderable | P3 | Catalog | OPEN | `ProductService.archiveProduct` does not cascade | None | Orders still accepted for those SKUs |
-| Fable | F-51 | Manual orders accepted on inactive channel connections | P3 | Orders | OPEN | `createInternal` does not check ACTIVE | None | Still accepted |
+| Fable | F-50 | SKUs of an archived product stay active and orderable | P3 | Catalog | FIXED_AND_VERIFIED | Assignment V: `archiveProduct` cascades SKU archive; `requireActiveSku` also rejects when parent product is `ARCHIVED` | `EligibilityLifecycleFlowTest`; `ProductServiceTest.archiveProductCascades…` / `requireActiveSkuRejects…` | Historical orders/balances remain readable; restock/write-off still allowed via `getSku` |
+| Fable | F-51 | Manual orders accepted on inactive channel connections | P3 | Orders | FIXED_AND_VERIFIED | Assignment V: `OrderService.createInternal` requires channel `ACTIVE` → `409` with no order/items/reservations; marketplace import already gated via `requireActiveOwnedEntity` | `EligibilityLifecycleFlowTest` (inactive → 409; existing order intact) | Existing orders remain operable after later channel deactivation |
 | Fable | F-52 | Stock movements: no duplicate protection and loose number handling | P3 | Inventory | PARTIALLY_FIXED | `@Max(MAX_QUANTITY)` on DTOs; idempotency key for write-off and returns (V17) | `InventoryIntegrityTest` | Manual receipts stay repeatable on purpose (decision recorded in migration comment); fractional `1.9` coercion not addressed or tested |
 | Fable | F-53 | Bulk export CSV is not escaped | P3 | Orders | FIXED_AND_VERIFIED | Assignment P: `CsvExport.escape` applied to all EXPORT text fields | `CsvExportTest`; `OrderServiceTest.exportCsvEscapesFormulaInjectionAndSpecialCharacters` | Same as P3-9c |
 | Fable | F-54 | Myntra bookkeeping inaccuracies | P3 | Marketplace | OPEN | `MyntraPacketRef.advance` overwrites status unconditionally; `eventTime` still in `idempotencyKey`; `RETRY_SCHEDULED` without scheduler | None | Packet status can regress; duplicate upstream call with explicit `eventTime` |
@@ -373,7 +372,7 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 | Opus P2 OPEN | P2-5 | Non-blocking architecture debt for pilot; matters for long-term modularity |
 | Opus P3 OPEN | P3-1, P3-2, P3-5 | Hygiene / swallowed exceptions |
 | Fable P2 OPEN | F-15 | Tag Loop override validation |
-| Fable P3 OPEN | F-48, F-50, F-51, F-54 | Timeline dupes; archived SKU / inactive channel; Myntra packet bookkeeping |
+| Fable P3 OPEN | F-48, F-54 | Timeline dupes; Myntra packet bookkeeping |
 | Astra OPEN | A-15, A-23 (Medium) | Non-blocking UX debt; **no Astra High remains OPEN** |
 
 ### 7.4 Astra High still incomplete (none OPEN; PARTIAL or thin verification)
@@ -400,7 +399,7 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 | F-36 | Should RTD and `cancelItems` be linked to internal orders? | Accept/reject are linked; RTD intentionally not; dispatch never calls Myntra | Owner/integration decision; cannot be validated without real Myntra |
 | P2-11 | Single replica acceptable for launch? | Documented single-instance constraints | Accept for pilot, or invest in shared throttle/token state |
 | A-14 / A-17 | Landing-page scope and meaning of "complete" for portal-uploaded Tag Loops | Work-queue card added; stepper not interactive | Product call, then UX work |
-| P3-8 | Should warehouses with stock be deactivatable, and should returns restock into inactive warehouses? | Both refused/allowed inconsistently (see P3-8) | Pick one rule |
+| P3-8 | Should warehouses with stock be deactivatable, and should returns restock into inactive warehouses? | Decided in Assignment V: refuse deactivate while stock/reservations/open fulfillment remain; restock/inspect still require an active warehouse | Closed as FIXED_AND_VERIFIED |
 
 ---
 
@@ -423,8 +422,6 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 | F-54 | Packet status / idempotency bookkeeping unsafe |
 | Real courier | MANUAL/MOCK only; P2-1 residual transactional I/O |
 | P2-11 (HA) | Multi-replica unsafe for throttle/token/local storage |
-| F-50 / F-51 | Archived SKUs / inactive channels still orderable |
-
 ### 9.3 Deferred technical debt (not launch-critical by themselves)
 
 P2-5 (module boundaries), P3-1, P3-2, P3-5, P3-6, P3-7, P3-9a, P3-9b, A-15, A-23, F-48.
@@ -454,5 +451,8 @@ See `docs/seller-workflow-validation.md` for the automated seller-day scenario a
 | `cd backend && ./mvnw test package` (Assignment U) | **Tests run: 273, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes new `TagLoopAssignValidationFlowTest`. |
 | `cd frontend && npx ng test --watch=false` (Assignment U) | **53** test files, **215** tests passed |
 | `cd frontend && npx ng build --configuration=production` (Assignment U) | **SUCCESS** → `frontend/dist/kainazi-one` |
+| `cd backend && ./mvnw test package` (Assignment V) | **Tests run: 277, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; includes `EligibilityLifecycleFlowTest`. |
+| `cd frontend && npx ng test --watch=false` (Assignment V) | **53** test files, **215** tests passed |
+| `cd frontend && npx ng build --configuration=production` (Assignment V) | **SUCCESS** → `frontend/dist/kainazi-one` |
 
 Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.
