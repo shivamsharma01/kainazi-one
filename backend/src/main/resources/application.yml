@@ -66,6 +66,13 @@ kainazi:
   secrets:
     # No development default. Set KAINAZI_SECRETS_KEY, or activate the "local" profile.
     encryption-key: ${KAINAZI_SECRETS_KEY:}
+    # Logical id stored in versioned ciphertext (v1:<id>:...). Change when rotating keys.
+    encryption-key-id: ${KAINAZI_SECRETS_KEY_ID:k0}
+    # Previous key material — set only during a rotation window, then remove after re-encrypt.
+    previous-encryption-key: ${KAINAZI_SECRETS_PREVIOUS_KEY:}
+    previous-encryption-key-id: ${KAINAZI_SECRETS_PREVIOUS_KEY_ID:prev}
+    # When true, re-encrypt channel/courier credentials onto the active key at startup (idempotent).
+    reencrypt-on-startup: ${KAINAZI_SECRETS_REENCRYPT:false}
     # When false, known local development secret values are rejected at startup.
     allow-development-defaults: false
   marketplace:

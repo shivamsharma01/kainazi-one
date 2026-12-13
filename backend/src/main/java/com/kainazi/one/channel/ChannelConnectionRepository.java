@@ -28,4 +28,11 @@ public interface ChannelConnectionRepository extends JpaRepository<ChannelConnec
 
     boolean existsByTenantIdAndChannelTypeAndExternalAccountIdAndIdNot(
             UUID tenantId, ChannelType channelType, String externalAccountId, UUID id);
+
+    @Query(
+            """
+            SELECT c FROM ChannelConnection c
+            WHERE c.credentialsCiphertext IS NOT NULL AND c.credentialsCiphertext <> ''
+            """)
+    List<ChannelConnection> findAllWithCredentials();
 }

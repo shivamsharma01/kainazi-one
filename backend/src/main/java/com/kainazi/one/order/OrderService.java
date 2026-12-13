@@ -505,8 +505,13 @@ public class OrderService {
                     }
                     case EXPORT -> {
                         updated = self.get(orderId);
-                        exportLine = updated.id() + "," + updated.internalOrderNumber() + "," + updated.status() + ","
-                                + (updated.externalOrderId() == null ? "" : updated.externalOrderId());
+                        exportLine = CsvExport.escape(updated.id().toString())
+                                + ","
+                                + CsvExport.escape(updated.internalOrderNumber())
+                                + ","
+                                + CsvExport.escape(updated.status() == null ? "" : updated.status().name())
+                                + ","
+                                + CsvExport.escape(updated.externalOrderId());
                         if (export != null) {
                             export.append(exportLine).append('\n');
                         }

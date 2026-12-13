@@ -103,7 +103,7 @@ public class IdentityService {
             throw new ApiException(401, "Invalid email or password");
         }
         Tenant tenant = tenants.findById(user.getTenantId()).orElse(null);
-        if (tenant == null) {
+        if (tenant == null || tenant.getStatus() != AccountStatus.ACTIVE) {
             loginAttempts.recordFailure(email);
             throw new ApiException(401, "Invalid email or password");
         }
@@ -144,7 +144,7 @@ public class IdentityService {
                 .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
         Tenant tenant = tenants.findById(user.getTenantId())
                 .orElseThrow(() -> new ApiException(401, "Refresh token is invalid"));
-        if (user.getStatus() != AccountStatus.ACTIVE) {
+        if (user.getStatus() != AccountStatus.ACTIVE || tenant.getStatus() != AccountStatus.ACTIVE) {
             tokenFamilies.revokeFamilyNow(stored.getFamilyId());
             throw new ApiException(401, "Refresh token is invalid");
         }
@@ -222,6 +222,58 @@ public class IdentityService {
                 user.getId(), user.getEmail(), user.getDisplayName(), user.getRole().name(), user.getTenantId());
     }
 
+    /**
+     * OWNER offboards a MEMBER in the same tenant. Revokes all refresh tokens for that user.
+     * Does not delete historical business data.
+     */
+    @Transactional
+    public AuthDtos.MemberResponse deactivateMember(UUID userId) {
+        TenantContext.TenantPrincipal principal = TenantContext.require();
+        if (principal.userId().equals(userId)) {
+            throw new ApiException(400, "Cannot deactivate your own account");
+        }
+        UserAccount target = users.findByIdAndTenantId(userId, principal.tenantId())
+                .orElseThrow(() -> new ApiException(404, "User not found"));
+        if (target.getRole() == UserRole.OWNER) {
+            throw new ApiException(400, "Cannot deactivate an OWNER account");
+        }
+        if (target.getStatus() == AccountStatus.INACTIVE) {
+            return new AuthDtos.MemberResponse(
+                    target.getId(),
+                    target.getEmail(),
+                    target.getDisplayName(),
+                    target.getRole().name(),
+                    target.getTenantId());
+        }
+        Instant now = Instant.now();
+        target.deactivate(now);
+        users.save(target);
+        refreshTokens.revokeAllForUser(target.getId(), now);
+        return new AuthDtos.MemberResponse(
+                target.getId(),
+                target.getEmail(),
+                target.getDisplayName(),
+                target.getRole().name(),
+                target.getTenantId());
+    }
+
+    /**
+     * OWNER deactivates the current tenant. All member sessions are revoked. Business data is retained.
+     */
+    @Transactional
+    public void deactivateCurrentTenant() {
+        TenantContext.TenantPrincipal principal = TenantContext.require();
+        Tenant tenant = tenants.findById(principal.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Company not found"));
+        if (tenant.getStatus() == AccountStatus.INACTIVE) {
+            return;
+        }
+        Instant now = Instant.now();
+        tenant.deactivate(now);
+        tenants.save(tenant);
+        refreshTokens.revokeAllForTenant(tenant.getId(), now);
+    }
+
     private IssuedSession issueSession(UserAccount user, Tenant tenant, UUID familyId) {
         String rawRefresh = newRefreshToken();
         Instant now = Instant.now();
@@ -253,7 +305,7 @@ public class IdentityService {
 
     private void requireAcceptablePassword(String password) {
         if (!PasswordRules.isAcceptable(password)) {
-            throw new ApiException(400, "Password must be between 8 and 72 characters");
+            throw new ApiException(400, PasswordRules.validationMessage());
         }
     }
 

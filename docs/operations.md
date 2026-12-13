@@ -14,6 +14,10 @@ Supported database: **MySQL 8.4** (Compose image `mysql:8.4`, Testcontainers int
 | `SPRING_DATASOURCE_PASSWORD` | DB password; known local defaults rejected | **Yes** | Yes |
 | `KAINAZI_JWT_SECRET` | HMAC key for access JWTs (≥ 32 bytes); local placeholders rejected | **Yes** | Yes |
 | `KAINAZI_SECRETS_KEY` | AES material for courier/marketplace credentials at rest (≥ 32 bytes) | **Yes** | Yes |
+| `KAINAZI_SECRETS_KEY_ID` | Logical id embedded in versioned ciphertext (`v1:<id>:…`; default `k0`) | No | Recommended when rotating |
+| `KAINAZI_SECRETS_PREVIOUS_KEY` | Previous encryption material during a rotation window only | **Yes** | Only during rotation |
+| `KAINAZI_SECRETS_PREVIOUS_KEY_ID` | Id for previous key (default `prev`) | No | Only during rotation |
+| `KAINAZI_SECRETS_REENCRYPT` | When `true`, re-encrypts stored credentials onto the active key at startup | No | Only during rotation |
 | `KAINAZI_CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins; no `*`; https required | No | Yes |
 | `KAINAZI_COOKIE_SECURE` | Refresh cookie Secure flag (`prod` forces `true`) | No | Forced true |
 | `KAINAZI_SHIPPING_STORAGE` | Filesystem root for shipping labels **and** Tag Loop workbooks | No | Recommended (durable volume) |
@@ -110,6 +114,36 @@ Local filesystem storage means labels and Tag Loop files are **host/volume local
 - Keep at least daily dumps for 7–30 days plus one weekly copy offline (operator policy).
 - Store dumps with filesystem mode `600` and encrypt at rest (disk encryption or `gpg` before off-host sync). This repo does not ship cloud upload credentials.
 - Restrict who can read backup directories and production env files.
+
+## Credential encryption key rotation
+
+Marketplace and courier credentials are encrypted with AES-GCM. Ciphertext format:
+
+- **Current:** `v1:<keyId>:<base64(iv ‖ ciphertext+tag)>` — `v1` means AES-GCM as implemented today; `<keyId>` selects which configured key unwraps the blob
+- **Legacy (pre-rotation):** unversioned `base64(iv ‖ ciphertext+tag)` — still readable with the active key, or with the previous key when configured
+
+**Key material contract:** `KAINAZI_SECRETS_KEY` must be a high-entropy secret (≥ 32 UTF-8 bytes), not a short memorable passphrase. The runtime derives a 256-bit AES key via a single SHA-256 over that material (key extract, not a password KDF). Changing derivation or the `v1` ciphertext layout would require a new ciphertext version and a dual-read migration; do not change either casually.
+
+Keys are never stored in the database and are never auto-removed. Key material comes only from environment / secret manager. Plaintext credentials are never logged, returned in APIs, or printed by the re-encryption job (counts and entity ids only). Re-encrypt runs only when `KAINAZI_SECRETS_REENCRYPT=true` (default false).
+
+### Rotation procedure
+
+1. **Back up** MySQL (and note the current `KAINAZI_SECRETS_KEY` / key id in the secret manager). Do not put key material in tickets or git.
+2. **Configure dual keys** on a single API instance:
+   - `KAINAZI_SECRETS_KEY` = **new** key material (≥ 32 bytes, high entropy)
+   - `KAINAZI_SECRETS_KEY_ID` = new logical id (e.g. `k1`)
+   - `KAINAZI_SECRETS_PREVIOUS_KEY` = **old** key material
+   - `KAINAZI_SECRETS_PREVIOUS_KEY_ID` = old id (e.g. `k0`, matching legacy unwrap + old versioned rows)
+3. **Deploy** with previous key present and `KAINAZI_SECRETS_REENCRYPT=false`. Smoke-test: open a channel/courier that needs credentials (or hit a path that decrypts) and confirm operations still work.
+4. **Re-encrypt:** set `KAINAZI_SECRETS_REENCRYPT=true` and restart once. Startup runs an idempotent pass over `channel_connections` and `courier_configurations`. Check logs for `examined` / `updated` / `failed` / **`remaining`** counts only.
+5. **Verify:** migration is complete only when **`failed=0` and `remaining=0`**. Do **not** treat `updated=0` alone as proof (a failed row can leave previous-key ciphertext in place). Spot-check marketplace/courier credential use. Re-run with the previous key still configured until `remaining=0`.
+6. **Remove the previous key only after verification:** set `KAINAZI_SECRETS_REENCRYPT=false`, unset `KAINAZI_SECRETS_PREVIOUS_KEY` / id, redeploy. Keep the new key as `KAINAZI_SECRETS_KEY`.
+
+### Interrupted rotation / rollback
+
+- **Interrupted mid re-encrypt:** leave both keys configured and set `KAINAZI_SECRETS_REENCRYPT=true` again. Already-migrated rows are skipped; remaining legacy/old-key rows are retried.
+- **Rollback to old app + old key only:** restore DB from the pre-rotation backup if any rows were re-encrypted under the new key and you must run an image that only knows the old key. Prefer forward-fix: keep previous key available until verification succeeds.
+- **Wrong new key:** do not delete the previous key. Decrypt still uses key ids / legacy fallback while both keys are present.
 
 ## Deployment and rollback
 

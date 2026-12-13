@@ -314,6 +314,35 @@ class OrderServiceTest {
         assertEquals("Insufficient available stock", response.results().get(1).message());
     }
 
+    @Test
+    void exportCsvEscapesFormulaInjectionAndSpecialCharacters() {
+        UUID formulaId = UUID.randomUUID();
+        UUID commaId = UUID.randomUUID();
+        UUID unicodeId = UUID.randomUUID();
+        OrderService spySelf = org.mockito.Mockito.mock(OrderService.class);
+        OrderService bulkService = new OrderService(
+                orders, items, history, channels, products, warehouses, inventory, null, null, spySelf);
+
+        when(spySelf.get(formulaId))
+                .thenReturn(detailWithExternal(formulaId, OrderStatus.NEW, "ORD-F", "=cmd|A1"));
+        when(spySelf.get(commaId))
+                .thenReturn(detailWithExternal(commaId, OrderStatus.CONFIRMED, "ORD,1", "  +2"));
+        when(spySelf.get(unicodeId))
+                .thenReturn(detailWithExternal(unicodeId, OrderStatus.NEW, "注文-1", "正常"));
+
+        OrderDtos.BulkActionResponse response = bulkService.bulkAction(new OrderDtos.BulkActionRequest(
+                List.of(formulaId, commaId, unicodeId), OrderBulkAction.EXPORT, null));
+
+        String csv = response.exportCsv();
+        assertEquals(true, csv.startsWith("orderId,internalOrderNumber,status,externalOrderId\n"));
+        assertEquals(true, csv.contains("'=cmd|A1"));
+        assertEquals(true, csv.contains("\"ORD,1\""));
+        assertEquals(true, csv.contains("'  +2"));
+        assertEquals(true, csv.contains("注文-1"));
+        assertEquals(true, csv.contains("正常"));
+        assertEquals(false, csv.contains("\n=cmd"));
+    }
+
     private OrderDtos.CreateOrderRequest createRequest() {
         return new OrderDtos.CreateOrderRequest(
                 channelId,
@@ -392,13 +421,18 @@ class OrderServiceTest {
     }
 
     private OrderDtos.OrderResponse detail(UUID id, OrderStatus status) {
+        return detailWithExternal(id, status, "ORD-X", null);
+    }
+
+    private OrderDtos.OrderResponse detailWithExternal(
+            UUID id, OrderStatus status, String internalOrderNumber, String externalOrderId) {
         return new OrderDtos.OrderResponse(
                 id,
                 tenantId,
                 channelId,
                 "Myntra Main",
-                null,
-                "ORD-X",
+                externalOrderId,
+                internalOrderNumber,
                 OrderSource.MANUAL,
                 status,
                 Instant.now(),

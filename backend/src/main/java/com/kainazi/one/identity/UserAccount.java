@@ -94,4 +94,13 @@ public class UserAccount {
     public AccountStatus getStatus() {
         return status;
     }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void deactivate(Instant updatedAt) {
+        this.status = AccountStatus.INACTIVE;
+        this.updatedAt = updatedAt;
+    }
 }

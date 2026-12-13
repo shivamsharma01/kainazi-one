@@ -20,18 +20,18 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target | Assignment O tenant-isolation fixes for F-55 on top of N2 (`7f4cd79`). F-02/F-03/F-06/F-10 remain since `764102a`. |
+| Verification target | Assignment P security hardening (P2-8, F-53/P3-9c, P3-9d, P2-7) on top of O (`3387f0d`). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
-| Method | Read-only reviews of code and tests after Assignments A–N; F-02, F-03, F-04, F-06 and F-10 re-checked against HEAD source. Full suites re-run on 2026-12-13 after the Tag Loop sync/idempotency fixes. |
+| Method | Read-only reviews of code and tests after Assignments A–O; P findings re-checked against HEAD before implementation. Full backend suite re-run after Assignment P. |
 | What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it. |
 
 ### Caveats about evidence
 
-- Backend full suite on 2026-12-13 at Assignment N: `./mvnw -B test` → **232 tests** (then). After Assignment O: **233 tests, 0 failures, BUILD SUCCESS** (includes `TenantIsolationSecurityFlowTest`). Testcontainers MySQL 8.4, Flyway through **V18**.
-- Backend package after Assignment O: `./mvnw -B -DskipTests package` → BUILD SUCCESS.
-- Frontend suite: `npm test` → **53 files / 215 tests passed** (Vitest/JSDOM). Frontend production build: `npm run build` → SUCCESS. No real-browser, keyboard, screen-reader, scanner, phone-width or seller walkthrough was done. Layout, focus and responsive claims remain at best `FIXED_NOT_FULLY_VERIFIED`.
+- Backend full suite after Assignment P (2026-12-13): `./mvnw test package` → **257 tests, 0 failures, BUILD SUCCESS**. Testcontainers MySQL 8.4, Flyway through **V18** (no new migration required for P).
+- Backend package after Assignment P: BUILD SUCCESS (`kainazi-one-0.0.1-SNAPSHOT.jar`).
+- Frontend: no Assignment P code changes; prior suite/build remain the last FE evidence.
 - `SellerWorkflowValidationTest` is committed at HEAD and runs on the MOCK channel only. It is not evidence about production Myntra.
-- The three original audit files are committed under `docs/` for reference and were not modified by Assignments N/N2.
+- The three original audit files are committed under `docs/` for reference and were not modified by Assignments N/N2/O/P.
 
 ### Status vocabulary
 
@@ -57,12 +57,12 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opus / engineering (P0-1..P3-9d) | 30 | 6 | 2 | 8 | 8 | 1 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 31 | 9 | 6 | 9 | 3 | 0 | 0 |
+| Opus / engineering (P0-1..P3-9d) | 30 | 9 | 2 | 8 | 5 | 1 | 5 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 32 | 9 | 6 | 8 | 3 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 7 | 11 | 7 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 1 | 8 | 1 | 0 | 0 | 0 |
-| **Total rows** | **123** | **37** | **19** | **33** | **25** | **4** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **37** | **18** | **25** | **24** | **4** | **5** | **0** |
+| **Total rows** | **123** | **41** | **19** | **33** | **21** | **4** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **41** | **18** | **25** | **20** | **4** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -70,8 +70,8 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 |---|---:|---:|---:|---:|---:|---:|---:|
 | P0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | P1 | 4 | 2 | 1 | 1 | 0 | 0 | 0 |
-| P2 | 12 | 1 | 1 | 6 | 2 | 1 | 1 |
-| P3 (incl. P3-9a..d) | 12 | 1 | 0 | 1 | 6 | 0 | 4 |
+| P2 | 12 | 2 | 1 | 6 | 1 | 1 | 1 |
+| P3 (incl. P3-9a..d) | 12 | 3 | 0 | 1 | 4 | 0 | 4 |
 | **Total** | **30** | **6** | **2** | **8** | **8** | **1** | **5** |
 
 ### 2.3 Fable by severity band
@@ -118,8 +118,8 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P2-4 | Lock ordering can deadlock multi-line operations | P2 | order / inventory | FIXED_NOT_FULLY_VERIFIED | `OrderService.aggregateItemsSorted` (sku, warehouse); `confirm` takes order lock first; `FulfillmentService.dispatch` sorts before consuming; `InventoryLockKeys`; `handleLockConflict` → 409 | `InventoryConcurrencyFlowTest` crossed `reserve` (accepts 200 or 409 only) | No test runs two orders with opposite line order through `confirm`; crossed test calls `reserve` directly and does not prove deadlock-freedom; 409 text says "inventory record" for every lock conflict |
 | Opus | P2-5 | Module boundaries are documented but bypassed | P2 | architecture | OPEN | `orderops` imports order/fulfillment repositories (`OrderOpsHooksImpl`, `FulfillmentBatchService`, `OperationalQueueService`); `shipping` uses `fulfillment.ShipmentRepository`; `marketplace` uses `InventoryBalanceRepository`, `ChannelConnectionRepository`, `shipping.CredentialCipher`, `shipping.storage.LabelStorage`; no ArchUnit in `pom.xml` | None | Audit's smallest fix (route writes via owning services, move crypto/storage to shared packages, ArchUnit guard) not started |
 | Opus | P2-6 | Authorization is coarse and lives only in controllers | P2 | security | PRODUCT_DECISION_REQUIRED | `@PreAuthorize` only on channel writes, user create, courier config writes, two `MarketplaceController` credential endpoints, and 5 of 46 `MyntraController` mappings; none on inventory, warehouse, product, order, bulk-cancel or mapping endpoints | None for MEMBER restrictions | Audit says decide the permission matrix first; none exists in code or docs. Same decision as F-56 |
-| Opus | P2-7 | Session and authentication hardening | P2 | identity | PARTIALLY_FIXED | Cookie `secure` configurable and forced in prod (`application-prod.yml`, `ProductionSafetyValidator`); V14 `family_id`; `IdentityService.refresh` claims atomically (`claimActiveForRotation`) and revokes family on reuse (`RefreshTokenFamilyService`, REQUIRES_NEW); `LoginAttemptGuard` per-email throttle | `RefreshCookiesTest`, `RefreshTokenConcurrencyFlowTest`, `LoginThrottleFlowTest`, `LoginAttemptGuardTest` | `AccountStatus` has only ACTIVE and there is no deactivate-member API, so offboarding is impossible and status checks are effectively dead; tenant status not checked on refresh; throttle is per email only (no per-IP), in-memory, and `/register` is not throttled |
-| Opus | P2-8 | Credential encryption design limits rotation | P2 | shipping / crypto | OPEN | `CredentialCipher` unchanged apart from a 32-byte passphrase minimum and banned dev defaults; key still `SHA-256(passphrase)`; ciphertext `base64(iv‖ct)` with no version prefix, AAD or previous-key decrypt | `CredentialCipherTest` has no rotation/AAD cases | All audit rotation items outstanding (base64 32-byte key, `v1:` prefix, tenant/connection AAD, dual-key decrypt) |
+| Opus | P2-7 | Session and authentication hardening | P2 | identity | PARTIALLY_FIXED | Assignment P/P1: `AccountStatus.INACTIVE`; OWNER-only deactivate member/tenant (`@PreAuthorize`); login+refresh+JWT filter enforce ACTIVE; refresh revoked on offboard; MEMBER deactivate attempts forbidden | `AccountLifecycleFlowTest` (incl. MEMBER forbidden); `RefreshCookiesTest`; `RefreshTokenConcurrencyFlowTest`; `LoginThrottleFlowTest` | Throttle remains per-email only (no per-IP), in-memory; `/register` not throttled. OWNER/MEMBER product matrix unchanged (F-56) |
+| Opus | P2-8 | Credential encryption design limits rotation | P2 | shipping / crypto | FIXED_AND_VERIFIED | Assignment P/P1: versioned ciphertext `v1:<keyId>:<base64(iv‖ct)>`; active + previous key decrypt; legacy readable; opt-in re-encrypt; **explicit `remaining` pending count** (`migrationComplete` = failed=0 and remaining=0); runbook documents high-entropy key contract + SHA-256 extract (not password KDF) | `CredentialCipherTest`; `CredentialReencryptionFlowTest` (incl. remaining-count verification) | AAD not added; algorithm stays AES-GCM implied by `v1`; SHA-256 extract retained for compatibility with ≥32-byte env secrets |
 | Opus | P2-9 | Query efficiency: N+1 lookups on every list endpoint, plus a missing index | P2 | order / fulfillment / inventory | PARTIALLY_FIXED | Fulfillment `warehouseId` filter now in JPQL (`FulfillmentRepository.search`, `EXISTS`) so paging/totals correct; V18 adds `idx_order_items_tenant_warehouse` and `idx_shipments_tenant_tracking`; order search filters before paging | `FulfillmentFlowTest` (warehouse filter), `OrderOpsFlowTest` | `OrderOpsHooksImpl.enrichSummaries` still queries per order; `FulfillmentService.toSummary` still calls `orders.get()` per row; inventory list per-id caches; no `(tenant_id, reference_id, status)` index on `inventory_reservations`; no query-count test |
 | Opus | P2-10 | No application logging or correlation | P2 | web / observability | PARTIALLY_FIXED | `ApiExceptionHandler.handleUnexpected` logs 5xx with request id and path; `RequestIdFilter` sets/echoes `X-Request-Id`; `docs/operations.md` observability baseline | `ErrorContractFlowTest` (request id in error bodies) | No MDC (tenant/user); no logging at provider calls or sync completion; `OrderService.bulkAction` returns "Unexpected error" without logging; the only `Logger` is in `ApiExceptionHandler` |
 | Opus | P2-11 | Single-instance assumptions | P2 | ops | DEFERRED | `docs/operations.md` "Single-instance assumptions" lists `LoginAttemptGuard`, `MyntraRateLimiter`, `MyntraTokenManager`, local file storage; sync leases, Tag Loop and inventory locks are DB-based | None | Meets the audit's "document the constraint" option; run one replica. Token renewal is a JVM lock; rate limits per node; labels and workbooks on local volume (`LocalFileLabelStorage`) |
@@ -134,8 +134,8 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P3-8 | Deactivation and archiving rules are inconsistent | P3 | inventory / warehouse | PARTIALLY_FIXED | `InventoryService.restock` and `writeOff` pass `allowArchivedSku=true` | `ReturnIntegrityTest` (archived SKU restock), `InventoryRestockTest`, `InventoryIntegrityTest` | `applyOnHand` still requires an active warehouse and `ReturnService.inspect` requires an active receiving warehouse; `WarehouseService.updateStatus` still allows deactivating a warehouse that holds stock/reservations |
 | Opus | P3-9a | Smaller items: `OrderService` (~800 lines) mixes lifecycle, bulk, preview and CSV export | P3 | order | DEFERRED | `OrderService.java` ~828 lines, bulk/preview/export still inside | None | Subjective; extraction of `OrderBulkService` not started |
 | Opus | P3-9b | Smaller items: `@Lazy OrderService self` and inline fully qualified names | P3 | order | DEFERRED | `@Lazy OrderService self` and inline qualified names still present | None | Style only |
-| Opus | P3-9c | Smaller items: CSV export does not escape leading `=`, `+`, `-`, `@` | P3 | order | OPEN | `OrderService.bulkAction` EXPORT branch concatenates `externalOrderId` / `internalOrderNumber` raw; frontend downloads as `text/csv` | None | Formula/CSV injection from marketplace-supplied ids; security-relevant. Same as F-53 |
-| Opus | P3-9d | Smaller items: `PasswordRules` limits by characters, but bcrypt truncates at 72 bytes | P3 | identity | OPEN | `PasswordRules.isAcceptable` checks `length() <= 72` (characters) | `PasswordRulesTest` covers 72 ASCII characters only | Multibyte passwords can exceed 72 bytes; behaviour of the current Spring Security bcrypt encoder on over-length input was not verified |
+| Opus | P3-9c | Smaller items: CSV export does not escape leading `=`, `+`, `-`, `@` | P3 | order | FIXED_AND_VERIFIED | Assignment P: `CsvExport.escape` on all EXPORT cells (formula prefix + CSV quoting); used by `OrderService.bulkAction` EXPORT | `CsvExportTest`; `OrderServiceTest.exportCsvEscapesFormulaInjectionAndSpecialCharacters` | None material; same as F-53 |
+| Opus | P3-9d | Smaller items: `PasswordRules` limits by characters, but bcrypt truncates at 72 bytes | P3 | identity | FIXED_AND_VERIFIED | Assignment P: `PasswordRules` enforces 8–72 **UTF-8 bytes**; register and create-member share `requireAcceptablePassword`; no silent truncation; BCrypt algorithm unchanged | `PasswordRulesTest`; `PasswordByteLimitFlowTest` | No dedicated change-password API exists; policy applies wherever passwords are set today |
 
 ---
 
@@ -209,7 +209,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-50 | SKUs of an archived product stay active and orderable | P3 | Catalog | OPEN | `ProductService.archiveProduct` does not cascade | None | Orders still accepted for those SKUs |
 | Fable | F-51 | Manual orders accepted on inactive channel connections | P3 | Orders | OPEN | `createInternal` does not check ACTIVE | None | Still accepted |
 | Fable | F-52 | Stock movements: no duplicate protection and loose number handling | P3 | Inventory | PARTIALLY_FIXED | `@Max(MAX_QUANTITY)` on DTOs; idempotency key for write-off and returns (V17) | `InventoryIntegrityTest` | Manual receipts stay repeatable on purpose (decision recorded in migration comment); fractional `1.9` coercion not addressed or tested |
-| Fable | F-53 | Bulk export CSV is not escaped | P3 | Orders | OPEN | `OrderService.bulkAction` export concatenates raw strings | None | CSV/formula injection remains (same as P3-9c) |
+| Fable | F-53 | Bulk export CSV is not escaped | P3 | Orders | FIXED_AND_VERIFIED | Assignment P: `CsvExport.escape` applied to all EXPORT text fields | `CsvExportTest`; `OrderServiceTest.exportCsvEscapesFormulaInjectionAndSpecialCharacters` | Same as P3-9c |
 | Fable | F-54 | Myntra bookkeeping inaccuracies | P3 | Marketplace | OPEN | `MyntraPacketRef.advance` overwrites status unconditionally; `eventTime` still in `idempotencyKey`; `RETRY_SCHEDULED` without scheduler | None | Packet status can regress; duplicate upstream call with explicit `eventTime` |
 | Fable | F-55 | Minor tenant-boundary gaps | P3 | Security | FIXED_AND_VERIFIED | **O1** `OrderExceptionService.create` / `ensureOpenForSource` call `channels.requireOwnedConnection` when `channelConnectionId` is present (null still allowed); order via `orders.get`. **O2** `FulfillmentBatchService.removeOrder` calls `orderService.get` then requires batch membership before delete/activity (404 if absent; no activity on failure). **O3** `FulfillmentService.dispatch` locks package with `findByIdAndTenantIdForUpdate` first; duplicate check is `existsByPackageIdAndTenantId` (unscoped `existsByPackageId` removed). Assignment O. | `TenantIsolationSecurityFlowTest.exceptionChannelOrderBatchRemoveAndDispatchStayTenantScoped` (Testcontainers): same-tenant channel accepted; cross-tenant/unknown channel 404; foreign order 404; null channel ok; cross-tenant/non-member remove 404 with zero activity; same-tenant remove records one `ORDER_REMOVED_FROM_BATCH`; cross-tenant/unknown/already-dispatched foreign dispatch 404 with no extra shipment | Does not invent broader MEMBER role policy (F-56). Other tenant gaps outside these three paths are out of F-55 scope |
 | Fable | F-56 | MEMBER role can perform destructive operations (decision needed) | P3 | Security | PRODUCT_DECISION_REQUIRED | No `@PreAuthorize` on inventory, order, product or warehouse endpoints; `ARCHITECTURE.md` says owner and member share inventory operations | None | Owner must decide the role matrix (same as P2-6) |

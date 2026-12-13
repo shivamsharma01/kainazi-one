@@ -33,6 +33,13 @@ public class SecuritySecretsValidator {
                 "kainazi.secrets.encryption-key",
                 secretsProperties.getEncryptionKey(),
                 SecuritySecretsProperties.LOCAL_ENCRYPTION_KEY);
+        String previous = secretsProperties.getPreviousEncryptionKey();
+        if (previous != null && !previous.isBlank()) {
+            validateSecret(
+                    "kainazi.secrets.previous-encryption-key",
+                    previous,
+                    SecuritySecretsProperties.LOCAL_ENCRYPTION_KEY);
+        }
     }
 
     private void validateSecret(String property, String value, String knownLocalDefault) {

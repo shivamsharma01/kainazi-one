@@ -1,5 +1,10 @@
 package com.kainazi.one.security;
 
+import com.kainazi.one.identity.AccountStatus;
+import com.kainazi.one.identity.Tenant;
+import com.kainazi.one.identity.TenantRepository;
+import com.kainazi.one.identity.UserAccount;
+import com.kainazi.one.identity.UserAccountRepository;
 import com.kainazi.one.tenancy.TenantContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,9 +23,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserAccountRepository users;
+    private final TenantRepository tenants;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService, UserAccountRepository users, TenantRepository tenants) {
         this.jwtService = jwtService;
+        this.users = users;
+        this.tenants = tenants;
     }
 
     @Override
@@ -31,13 +41,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (header != null && header.startsWith("Bearer ")) {
                 try {
                     JwtService.AccessClaims claims = jwtService.parse(header.substring(7));
-                    TenantContext.set(new TenantContext.TenantPrincipal(
-                            claims.userId(), claims.tenantId(), claims.role(), claims.email()));
-                    var authentication = new UsernamePasswordAuthenticationToken(
-                            claims.userId().toString(),
-                            null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + claims.role())));
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                    if (isActivePrincipal(claims)) {
+                        TenantContext.set(new TenantContext.TenantPrincipal(
+                                claims.userId(), claims.tenantId(), claims.role(), claims.email()));
+                        var authentication = new UsernamePasswordAuthenticationToken(
+                                claims.userId().toString(),
+                                null,
+                                List.of(new SimpleGrantedAuthority("ROLE_" + claims.role())));
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    } else {
+                        SecurityContextHolder.clearContext();
+                    }
                 } catch (IllegalArgumentException ex) {
                     SecurityContextHolder.clearContext();
                 }
@@ -46,5 +60,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private boolean isActivePrincipal(JwtService.AccessClaims claims) {
+        UserAccount user = users.findById(claims.userId()).orElse(null);
+        if (user == null
+                || user.getStatus() != AccountStatus.ACTIVE
+                || !user.getTenantId().equals(claims.tenantId())) {
+            return false;
+        }
+        Tenant tenant = tenants.findById(claims.tenantId()).orElse(null);
+        return tenant != null && tenant.getStatus() == AccountStatus.ACTIVE;
     }
 }
