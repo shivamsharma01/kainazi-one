@@ -377,7 +377,7 @@ class SellerWorkflowValidationTest {
                         .header("Authorization", "Bearer " + owner.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].status").value("RETRY_SCHEDULED"))
+                .andExpect(jsonPath("$.items[0].status").value("FAILED_RETRYABLE"))
                 .andExpect(jsonPath("$.items[0].lastErrorMessage").exists());
         mockMvc.perform(get("/api/order-ops/exceptions?status=OPEN&type=MARKETPLACE_SYNC_FAILED")
                         .header("Authorization", "Bearer " + owner.token()))

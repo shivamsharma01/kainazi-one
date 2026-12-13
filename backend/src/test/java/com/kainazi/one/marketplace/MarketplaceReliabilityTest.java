@@ -76,7 +76,7 @@ class MarketplaceReliabilityTest {
         mockMvc.perform(get("/api/marketplace/sync-operations?channelConnectionId=" + connectionId)
                         .header("Authorization", "Bearer " + seller.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].status").value("RETRY_SCHEDULED"))
+                .andExpect(jsonPath("$.items[0].status").value("FAILED_RETRYABLE"))
                 .andExpect(jsonPath("$.items[0].lastErrorMessage").exists());
 
         MvcResult sync = mockMvc.perform(get("/api/marketplace/sync-operations?channelConnectionId=" + connectionId)
@@ -88,7 +88,7 @@ class MarketplaceReliabilityTest {
                         .header("Authorization", "Bearer " + seller.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].status").value("RETRY_SCHEDULED"));
+                .andExpect(jsonPath("$[0].status").value("FAILED_RETRYABLE"));
 
         mockMvc.perform(get("/api/order-ops/exceptions?status=OPEN&type=MARKETPLACE_SYNC_FAILED")
                         .header("Authorization", "Bearer " + seller.token()))

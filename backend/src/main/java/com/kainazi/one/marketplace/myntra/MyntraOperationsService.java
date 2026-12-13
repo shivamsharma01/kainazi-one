@@ -15,6 +15,7 @@ import com.kainazi.one.marketplace.MarketplaceSyncService;
 import com.kainazi.one.marketplace.SyncDirection;
 import com.kainazi.one.marketplace.SyncOperationType;
 import com.kainazi.one.marketplace.SyncStatus;
+import com.kainazi.one.marketplace.SyncStatusApi;
 import com.kainazi.one.marketplace.myntra.MyntraDtos.AcceptOrderRequest;
 import com.kainazi.one.marketplace.myntra.MyntraDtos.CallResult;
 import com.kainazi.one.marketplace.myntra.MyntraDtos.CancelItemsRequest;
@@ -222,7 +223,7 @@ public class MyntraOperationsService {
             support.markAuth(ctx.tenantId(), connectionId, true, result.expiresAt());
             return new CallResult(
                     op.getId(),
-                    SyncStatus.SUCCEEDED,
+                    SyncStatusApi.toApi(SyncStatus.SUCCEEDED),
                     null,
                     null,
                     null,
@@ -743,7 +744,7 @@ public class MyntraOperationsService {
             return new Outcome(
                     new CallResult(
                             done.get().getId(),
-                            SyncStatus.SUCCEEDED,
+                            SyncStatusApi.toApi(SyncStatus.SUCCEEDED),
                             null,
                             null,
                             null,
@@ -775,13 +776,14 @@ public class MyntraOperationsService {
     }
 
     private CallResult toCallResult(UUID syncId, SyncStatus status, List<MyntraResponse> responses, List<String> notes) {
+        String apiStatus = SyncStatusApi.toApi(status);
         if (responses.isEmpty()) {
-            return new CallResult(syncId, status, null, null, null, notes);
+            return new CallResult(syncId, apiStatus, null, null, null, notes);
         }
         if (responses.size() == 1) {
             MyntraResponse only = responses.get(0);
             JsonNode json = only.json(mapper);
-            return new CallResult(syncId, status, only.statusCode(), json, json == null ? limited(only) : null, notes);
+            return new CallResult(syncId, apiStatus, only.statusCode(), json, json == null ? limited(only) : null, notes);
         }
         ArrayNode batches = mapper.createArrayNode();
         int index = 1;
@@ -796,7 +798,7 @@ public class MyntraOperationsService {
                 row.put("text", limited(response));
             }
         }
-        return new CallResult(syncId, status, responses.get(responses.size() - 1).statusCode(), batches, null, notes);
+        return new CallResult(syncId, apiStatus, responses.get(responses.size() - 1).statusCode(), batches, null, notes);
     }
 
     private static String limited(MyntraResponse response) {
@@ -804,8 +806,11 @@ public class MyntraOperationsService {
         return text.length() > RAW_TEXT_LIMIT ? text.substring(0, RAW_TEXT_LIMIT) : text;
     }
 
-    /** Client keys are hashed (bounded length, no cross-connection collisions); otherwise deterministic or random. */
-    private String idempotencyKey(UUID connectionId, String operation, String clientKey, Object bodyForDeterminism) {
+    /**
+     * Client keys are hashed (bounded length, no cross-connection collisions); otherwise deterministic
+     * or random. {@code eventTime} is call metadata, not operation identity (F-54).
+     */
+    String idempotencyKey(UUID connectionId, String operation, String clientKey, Object bodyForDeterminism) {
         String prefix = "myntra:" + connectionId + ":";
         if (clientKey != null && !clientKey.isBlank()) {
             return prefix + "c:" + sha256(clientKey.trim().getBytes(StandardCharsets.UTF_8));
@@ -813,10 +818,21 @@ public class MyntraOperationsService {
         // Deterministic keys make order-lifecycle calls (accept/reject/RTD/RTS/cancel/catalog) replay-safe.
         // Simulator and inventory calls without a client key are intentionally re-executable.
         if (bodyForDeterminism != null || operation.startsWith("rts:")) {
-            String material = operation + "|" + (bodyForDeterminism == null ? "" : mapper.writeValueAsString(bodyForDeterminism));
+            String material = operation + "|" + (bodyForDeterminism == null ? "" : identityJson(bodyForDeterminism));
             return prefix + "d:" + sha256(material.getBytes(StandardCharsets.UTF_8));
         }
         return prefix + "r:" + UUID.randomUUID();
+    }
+
+    /** Serializes the request body for the key, omitting {@code eventTime} when present. */
+    private String identityJson(Object body) {
+        JsonNode node = mapper.valueToTree(body);
+        if (node != null && node.isObject()) {
+            ObjectNode copy = ((ObjectNode) node).deepCopy();
+            copy.remove("eventTime");
+            node = copy;
+        }
+        return mapper.writeValueAsString(node);
     }
 
     private String summarize(JsonNode body) {

@@ -16,6 +16,7 @@ export type SyncStatus =
   | 'PROCESSING'
   | 'SUCCEEDED'
   | 'FAILED'
+  | 'FAILED_RETRYABLE'
   | 'RETRY_SCHEDULED'
   | 'CANCELLED';
 

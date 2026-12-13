@@ -521,7 +521,7 @@ export class MyntraDetailPage implements OnInit {
   }
 
   failedOps(): number {
-    return this.syncPage()?.items.filter((op) => op.status === 'FAILED' || op.status === 'RETRY_SCHEDULED').length ?? 0;
+    return this.syncPage()?.items.filter((op) => op.status === 'FAILED' || op.status === 'FAILED_RETRYABLE' || op.status === 'RETRY_SCHEDULED').length ?? 0;
   }
 
   lastInventorySync(): string {

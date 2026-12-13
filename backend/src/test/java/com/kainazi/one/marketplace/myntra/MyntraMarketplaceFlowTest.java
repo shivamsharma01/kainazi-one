@@ -317,6 +317,9 @@ class MyntraMarketplaceFlowTest {
                                 """))
                 .andExpect(status().isBadRequest());
         assertThat(myntra.requestsTo("PUT", "/partner/v4/order/readyToDispatch")).hasSize(2);
+        // F-36: RTD is HTTP-only; it must not change the linked internal order.
+        mockMvc.perform(get("/api/orders/" + internalOrder).header("Authorization", bearer(seller)))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // packet read -> packet ref; ready to ship carries the mocking header; documents are stored
         myntra.on("GET /partner/v4/packet/P-1", 200, "{\"packetId\":\"P-1\",\"customer\":{\"name\":\"Do Not Store\"}}");
@@ -343,6 +346,29 @@ class MyntraMarketplaceFlowTest {
                 .isEqualTo("test-partner");
         mockMvc.perform(get(path(connectionId, "/packets")).header("Authorization", bearer(seller)))
                 .andExpect(jsonPath("$[0].status").value("READY_TO_SHIP"));
+        // F-54: a later GET packet must not regress READY_TO_SHIP to FETCHED.
+        mockMvc.perform(get(path(connectionId, "/packets/P-1")).header("Authorization", bearer(seller)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(path(connectionId, "/packets")).header("Authorization", bearer(seller)))
+                .andExpect(jsonPath("$[0].status").value("READY_TO_SHIP"));
+
+        // F-54: accept identity ignores eventTime; different warehouse is a different operation.
+        myntra.reset();
+        myntra.on("PUT /partner/v4/order/SO-1/accept", 200, "{\"status\":\"ok\"}");
+        mockMvc.perform(put(path(connectionId, "/orders/SO-1/accept"))
+                        .header("Authorization", bearer(seller))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventTime\":\"2026-02-01 09:00:00\",\"warehouse\":\"WH1\",\"orderLineIds\":[\"L1\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notes[0]", containsString("Idempotent replay")));
+        assertThat(myntra.requestsTo("PUT", "/partner/v4/order/SO-1/accept")).isEmpty();
+        mockMvc.perform(put(path(connectionId, "/orders/SO-1/accept"))
+                        .header("Authorization", bearer(seller))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventTime\":\"2026-02-01 09:00:00\",\"warehouse\":\"WH2\",\"orderLineIds\":[\"L1\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.syncStatus").value("SUCCEEDED"));
+        assertThat(myntra.requestsTo("PUT", "/partner/v4/order/SO-1/accept")).hasSize(1);
 
         byte[] pdf = "%PDF-1.4 test invoice".getBytes(StandardCharsets.UTF_8);
         myntra.on("GET /partner/v4/packet/P-1/getDocument", request -> MyntraTestServer.Reply.bytes(200, "application/pdf", pdf));
@@ -370,17 +396,31 @@ class MyntraMarketplaceFlowTest {
         mockMvc.perform(get(path(connectionId, "/packets/P-1/documents")).header("Authorization", bearer(seller)))
                 .andExpect(jsonPath("$", hasSize(1)));
 
+        // F-36: successful cancelItems is not mapped onto internal lines/reservations.
+        myntra.on("PUT /partner/v4/order/SO-1/cancelItems", 200, "{\"status\":\"ok\"}");
+        mockMvc.perform(put(path(connectionId, "/orders/SO-1/cancel-items"))
+                        .header("Authorization", bearer(seller))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"orderLineId\":\"L1\",\"comment\":\"oos\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.syncStatus").value("SUCCEEDED"));
+        mockMvc.perform(get("/api/orders/" + internalOrder).header("Authorization", bearer(seller)))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+
         // failed upstream call is audited (FAILED sync row survives) and mapped to 422
         myntra.on("PUT /partner/v4/order/SO-1/cancelItems", 400, "{\"message\":\"line already shipped\"}");
         mockMvc.perform(put(path(connectionId, "/orders/SO-1/cancel-items"))
                         .header("Authorization", bearer(seller))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"items\":[{\"orderLineId\":\"L1\",\"comment\":\"oos\"}]}"))
+                        .content("{\"items\":[{\"orderLineId\":\"L2\",\"comment\":\"oos\"}]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error", containsString("MYNTRA_REQUEST_REJECTED")));
         mockMvc.perform(get("/api/marketplace/sync-operations?channelConnectionId=" + connectionId)
                         .header("Authorization", bearer(seller)))
-                .andExpect(jsonPath("$.items[?(@.operationType=='ORDER_CANCELLATION')].status").value("FAILED"));
+                .andExpect(jsonPath("$.items[?(@.operationType=='ORDER_CANCELLATION')].status",
+                        hasItem("FAILED")));
+        mockMvc.perform(get("/api/orders/" + internalOrder).header("Authorization", bearer(seller)))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // Assignment Update is exposed as unavailable and never reaches Myntra
         myntra.reset();

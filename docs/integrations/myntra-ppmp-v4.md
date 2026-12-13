@@ -149,8 +149,26 @@ whether to use them for PPMP. **OMNI acceptance is not required for PPMP.**
 - Internal success is never recorded before the external call succeeds; sync SUCCESS/FAILED rows use independent
   transactions (`MarketplaceSyncTx`).
 - Ready to dispatch (`#12`) has a verified request/response contract but **does not** auto-transition internal order
-  status (PPMP may RTD without accept). Sellers manage confirm/processing separately.
+  status (PPMP may RTD without accept). Sellers manage confirm/processing separately. Internal
+  `FulfillmentService.dispatch` does **not** call Myntra RTD or RTS (unsafe to couple without a verified
+  packet/order-line mapping and without holding HTTP in a DB transaction).
+- Seller `cancelItems` (`#32`) is a workbook CORE HTTP call. It is **intentionally not linked** to internal order
+  lines: the request carries Myntra `orderLineId` strings, not internal SKU/quantity, so a safe partial-cancel
+  mapping is not available from the verified contract. A successful cancelItems therefore does not cancel an
+  internal order or release reservations.
 - Callbacks remain raw-capture only (`*_RAW`); they are not mapped into order creation or state transitions.
+
+#### Packet bookkeeping (our ranks, not Myntra's vocabulary)
+
+Local `myntra_packet_refs.status` is monotonic by rank: `REGISTERED` (0) → `FETCHED` / `DOCUMENTS_FETCHED` (1) →
+`READY_TO_SHIP` (2). A GET packet after RTS updates `raw_summary` but must not regress to `FETCHED`. Duplicate
+same-status updates do not change the stored status.
+
+#### Idempotency and retry labels
+
+Deterministic keys for accept/reject/RTD/RTS/cancel **omit `eventTime`** (call metadata). Retryable sync failures
+persist as `RETRY_SCHEDULED` in MySQL (Flyway CHECK) and are returned to clients as **`FAILED_RETRYABLE`**. There is
+no retry scheduler; the same idempotency key may be retried explicitly. Lease expiry never auto-replays HTTP.
 
 A positive PPMP-oriented path (workbook + guide):
 

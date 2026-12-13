@@ -65,7 +65,7 @@ public class MarketplaceSyncTx {
             if (op.getStatus() == SyncStatus.CANCELLED) {
                 throw new ApiException(409, "Sync operation was cancelled");
             }
-            // FAILED / RETRY_SCHEDULED: claim a new attempt (explicit retry via same idempotency key).
+            // FAILED / RETRY_SCHEDULED (API: FAILED_RETRYABLE): explicit retry via same idempotency key.
             return claim(op, now, owner);
         }
 

@@ -1,6 +1,5 @@
 package com.kainazi.one.marketplace.myntra;
 
-import com.kainazi.one.marketplace.SyncStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -46,7 +45,7 @@ public final class MyntraDtos {
     /** Result of a Myntra call. {@code body}/{@code rawText}: upstream response, parsed leniently. */
     public record CallResult(
             UUID syncOperationId,
-            SyncStatus syncStatus,
+            String syncStatus,
             Integer httpStatus,
             JsonNode body,
             String rawText,

@@ -107,11 +107,29 @@ public class MyntraPacketRef {
         this.updatedAt = at;
     }
 
-    public void advance(MyntraPacketStatus status, String rawSummary, Instant at) {
-        this.status = status;
+    /**
+     * Applies a local packet event if it does not regress rank. Stale or duplicate lower-rank
+     * statuses are ignored (summary may still refresh on same-status duplicates).
+     *
+     * @return {@code true} if the stored status changed
+     */
+    public boolean advance(MyntraPacketStatus next, String rawSummary, Instant at) {
+        if (next == null) {
+            return false;
+        }
+        boolean statusChanged = false;
+        if (next.rank() > this.status.rank()) {
+            this.status = next;
+            statusChanged = true;
+        } else if (next.rank() == this.status.rank() && this.status != next
+                && MyntraPacketStatus.sameRankPeers(this.status).contains(next)) {
+            this.status = next;
+            statusChanged = true;
+        }
         if (rawSummary != null) {
             this.rawSummary = rawSummary.length() > 2000 ? rawSummary.substring(0, 2000) : rawSummary;
         }
         this.updatedAt = at;
+        return statusChanged;
     }
 }

@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–R / T / U (U committed `8e92dd3`) and Assignment V (catalog/channel/warehouse eligibility in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–V (V committed `5d96164`) and Assignment W (Myntra packet/idempotency/retry labels in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -12,16 +12,16 @@ Reconciled after Assignments A–R / T / U (U committed `8e92dd3`) and Assignmen
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **8** |
+| Rows still OPEN | **7** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment U committed at `8e92dd3`. Assignment V implementation + tests are in the **working tree** pending review (not committed). |
+| Evidence location | Assignment V committed at `5d96164`. Assignment W implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**52** rows (distinct **52**): prior closures plus Assignment U **F-15** and Assignment V **F-50**, **F-51**, **P3-8** (product-archive SKU cascade + channel ACTIVE gate + warehouse deactivate guards).
+**53** rows (distinct **53**): prior closures plus Assignment V **F-50**, **F-51**, **P3-8** and Assignment W **F-54** (packet monotonicity, eventTime-free idempotency, `FAILED_RETRYABLE` API label).
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
@@ -33,12 +33,12 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 
 ### 5. Still open (`OPEN`)
 
-**8** rows (distinct **8**):
+**7** rows (distinct **7**):
 
 | Source | IDs |
 |---|---|
 | Opus | P2-5, P3-1, P3-2, P3-5 |
-| Fable | F-48, F-54 |
+| Fable | F-48 |
 | Astra | A-15, A-23 |
 
 ### 6. Owner / product decisions
@@ -60,9 +60,8 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 ### 9. Production launch blockers
 
 1. **F-21** — Myntra callbacks authenticated/deduped but never applied as order/cancel/return actions.
-2. **F-36** — RTD / `cancelItems` / dispatch not linked to internal order state; not production-Myntra validated.
-3. **F-54** — packet status / idempotency bookkeeping still inaccurate.
-4. **Real courier + labels** — providers remain MANUAL/MOCK; P2-1 residual transactional I/O on cancel/label/tracking becomes material with real providers.
+2. **F-36** — RTD / `cancelItems` / dispatch remain intentionally unlinked; not production-Myntra validated.
+3. **Real courier + labels** — providers remain MANUAL/MOCK; P2-1 residual transactional I/O on cancel/label/tracking becomes material with real providers.
 5. **Production / approved-sandbox Myntra** — no live partner validation (MOCK/Mockify/local test server only).
 6. **Multi-replica** — P2-11 must be redesign or formally waived before HA deploy.
 
@@ -77,7 +76,7 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment V) | HEAD **`8e92dd3`** (Assignment U) + uncommitted Assignment V code/tests. |
+| Verification target (Assignment W) | HEAD **`5d96164`** (Assignment V) + uncommitted Assignment W code/tests. |
 | Commits after Q/R baseline | `2806ecc` (S); `790aa22` (T); `8e92dd3` (U Tag Loop overrides). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
@@ -89,7 +88,7 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 - Frontend (Assignment S): `npx ng test --watch=false` → **53 files / 215 tests passed**; `npx ng build --configuration=production` → **SUCCESS** (`frontend/dist/kainazi-one`).
 - `SellerWorkflowValidationTest` is committed at HEAD and runs on the MOCK channel only. It is not evidence about production Myntra.
 - The three original audit files are committed under `docs/` for reference and were not modified by Assignments N–S.
-- **Committed vs working tree:** finding evidence cited below is in the committed tree at `755b9ca`. Assignment S changes documentation only; any uncommitted docs after this update are register/README/ARCHITECTURE/seller-doc edits, not application code.
+- **Committed vs working tree:** HEAD is Assignment V (`5d96164`). Assignment W code, tests, and docs are in the **working tree** and are not committed.
 
 ### Status vocabulary
 
@@ -118,11 +117,11 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Opus / engineering (P0-1..P3-9d) | 30 | 13 | 2 | 6 | 4 | 0 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 39 | 10 | 6 | 2 | 1 | 0 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 40 | 10 | 6 | 1 | 1 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 11 | 12 | 2 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
-| **Total rows** | **123** | **52** | **25** | **32** | **8** | **1** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **52** | **23** | **24** | **8** | **1** | **5** | **0** |
+| **Total rows** | **123** | **53** | **25** | **32** | **7** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **53** | **23** | **24** | **7** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -140,8 +139,8 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 |---|---:|---:|---:|---:|---:|---:|
 | P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
 | P2 (F-11..F-40) | 30 | 20 | 5 | 4 | 0 | 1 |
-| P3 (F-41..F-58) | 18 | 11 | 3 | 2 | 2 | 0 |
-| **Total** | **58** | **39** | **10** | **6** | **2** | **1** |
+| P3 (F-41..F-58) | 18 | 12 | 3 | 2 | 1 | 0 |
+| **Total** | **58** | **40** | **10** | **6** | **1** | **1** |
 
 ### 2.4 Astra by priority
 
@@ -272,7 +271,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-33 | Failed inbound events are not stored, so replay can never be used | P2 | Marketplace | FIXED_AND_VERIFIED | `MarketplaceInboundEventTx` | `MarketplaceReliabilityTest` (inbound failure retains event and replay) | None |
 | Fable | F-34 | `ORDER_UPDATED` events are marked SUCCEEDED but change nothing | P2 | Marketplace | PARTIALLY_FIXED | Now recorded as `IGNORED` ("unsupported") | `MarketplaceReliabilityTest.orderUpdatedIsIgnoredNotSucceeded` | Updates still not applied; no exception record raised |
 | Fable | F-35 | The exceptions queue is never filled | P2 | Marketplace | PARTIALLY_FIXED | `exceptions.ensureOpenForSource` from sync-failure and inbound-failure paths | `MarketplaceReliabilityTest`; `SellerWorkflowValidationTest` (inventory-push failure → `MARKETPLACE_SYNC_FAILED`; booking failure → `FULFILLMENT_FAILED`) | Failed bulk confirmations and stock shortages create no exception; frontend has no create call |
-| Fable | F-36 | Myntra accept/reject/cancel/ready-to-dispatch are not connected to internal orders | P2 | Marketplace | PARTIALLY_FIXED | `MyntraOperationsService.applyLinkedAccept` (confirms), `applyLinkedReject` (cancels); RTD documented as intentionally not linked | `MyntraMarketplaceFlowTest` (not itemised by reviewer) | `cancelItems` and RTD not linked; `dispatch` never calls Myntra. Not validated against production Myntra |
+| Fable | F-36 | Myntra accept/reject/cancel/ready-to-dispatch are not connected to internal orders | P2 | Marketplace | PARTIALLY_FIXED | Assignment W: accept/reject remain linked after external success; `cancelItems` and RTD/dispatch stay **intentionally unlinked** (no verified line-quantity or packet mapping; PPMP may RTD without accept). Documented in `docs/integrations/myntra-ppmp-v4.md` | `MyntraMarketplaceFlowTest` (accept idempotency; RTD/cancelItems HTTP success leaves linked order `CONFIRMED`) | Cannot fully close without production Myntra evidence for line mapping |
 | Fable | F-37 | A sync operation left in PROCESSING can never be retried | P2 | Marketplace | FIXED_AND_VERIFIED | `MarketplaceSyncTx` 15-minute lease, `expireAbandonedLease` | `MarketplaceReliabilityTest.abandonedLeaseRecoveryAndExclusiveOwnership` | Reclaim needs an explicit retry; no automatic scheduler (see P1-4) |
 | Fable | F-38 | Picklists include cancelled, already dispatched and unconfirmed orders | P2 | Batches | FIXED_AND_VERIFIED | Assignment T: outstanding = `max(0, ordered − Σ PickTask.picked on non-CANCELLED)` via `FulfillmentService.outstandingPickQuantityForOrderItem`; eligible orders CONFIRMED/PROCESSING/PARTIALLY_FULFILLED only; warehouse-filtered; zero lines omitted; `pickStatus` PENDING when qty>0 | `BatchPicklistCompletionFlowTest.picklistReflectsOutstandingPick…`; `OrderOpsFlowTest` (NEW excluded) | Packing-station print walkthrough still human |
 | Fable | F-39 | The "Printable picklist" link returns 401 | P2 | Batches | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated `picklistHtml()` blob/text fetch + print window (same as A-07); committed at `755b9ca` | `OrderOpsFlowTest` (authenticated `picklist.html`); no `batch-detail` spec asserts `printPicklist` | HTTP HTML verified; print-window UI path untested; packing-station walkthrough not done; picklist quantities still wrong (F-38) |
@@ -295,7 +294,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-51 | Manual orders accepted on inactive channel connections | P3 | Orders | FIXED_AND_VERIFIED | Assignment V: `OrderService.createInternal` requires channel `ACTIVE` → `409` with no order/items/reservations; marketplace import already gated via `requireActiveOwnedEntity` | `EligibilityLifecycleFlowTest` (inactive → 409; existing order intact) | Existing orders remain operable after later channel deactivation |
 | Fable | F-52 | Stock movements: no duplicate protection and loose number handling | P3 | Inventory | PARTIALLY_FIXED | `@Max(MAX_QUANTITY)` on DTOs; idempotency key for write-off and returns (V17) | `InventoryIntegrityTest` | Manual receipts stay repeatable on purpose (decision recorded in migration comment); fractional `1.9` coercion not addressed or tested |
 | Fable | F-53 | Bulk export CSV is not escaped | P3 | Orders | FIXED_AND_VERIFIED | Assignment P: `CsvExport.escape` applied to all EXPORT text fields | `CsvExportTest`; `OrderServiceTest.exportCsvEscapesFormulaInjectionAndSpecialCharacters` | Same as P3-9c |
-| Fable | F-54 | Myntra bookkeeping inaccuracies | P3 | Marketplace | OPEN | `MyntraPacketRef.advance` overwrites status unconditionally; `eventTime` still in `idempotencyKey`; `RETRY_SCHEDULED` without scheduler | None | Packet status can regress; duplicate upstream call with explicit `eventTime` |
+| Fable | F-54 | Myntra bookkeeping inaccuracies | P3 | Marketplace | FIXED_AND_VERIFIED | Assignment W: packet rank monotonicity (GET cannot regress RTS); `eventTime` omitted from deterministic keys; API label `FAILED_RETRYABLE` for persisted `RETRY_SCHEDULED` (no scheduler) | `MyntraPacketRefTest`; `MyntraIdempotencyKeyTest`; `MyntraMarketplaceFlowTest` (stale GET + eventTime replay); `MarketplaceReliabilityTest` | Production Myntra still unverified; DB CHECK still stores `RETRY_SCHEDULED` |
 | Fable | F-55 | Minor tenant-boundary gaps | P3 | Security | FIXED_AND_VERIFIED | **O1** `OrderExceptionService.create` / `ensureOpenForSource` call `channels.requireOwnedConnection` when `channelConnectionId` is present (null still allowed); order via `orders.get`. **O2** `FulfillmentBatchService.removeOrder` calls `orderService.get` then requires batch membership before delete/activity (404 if absent; no activity on failure). **O3** `FulfillmentService.dispatch` locks package with `findByIdAndTenantIdForUpdate` first; duplicate check is `existsByPackageIdAndTenantId` (unscoped `existsByPackageId` removed). Assignment O. | `TenantIsolationSecurityFlowTest.exceptionChannelOrderBatchRemoveAndDispatchStayTenantScoped` (Testcontainers): same-tenant channel accepted; cross-tenant/unknown channel 404; foreign order 404; null channel ok; cross-tenant/non-member remove 404 with zero activity; same-tenant remove records one `ORDER_REMOVED_FROM_BATCH`; cross-tenant/unknown/already-dispatched foreign dispatch 404 with no extra shipment | Does not invent broader MEMBER role policy (F-56). Other tenant gaps outside these three paths are out of F-55 scope |
 | Fable | F-56 | MEMBER role can perform destructive operations (decision needed) | P3 | Security | FIXED_AND_VERIFIED | Same matrix as P2-6: MEMBER may run warehouse/order destructive ops (write-off, cancel order, warehouse status); OWNER-only for credentials, members, tenant. Documented + tested | `RoleAuthorizationFlowTest`; seller roles test | No separate “approver” role |
 | Fable | F-57 | Tag Loop job lock has no effect; `EXCLUDED` and `FAILED` are unreachable | P3 | Tag Loops | PARTIALLY_FIXED | Job row `SELECT … FOR UPDATE` (`requireJobForUpdate`) | `TagLoopLifecycleIntegrityFlowTest` (concurrent complete) | `TagLoopRow.exclude` and `TagLoopJob.markFailed` still never called; no `@Version` on `TagLoopJob` |
@@ -372,7 +371,7 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 | Opus P2 OPEN | P2-5 | Non-blocking architecture debt for pilot; matters for long-term modularity |
 | Opus P3 OPEN | P3-1, P3-2, P3-5 | Hygiene / swallowed exceptions |
 | Fable P2 OPEN | F-15 | Tag Loop override validation |
-| Fable P3 OPEN | F-48, F-54 | Timeline dupes; Myntra packet bookkeeping |
+| Fable P3 OPEN | F-48 | Timeline dupes |
 | Astra OPEN | A-15, A-23 (Medium) | Non-blocking UX debt; **no Astra High remains OPEN** |
 
 ### 7.4 Astra High still incomplete (none OPEN; PARTIAL or thin verification)
@@ -419,7 +418,6 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 |---|---|
 | F-21 | Callbacks never become domain actions |
 | F-36 + real Myntra | Incomplete order linking; no production/sandbox partner proof |
-| F-54 | Packet status / idempotency bookkeeping unsafe |
 | Real courier | MANUAL/MOCK only; P2-1 residual transactional I/O |
 | P2-11 (HA) | Multi-replica unsafe for throttle/token/local storage |
 ### 9.3 Deferred technical debt (not launch-critical by themselves)
@@ -454,5 +452,8 @@ See `docs/seller-workflow-validation.md` for the automated seller-day scenario a
 | `cd backend && ./mvnw test package` (Assignment V) | **Tests run: 277, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; includes `EligibilityLifecycleFlowTest`. |
 | `cd frontend && npx ng test --watch=false` (Assignment V) | **53** test files, **215** tests passed |
 | `cd frontend && npx ng build --configuration=production` (Assignment V) | **SUCCESS** → `frontend/dist/kainazi-one` |
+| `cd backend && ./mvnw test package` (Assignment W) | **Tests run: 284, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes `MyntraPacketRefTest` (6), `MyntraIdempotencyKeyTest` (1), `MyntraMarketplaceFlowTest` (stale GET, eventTime replay, unlinked RTD/cancelItems). |
+| `cd frontend && npx ng test --watch=false` (Assignment W) | **53** test files, **215** tests passed |
+| `cd frontend && npx ng build --configuration=production` (Assignment W) | **SUCCESS** → `frontend/dist/kainazi-one` |
 
 Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.

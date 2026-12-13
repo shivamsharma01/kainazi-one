@@ -48,7 +48,7 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 | **C Confirm / hold** | Confirm imported + two manual multi-warehouse orders; second confirm 409; oversized confirm 409 with no reservation; hold on confirmed 409; hold→reopen→confirm→cancel on a NEW order | Reservations match balances; cancel releases; integrity SQL clean |
 | **D Fulfill** | Create fulfillment on imported order; full-pick Tee-M; **short-pick** Jeans 1 of 2; over-pack rejected; **3 packages** dispatched; **residual wave** picks/dispatches the released jean; fully fulfill the other two orders | Short task `SHORT`; shortfall released from reservation; order `PARTIALLY_FULFILLED` then `FULFILLED` after residual; other orders `FULFILLED`; integrity clean |
 | **E Shipping** | Book with `failBook` courier → 502 + OPEN `FULFILLMENT_FAILED`; rebook healthy courier; resolve exception; label; track to `DELIVERED` | `bookingStatus` FAILED then BOOKED; exception RESOLVED |
-| **F Sync** | Inventory + fulfillment push on healthy channel; inventory push on failing channel | SUCCEEDED vs 502 with sync `RETRY_SCHEDULED` and OPEN `MARKETPLACE_SYNC_FAILED` |
+| **F Sync** | Inventory + fulfillment push on healthy channel; inventory push on failing channel | SUCCEEDED vs 502 with sync `FAILED_RETRYABLE` and OPEN `MARKETPLACE_SYNC_FAILED` |
 | **G Returns** | RTO on delivered shipment 409; customer return (restock + DAMAGED) via South hub; RTO on in-transit shipment, duplicate RTO 409, partial restock, complete | Movements `CUSTOMER_RETURN` / `RTO_RESTOCK`; balances updated; integrity clean |
 | **Isolation** | Tenant 2 reads Tenant 1 order/shipment/channel/stock | 404 or empty |
 
@@ -73,7 +73,7 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 | Fulfillment cancel (P1-3) | Covered by `FulfillmentCancelFlowTest` (not this seller-day script); cancel does not cancel the sales order |
 | Multi-package | Three packages / shipments on one fulfillment; over-pack quantity rejected |
 | Shipping failure | Failed book persists FAILED + exception; rebook + resolve succeeds |
-| Sync failure | Healthy push SUCCEEDED; failing push leaves `RETRY_SCHEDULED` + OPEN exception |
+| Sync failure | Healthy push SUCCEEDED; failing push leaves `FAILED_RETRYABLE` + OPEN exception |
 | Returns / RTO | Delivered RTO rejected; customer return restock+damaged; in-transit RTO + duplicate 409 |
 | Integrity | Read-only SQL: no negative/over-reserved balances; reserved = ACTIVE sum; on-hand/reserved match movement ledger (checkpoints throughout) |
 | Permissions | Second test + `RoleAuthorizationFlowTest`: MEMBER 403 on channel/credentials/courier/users/tenant deactivate; MEMBER can stock adjust, cancel orders, pick/pack/dispatch, resolve exceptions; matrix in `docs/authorization-matrix.md` |
