@@ -6,4 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrderActivityEventRepository extends JpaRepository<OrderActivityEvent, UUID> {
     List<OrderActivityEvent> findByTenantIdAndOrderIdOrderByCreatedAtAsc(UUID tenantId, UUID orderId);
+
+    List<OrderActivityEvent> findByTenantIdAndEventTypeOrderByCreatedAtAsc(UUID tenantId, String eventType);
+
+    long countByTenantIdAndEventType(UUID tenantId, String eventType);
 }

@@ -590,6 +590,52 @@ public class FulfillmentService {
         return items.sumDispatchedForOrderItem(TenantContext.tenantId(), orderItemId);
     }
 
+    /**
+     * Units still requiring pick for an order line.
+     *
+     * <pre>
+     * outstandingPick = max(0, orderedQuantity − Σ PickTask.pickedQuantity on non-CANCELLED fulfillments)
+     * </pre>
+     *
+     * Pick-task quantities are used (not only {@code FulfillmentItem.pickedQuantity}) so in-progress
+     * picks are not re-requested on the picklist. Cancelled waves are excluded. After short-pick
+     * clamp, residual quantity reappears until a later wave picks it.
+     */
+    @Transactional(readOnly = true)
+    public int outstandingPickQuantityForOrderItem(UUID orderItemId, int orderedQuantity) {
+        if (orderedQuantity < 0) {
+            throw new ApiException(400, "Ordered quantity cannot be negative");
+        }
+        int picked = pickTasks.sumPickedForOrderItem(TenantContext.tenantId(), orderItemId);
+        return Math.max(0, orderedQuantity - picked);
+    }
+
+    /**
+     * True when at least one non-cancelled fulfillment for the given orders has finished picking
+     * (status {@code PICKED} or later).
+     */
+    @Transactional(readOnly = true)
+    public boolean hasFinishedPickWorkForOrders(java.util.Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return false;
+        }
+        UUID tenantId = TenantContext.tenantId();
+        for (UUID orderId : orderIds) {
+            for (Fulfillment fulfillment : fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(tenantId, orderId)) {
+                if (fulfillment.getStatus() == FulfillmentStatus.CANCELLED) {
+                    continue;
+                }
+                if (fulfillment.getStatus() == FulfillmentStatus.PICKED
+                        || fulfillment.getStatus() == FulfillmentStatus.PACKING
+                        || fulfillment.getStatus() == FulfillmentStatus.PACKED
+                        || fulfillment.getStatus() == FulfillmentStatus.DISPATCHED) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @Transactional(readOnly = true)
     public List<FulfillmentDtos.DispatchedOrderItem> dispatchedLinesForOrder(UUID orderId) {
         orders.get(orderId);

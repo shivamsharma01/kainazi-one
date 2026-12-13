@@ -34,8 +34,10 @@
         <button type="button" class="btn" [disabled]="busy()" (click)="addOrders()">Add orders</button>
         <button type="button" class="btn" [disabled]="busy()" (click)="start()">Start processing</button>
       }
-      @if (current.batch.status === 'OPEN' || current.batch.status === 'PROCESSING') {
+      @if (current.batch.status === 'PROCESSING') {
         <button type="button" class="btn secondary" [disabled]="busy()" (click)="complete()">Complete</button>
+      }
+      @if (current.batch.status === 'OPEN' || current.batch.status === 'PROCESSING') {
         <button type="button" class="btn danger" [disabled]="busy()" (click)="cancel()">Cancel batch</button>
       }
       <button type="button" class="btn secondary" [disabled]="busy()" (click)="loadPicklist()">

@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–R against committed HEAD **`755b9ca`** (clean working tree at verification). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`) and Assignment T (picklist/batch/activity fixes in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -12,16 +12,16 @@ Reconciled after Assignments A–R against committed HEAD **`755b9ca`** (clean w
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **14** |
+| Rows still OPEN | **11** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | All cited implementation + tests are **committed** at `755b9ca` (no uncommitted app changes during Assignment S) |
+| Evidence location | Assignment S docs committed at `2806ecc`. Assignment T implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**45** rows (distinct **45**): includes both Opus P0s; F-04 / P1-3 short-pick + fulfillment cancel; F-56 / P2-6 OWNER/MEMBER matrix; P2-8 credential rotation; F-53 / P3-9c CSV escape; P3-9d password bytes; F-55 tenant isolation paths; and the other coded+tested correctness items in §§4–5.
+**48** rows (distinct **48**): prior closures plus Assignment T **F-38**, **F-47**, **P3-4** (outstanding picklist qty, batch complete guards, picklist activity persistence).
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
@@ -33,12 +33,12 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 
 ### 5. Still open (`OPEN`)
 
-**14** rows (distinct **14**):
+**11** rows (distinct **11**):
 
 | Source | IDs |
 |---|---|
-| Opus | P2-5, P3-1, P3-2, P3-4, P3-5 |
-| Fable | F-15, F-38, F-47, F-48, F-50, F-51, F-54 |
+| Opus | P2-5, P3-1, P3-2, P3-5 |
+| Fable | F-15, F-48, F-50, F-51, F-54 |
 | Astra | A-15, A-23 |
 
 ### 6. Owner / product decisions
@@ -55,9 +55,8 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 
 1. **No seller walkthrough sign-off** (all UX and seller-day claims remain automated/MOCK).
 2. **P2-11** — must explicitly accept single-replica + local file storage for the pilot topology.
-3. **F-38 / P3-4** — picklists still sum ordered qty and hard-code `PENDING` (wrong packing quantities).
-4. **F-47** — empty / unfulfilled batches can still be completed.
-5. **F-15** — Tag Loop row overrides not Cascading-validated (bad workbook risk).
+3. **F-15** — Tag Loop row overrides not Cascading-validated (bad workbook risk).
+4. *(Assignment T closed F-38 / P3-4 / F-47 in code + tests — still need seller packing-station walkthrough.)*
 
 ### 9. Production launch blockers
 
@@ -80,8 +79,8 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment S) | Committed HEAD **`755b9ca`** ("Improve seller operational UX…") = Assignment R on Q (`99b37ef`) on P (`8f9e93a`). Working tree clean at verification start. |
-| Commits after Q/R baseline | **None** — HEAD *is* `755b9ca`. |
+| Verification target (Assignment T) | HEAD **`2806ecc`** (Assignment S docs) + uncommitted Assignment T code/tests. Prior app baseline `755b9ca` (R). |
+| Commits after Q/R baseline | `2806ecc` (Assignment S audit reconciliation docs only). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
 | What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it, a browser run, or production Myntra/courier proof. |
@@ -120,12 +119,12 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opus / engineering (P0-1..P3-9d) | 30 | 11 | 2 | 7 | 5 | 0 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 34 | 10 | 6 | 7 | 1 | 0 | 0 |
+| Opus / engineering (P0-1..P3-9d) | 30 | 12 | 2 | 7 | 4 | 0 | 5 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 36 | 10 | 6 | 5 | 1 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 11 | 12 | 2 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
-| **Total rows** | **123** | **45** | **25** | **33** | **14** | **1** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **45** | **23** | **25** | **14** | **1** | **5** | **0** |
+| **Total rows** | **123** | **48** | **25** | **33** | **11** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **48** | **23** | **25** | **11** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -134,17 +133,17 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | P0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | P1 | 4 | 3 | 1 | 0 | 0 | 0 | 0 |
 | P2 | 12 | 3 | 1 | 6 | 1 | 0 | 1 |
-| P3 (incl. P3-9a..d) | 12 | 3 | 0 | 1 | 4 | 0 | 4 |
-| **Total** | **30** | **11** | **2** | **7** | **5** | **0** | **5** |
+| P3 (incl. P3-9a..d) | 12 | 4 | 0 | 1 | 3 | 0 | 4 |
+| **Total** | **30** | **12** | **2** | **7** | **4** | **0** | **5** |
 
 ### 2.3 Fable by severity band
 
 | Band | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED |
 |---|---:|---:|---:|---:|---:|---:|
 | P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
-| P2 (F-11..F-40) | 30 | 18 | 5 | 4 | 2 | 1 |
-| P3 (F-41..F-58) | 18 | 8 | 3 | 2 | 5 | 0 |
-| **Total** | **58** | **34** | **10** | **6** | **7** | **1** |
+| P2 (F-11..F-40) | 30 | 19 | 5 | 4 | 1 | 1 |
+| P3 (F-41..F-58) | 18 | 9 | 3 | 2 | 4 | 0 |
+| **Total** | **58** | **36** | **10** | **6** | **5** | **1** |
 
 ### 2.4 Astra by priority
 
@@ -215,7 +214,7 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P3-1 | Every new entity insert runs `merge`, and some `try/catch` blocks around `save` are dead code | P3 | persistence | OPEN | No `Persistable`/`isNew`; `OrderService.createInternal` still catches `DataIntegrityViolationException` around `save`/`saveAll` without flush; `FulfillmentService.dispatch` same around `shipments.save` | None | Hygiene only; dispatch is protected by the package lock and `existsByPackageId` |
 | Opus | P3-2 | DRY: copy-pasted helpers and number generators | P3 | multiple | OPEN | `Math.random()` still used in `OrderService`, `FulfillmentService`, `FulfillmentBatchService`, `ReturnService`; the `FulfillmentService` `substring(0, Math.min(40, 20))` crash was fixed under F-02 (`truncatePackageReference`), but the `Math.random()` use remains | None | Duplicated helpers remain; order-number collisions surface as a misleading 409 |
 | Opus | P3-3 | The tag-loop "processing lock" does not exclude concurrent requests | P3 | marketplace / tagloops | FIXED_AND_VERIFIED | `TagLoopJobRepository.findByIdAndTenantIdAndChannelConnectionIdForUpdate` (`PESSIMISTIC_WRITE`); `requireJobForUpdate` on every mutating path | `TagLoopLifecycleIntegrityFlowTest` (concurrent complete → exactly one success; concurrent value claim → one assignment) | `processingLockToken` fields are vestigial; DB row lock is the real mechanism |
-| Opus | P3-4 | `picklistHtml` likely drops its activity event | P3 | orderops | OPEN | `FulfillmentBatchService.picklistHtml` still `@Transactional(readOnly = true)` and self-invokes `picklist()` which records `PICKLIST_GENERATED`; `picklist()` still sums ordered (not outstanding) quantity | `OrderOpsFlowTest` checks picklist HTML/totals only | No test asserts the activity event or outstanding quantities (related: F-38) |
+| Opus | P3-4 | `picklistHtml` likely drops its activity event | P3 | orderops | FIXED_AND_VERIFIED | Assignment T: `picklistHtml` is writable `@Transactional`; both JSON and HTML paths call private `buildPicklist` + `recordPicklistGenerated` (no self-invocation / read-only join). Each genuine generation inserts one `PICKLIST_GENERATED` | `BatchPicklistCompletionFlowTest.picklistHtmlAndJsonPersistPicklistGeneratedExactlyOncePerCall` (3 generations → +3 events) | Related outstanding qty fixed under F-38 |
 | Opus | P3-5 | Exceptions swallowed inside transactional methods | P3 | order / orderops | OPEN | `OrderOpsHooksImpl.enrichSummaries` catches `RuntimeException` around `warehouses.get`; `OrderService.toSummary` has `catch (RuntimeException ignored)` | None | Latent rollback-only risk remains |
 | Opus | P3-6 | Schema and migration hygiene | P3 | db | DEFERRED | Redundant `idx_skus_tenant_code` (V3) and misnamed `idx_returns_warehouse_created` (V8) unchanged; V14–V19 are single-purpose | `FlywayMigrationFlowTest` (asserts version **19**) | Subjective per the audit; no cleanup migration |
 | Opus | P3-7 | FKs are not tenant-composite | P3 | db | DEFERRED | No composite `(tenant_id, id)` FKs in V1–V19 | None | Defence in depth only; tenant scoping is at service level |
@@ -277,7 +276,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-35 | The exceptions queue is never filled | P2 | Marketplace | PARTIALLY_FIXED | `exceptions.ensureOpenForSource` from sync-failure and inbound-failure paths | `MarketplaceReliabilityTest`; `SellerWorkflowValidationTest` (inventory-push failure → `MARKETPLACE_SYNC_FAILED`; booking failure → `FULFILLMENT_FAILED`) | Failed bulk confirmations and stock shortages create no exception; frontend has no create call |
 | Fable | F-36 | Myntra accept/reject/cancel/ready-to-dispatch are not connected to internal orders | P2 | Marketplace | PARTIALLY_FIXED | `MyntraOperationsService.applyLinkedAccept` (confirms), `applyLinkedReject` (cancels); RTD documented as intentionally not linked | `MyntraMarketplaceFlowTest` (not itemised by reviewer) | `cancelItems` and RTD not linked; `dispatch` never calls Myntra. Not validated against production Myntra |
 | Fable | F-37 | A sync operation left in PROCESSING can never be retried | P2 | Marketplace | FIXED_AND_VERIFIED | `MarketplaceSyncTx` 15-minute lease, `expireAbandonedLease` | `MarketplaceReliabilityTest.abandonedLeaseRecoveryAndExclusiveOwnership` | Reclaim needs an explicit retry; no automatic scheduler (see P1-4) |
-| Fable | F-38 | Picklists include cancelled, already dispatched and unconfirmed orders | P2 | Batches | OPEN | `FulfillmentBatchService.picklist` still sums every line; `pickStatus` hard-coded `"PENDING"` | None | Quantities still wrong |
+| Fable | F-38 | Picklists include cancelled, already dispatched and unconfirmed orders | P2 | Batches | FIXED_AND_VERIFIED | Assignment T: outstanding = `max(0, ordered − Σ PickTask.picked on non-CANCELLED)` via `FulfillmentService.outstandingPickQuantityForOrderItem`; eligible orders CONFIRMED/PROCESSING/PARTIALLY_FULFILLED only; warehouse-filtered; zero lines omitted; `pickStatus` PENDING when qty>0 | `BatchPicklistCompletionFlowTest.picklistReflectsOutstandingPick…`; `OrderOpsFlowTest` (NEW excluded) | Packing-station print walkthrough still human |
 | Fable | F-39 | The "Printable picklist" link returns 401 | P2 | Batches | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated `picklistHtml()` blob/text fetch + print window (same as A-07); committed at `755b9ca` | `OrderOpsFlowTest` (authenticated `picklist.html`); no `batch-detail` spec asserts `printPicklist` | HTTP HTML verified; print-window UI path untested; packing-station walkthrough not done; picklist quantities still wrong (F-38) |
 | Fable | F-40 | Parallel 401 responses each start their own token refresh | P2 | Frontend | FIXED_AND_VERIFIED | `AuthService.refresh()` shares `refreshPromise` | `auth.service.spec.ts`, `auth.interceptor.spec.ts` | JSDOM specs only |
 
@@ -291,7 +290,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-44 | Booking idempotency key is not tied to the shipment | P3 | Shipping | FIXED_NOT_FULLY_VERIFIED | `shipmentScopedKey(shipmentId, key, "book")` | None for key reuse across shipments | Behaviour not asserted |
 | Fable | F-45 | Booking can be cancelled after delivery; tracking sync on a cancelled booking changes its status | P3 | Shipping | FIXED_NOT_FULLY_VERIFIED | `cancelBooking` rejects DELIVERED; cancelled-booking guard in tracking sync | No dedicated assertions found | Both cases lack explicit tests |
 | Fable | F-46 | Every "Generate label" click stores another label | P3 | Shipping | FIXED_AND_VERIFIED | `generateLabel` reuses label for same `bookingVersion` | `ShippingReliabilityTest` (`labelId2 == labelId1`) | None |
-| Fable | F-47 | Batch lifecycle has no checks | P3 | Batches | OPEN | `FulfillmentBatchService.complete` unchanged | None | Empty/unfulfilled batches can still be completed |
+| Fable | F-47 | Batch lifecycle has no checks | P3 | Batches | FIXED_AND_VERIFIED | Assignment T: complete requires PROCESSING + ≥1 order + zero outstanding pick + `hasFinishedPickWorkForOrders`; pessimistic lock; 409 otherwise; OPEN/empty/outstanding/cancelled-only rejected | `BatchPicklistCompletionFlowTest.batchCompleteRejects…`; concurrent complete serializes | Frontend Complete button only on PROCESSING |
 | Fable | F-48 | Order timeline: duplicate events and invalid JSON metadata | P3 | Orders | OPEN | `OrderService.bulkAction` still records `ORDER_ADDED_TO_BATCH` after `enroll` already does; `OrderActivityService.escape` escapes only `\` and `"` | None | Duplicate events and unescaped control characters remain |
 | Fable | F-49 | Fulfillment list: warehouse filter applied after paging | P3 | Fulfillment | FIXED_AND_VERIFIED | Filter moved into repository query | `FulfillmentFlowTest` (filtered paging) | None |
 | Fable | F-50 | SKUs of an archived product stay active and orderable | P3 | Catalog | OPEN | `ProductService.archiveProduct` does not cascade | None | Orders still accepted for those SKUs |
@@ -373,9 +372,9 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 | Band | IDs | Blocking character |
 |---|---|---|
 | Opus P2 OPEN | P2-5 | Non-blocking architecture debt for pilot; matters for long-term modularity |
-| Opus P3 OPEN | P3-1, P3-2, P3-4, P3-5 | Hygiene / picklist activity (P3-4 couples to F-38) |
-| Fable P2 OPEN | F-15, F-38 | Pilot operational risk (Tag Loop overrides; wrong picklist qty) |
-| Fable P3 OPEN | F-47, F-48, F-50, F-51, F-54 | F-47 pilot risk; F-50/F-51/F-54 production integrity / marketplace bookkeeping |
+| Opus P3 OPEN | P3-1, P3-2, P3-5 | Hygiene / swallowed exceptions |
+| Fable P2 OPEN | F-15 | Tag Loop override validation |
+| Fable P3 OPEN | F-48, F-50, F-51, F-54 | Timeline dupes; archived SKU / inactive channel; Myntra packet bookkeeping |
 | Astra OPEN | A-15, A-23 (Medium) | Non-blocking UX debt; **no Astra High remains OPEN** |
 
 ### 7.4 Astra High still incomplete (none OPEN; PARTIAL or thin verification)
@@ -414,9 +413,8 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 |---|---|
 | Seller acceptance absent | No moderated walkthrough sign-off |
 | P2-11 | Pilot must run single-replica + local files, or redesign |
-| F-38 / P3-4 | Printable picklist quantities / status still wrong |
-| F-47 | Batches can be marked complete with no fulfillment work |
 | F-15 | Tag Loop overrides can accept invalid row data |
+| Seller packing-station acceptance | F-38/F-47/P3-4 fixed in code; still need moderated print/complete walkthrough |
 
 ### 9.2 Production-launch blockers
 
@@ -453,6 +451,7 @@ See `docs/seller-workflow-validation.md` for the automated seller-day scenario a
 |---|---|
 | `cd frontend && npx ng test --watch=false` | **53** test files, **215** tests passed (Vitest / JSDOM) |
 | `cd frontend && npx ng build --configuration=production` | **SUCCESS** → `frontend/dist/kainazi-one` |
-| `cd backend && ./mvnw test package` | **Tests run: 268, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar `backend/target/kainazi-one-0.0.1-SNAPSHOT.jar` (Flyway **V19**, Testcontainers MySQL 8.4). Wall clock ~30 min. Surefire logged a post-exit fork JVM kill warning after `System.exit(0)`; results were still green. |
+| `cd backend && ./mvnw test package` (Assignment S) | **268** tests, 0 failures; BUILD SUCCESS (Flyway V19). |
+| `cd backend && ./mvnw test package` (Assignment T) | **Tests run: 272, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes new `BatchPicklistCompletionFlowTest` (4 methods). |
 
 Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.

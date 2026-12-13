@@ -1,5 +1,6 @@
 package com.kainazi.one.orderops;
 
+import com.kainazi.one.fulfillment.FulfillmentService;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderItem;
 import com.kainazi.one.order.OrderItemRepository;
@@ -23,7 +24,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +31,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FulfillmentBatchService {
 
+    /**
+     * Orders whose lines may contribute to a warehouse picklist. NEW / ON_HOLD / CANCELLED /
+     * FULFILLED are excluded (F-38).
+     */
+    private static final Set<OrderStatus> PICKLIST_ELIGIBLE = Set.of(
+            OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.PARTIALLY_FULFILLED);
+
     private final FulfillmentBatchRepository batches;
     private final FulfillmentBatchOrderRepository members;
     private final SalesOrderRepository orders;
     private final OrderItemRepository items;
     private final OrderService orderService;
+    private final FulfillmentService fulfillment;
     private final WarehouseService warehouses;
     private final OrderActivityService activity;
 
@@ -45,6 +53,7 @@ public class FulfillmentBatchService {
             SalesOrderRepository orders,
             OrderItemRepository items,
             @Lazy OrderService orderService,
+            @Lazy FulfillmentService fulfillment,
             WarehouseService warehouses,
             OrderActivityService activity) {
         this.batches = batches;
@@ -52,6 +61,7 @@ public class FulfillmentBatchService {
         this.orders = orders;
         this.items = items;
         this.orderService = orderService;
+        this.fulfillment = fulfillment;
         this.warehouses = warehouses;
         this.activity = activity;
     }
@@ -206,13 +216,31 @@ public class FulfillmentBatchService {
 
     @Transactional
     public OrderOpsDtos.BatchResponse complete(UUID id) {
-        FulfillmentBatch batch = require(id);
-        if (batch.getStatus() != BatchStatus.PROCESSING && batch.getStatus() != BatchStatus.OPEN) {
-            throw new ApiException(409, "Batch cannot be completed from " + batch.getStatus());
+        FulfillmentBatch batch = requireForUpdate(id);
+        if (batch.getStatus() == BatchStatus.COMPLETED) {
+            throw new ApiException(409, "Batch cannot be completed from COMPLETED");
+        }
+        if (batch.getStatus() != BatchStatus.PROCESSING) {
+            throw new ApiException(409, "Batch cannot be completed from " + batch.getStatus()
+                    + "; start processing and finish pick work first");
+        }
+        List<UUID> memberOrderIds = memberOrderIds(batch);
+        if (memberOrderIds.isEmpty()) {
+            throw new ApiException(409, "Batch has no orders");
+        }
+        int outstanding = totalOutstandingPick(batch, memberOrderIds);
+        if (outstanding > 0) {
+            throw new ApiException(409, "Batch still has " + outstanding + " unit(s) outstanding to pick");
+        }
+        if (!fulfillment.hasFinishedPickWorkForOrders(memberOrderIds)) {
+            throw new ApiException(409, "Batch has no finished fulfillment pick work");
         }
         batch.complete(Instant.now());
         batches.save(batch);
-        return toResponse(batch, warehouseName(batch.getWarehouseId()), (int) members.countByTenantIdAndBatchId(batch.getTenantId(), batch.getId()));
+        return toResponse(
+                batch,
+                warehouseName(batch.getWarehouseId()),
+                memberOrderIds.size());
     }
 
     @Transactional
@@ -226,8 +254,34 @@ public class FulfillmentBatchService {
         return toResponse(batch, warehouseName(batch.getWarehouseId()), (int) members.countByTenantIdAndBatchId(batch.getTenantId(), batch.getId()));
     }
 
+    /**
+     * Builds outstanding pick quantities and records {@code PICKLIST_GENERATED}.
+     *
+     * <p>Formula (per eligible order line at the batch warehouse):
+     * {@code max(0, orderedQuantity − Σ PickTask.pickedQuantity on non-CANCELLED fulfillments)} via
+     * {@link FulfillmentService#outstandingPickQuantityForOrderItem}. Lines with zero outstanding
+     * are omitted. Aggregated by SKU with order references preserved.
+     */
     @Transactional
     public OrderOpsDtos.PicklistResponse picklist(UUID batchId) {
+        OrderOpsDtos.PicklistResponse response = buildPicklist(batchId);
+        recordPicklistGenerated(response);
+        return response;
+    }
+
+    /**
+     * HTML picklist. Writable transaction (not read-only) so {@code PICKLIST_GENERATED} persists;
+     * builds lines via {@link #buildPicklist} without relying on self-invocation through
+     * {@link #picklist}.
+     */
+    @Transactional
+    public String picklistHtml(UUID batchId) {
+        OrderOpsDtos.PicklistResponse picklist = buildPicklist(batchId);
+        recordPicklistGenerated(picklist);
+        return renderPicklistHtml(picklist);
+    }
+
+    private OrderOpsDtos.PicklistResponse buildPicklist(UUID batchId) {
         FulfillmentBatch batch = require(batchId);
         Map<UUID, Agg> aggregates = new LinkedHashMap<>();
         for (FulfillmentBatchOrder member :
@@ -235,15 +289,23 @@ public class FulfillmentBatchService {
             SalesOrder order = orders
                     .findByIdAndTenantId(member.getOrderId(), batch.getTenantId())
                     .orElse(null);
-            if (order == null) {
+            if (order == null || !PICKLIST_ELIGIBLE.contains(order.getStatus())) {
                 continue;
             }
             for (OrderItem line :
                     items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(order.getId(), batch.getTenantId())) {
+                if (!line.getWarehouseId().equals(batch.getWarehouseId())) {
+                    continue;
+                }
+                int outstanding = fulfillment.outstandingPickQuantityForOrderItem(
+                        line.getId(), line.getQuantity());
+                if (outstanding < 1) {
+                    continue;
+                }
                 Agg agg = aggregates.computeIfAbsent(
                         line.getSkuId(),
                         id -> new Agg(line.getSkuId(), line.getSellerSkuCode(), line.getProductName()));
-                agg.qty += line.getQuantity();
+                agg.qty += outstanding;
                 agg.orderRefs.add(order.getInternalOrderNumber());
             }
         }
@@ -255,12 +317,8 @@ public class FulfillmentBatchService {
                         a.qty,
                         a.orderRefs.size(),
                         List.copyOf(a.orderRefs),
-                        "PENDING"))
+                        a.qty > 0 ? "PENDING" : "COMPLETE"))
                 .toList();
-        activity.record(
-                null,
-                "PICKLIST_GENERATED",
-                Map.of("batchId", batch.getId().toString(), "lines", String.valueOf(lines.size())));
         return new OrderOpsDtos.PicklistResponse(
                 batch.getId(),
                 batch.getBatchNumber(),
@@ -269,9 +327,16 @@ public class FulfillmentBatchService {
                 lines);
     }
 
-    @Transactional(readOnly = true)
-    public String picklistHtml(UUID batchId) {
-        OrderOpsDtos.PicklistResponse picklist = picklist(batchId);
+    private void recordPicklistGenerated(OrderOpsDtos.PicklistResponse picklist) {
+        activity.record(
+                null,
+                "PICKLIST_GENERATED",
+                Map.of(
+                        "batchId", picklist.batchId().toString(),
+                        "lines", String.valueOf(picklist.lines().size())));
+    }
+
+    private String renderPicklistHtml(OrderOpsDtos.PicklistResponse picklist) {
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Picklist ")
                 .append(escape(picklist.batchNumber()))
@@ -288,7 +353,7 @@ public class FulfillmentBatchService {
         html.append("<h1>Picklist · ").append(escape(picklist.batchNumber())).append("</h1>");
         html.append("<p class=\"meta\">Warehouse: ")
                 .append(escape(picklist.warehouseName()))
-                .append(" · Generated for batch operations (not a carrier or marketplace shipping document)</p>");
+                .append(" · Outstanding pick quantities only (not a carrier or marketplace shipping document)</p>");
         html.append("<table><thead><tr><th>Order refs</th><th>SKU</th><th>Product</th><th>Warehouse</th>")
                 .append("<th>Required qty</th><th>Pick status</th><th>Batch</th></tr></thead><tbody>");
         for (OrderOpsDtos.PicklistLine line : picklist.lines()) {
@@ -355,9 +420,42 @@ public class FulfillmentBatchService {
         return map;
     }
 
+    private List<UUID> memberOrderIds(FulfillmentBatch batch) {
+        List<UUID> ids = new ArrayList<>();
+        for (FulfillmentBatchOrder member :
+                members.findByTenantIdAndBatchIdOrderByAddedAtAsc(batch.getTenantId(), batch.getId())) {
+            ids.add(member.getOrderId());
+        }
+        return ids;
+    }
+
+    private int totalOutstandingPick(FulfillmentBatch batch, List<UUID> memberOrderIds) {
+        int total = 0;
+        for (UUID orderId : memberOrderIds) {
+            SalesOrder order = orders.findByIdAndTenantId(orderId, batch.getTenantId()).orElse(null);
+            if (order == null || !PICKLIST_ELIGIBLE.contains(order.getStatus())) {
+                continue;
+            }
+            for (OrderItem line :
+                    items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, batch.getTenantId())) {
+                if (!line.getWarehouseId().equals(batch.getWarehouseId())) {
+                    continue;
+                }
+                total += fulfillment.outstandingPickQuantityForOrderItem(line.getId(), line.getQuantity());
+            }
+        }
+        return total;
+    }
+
     private FulfillmentBatch require(UUID id) {
         return batches
                 .findByIdAndTenantId(id, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Batch not found"));
+    }
+
+    private FulfillmentBatch requireForUpdate(UUID id) {
+        return batches
+                .findByIdAndTenantIdForUpdate(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Batch not found"));
     }
 

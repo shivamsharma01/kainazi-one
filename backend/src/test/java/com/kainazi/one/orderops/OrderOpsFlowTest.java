@@ -143,12 +143,14 @@ class OrderOpsFlowTest {
                         .content("{\"orderIds\":[\"%s\"]}".formatted(order1)))
                 .andExpect(status().isConflict());
 
+        // order1 is PROCESSING (eligible); order2 remains NEW (excluded from outstanding picklist).
         mockMvc.perform(get("/api/order-ops/batches/" + batchId + "/picklist")
                         .header("Authorization", bearer(sellerA)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines", hasSize(1)))
-                .andExpect(jsonPath("$.lines[0].totalQuantity").value(5))
-                .andExpect(jsonPath("$.lines[0].orderCount").value(2));
+                .andExpect(jsonPath("$.lines[0].totalQuantity").value(2))
+                .andExpect(jsonPath("$.lines[0].orderCount").value(1))
+                .andExpect(jsonPath("$.lines[0].pickStatus").value("PENDING"));
 
         mockMvc.perform(get("/api/order-ops/batches/" + batchId + "/picklist.html")
                         .header("Authorization", bearer(sellerA)))

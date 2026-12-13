@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { OrderService } from './order.service';
@@ -192,8 +193,8 @@ export class BatchDetailPage implements OnInit {
     try {
       await work(id);
       await this.reload();
-    } catch {
-      this.error.set('Batch action failed');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Batch action failed').message);
     } finally {
       this.busy.set(false);
     }
