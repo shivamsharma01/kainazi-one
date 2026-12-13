@@ -40,6 +40,12 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   SOURCE_LOADED: 'info',
   TEMPLATE_READY: 'info',
   REUPLOAD_VALIDATED: 'info',
+  OVERDUE: 'danger',
+  DUE_SOON: 'warning',
+  OK: 'success',
+  NONE: 'neutral',
+  UNKNOWN: 'warning',
+  UNVERIFIED: 'warning',
 };
 
 @Component({

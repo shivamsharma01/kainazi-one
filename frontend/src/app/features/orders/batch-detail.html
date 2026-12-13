@@ -16,12 +16,20 @@
     @if (error()) {
       <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
     }
+    @if (message()) {
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
+    }
 
     <section class="card actions">
       @if (current.batch.status === 'OPEN') {
         <label>
-          Order ids to add
-          <input name="orderIdsText" [(ngModel)]="orderIdsText" placeholder="uuid,uuid" />
+          Orders to add (order number or id)
+          <input
+            name="orderIdsText"
+            [(ngModel)]="orderIdsText"
+            placeholder="ORD-… or external id"
+            aria-label="Orders to add by number or id"
+          />
         </label>
         <button type="button" class="btn" [disabled]="busy()" (click)="addOrders()">Add orders</button>
         <button type="button" class="btn" [disabled]="busy()" (click)="start()">Start processing</button>
@@ -33,39 +41,43 @@
       <button type="button" class="btn secondary" [disabled]="busy()" (click)="loadPicklist()">
         Generate picklist
       </button>
-      @if (printUrl(); as url) {
-        <a class="btn secondary" [href]="url" target="_blank" rel="noopener">Printable picklist</a>
-      }
+      <button type="button" class="btn" [disabled]="busy()" (click)="printPicklist()">
+        Print picklist
+      </button>
     </section>
 
-    <section class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>External</th>
-            <th>Status</th>
-            <th>Added</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (member of current.orders; track member.orderId) {
+    @if (!current.orders.length) {
+      <app-empty-state title="No orders in this batch" message="Add orders by internal or external order number." />
+    } @else {
+      <section class="table-wrap">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td><a [routerLink]="['/orders', member.orderId]">{{ member.internalOrderNumber }}</a></td>
-              <td>{{ member.externalOrderId || '—' }}</td>
-              <td><app-status-badge [value]="member.status" /></td>
-              <td>{{ member.addedAt }}</td>
-              <td>
-                @if (current.batch.status === 'OPEN') {
-                  <button type="button" class="btn secondary" (click)="remove(member.orderId)">Remove</button>
-                }
-              </td>
+              <th>Order</th>
+              <th>External</th>
+              <th>Status</th>
+              <th>Added</th>
+              <th></th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </section>
+          </thead>
+          <tbody>
+            @for (member of current.orders; track member.orderId) {
+              <tr>
+                <td><a [routerLink]="['/orders', member.orderId]">{{ member.internalOrderNumber }}</a></td>
+                <td>{{ member.externalOrderId || '—' }}</td>
+                <td><app-status-badge [value]="member.status" /></td>
+                <td>{{ member.addedAt }}</td>
+                <td>
+                  @if (current.batch.status === 'OPEN') {
+                    <button type="button" class="btn secondary" (click)="remove(member.orderId)">Remove</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
 
     @if (picklist(); as list) {
       <section class="card">

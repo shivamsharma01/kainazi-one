@@ -57,6 +57,12 @@ describe('MyntraDetailPage', () => {
     const role = options?.role ?? 'OWNER';
     const myntra = {
       getCredentials: async () => ({ ...maskedMockify, environment }),
+      integrationStatus: async () => ({
+        credentialsConfigured: true,
+        environment,
+        production: environment === 'PRODUCTION',
+      }),
+      downloadDocumentContent: vi.fn(async () => new Blob(['doc'])),
       upsertCredentials: vi.fn(async () => connection),
       generateToken: vi.fn(async () => connection),
       refreshToken: vi.fn(async () => ({

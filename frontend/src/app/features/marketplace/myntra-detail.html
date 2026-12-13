@@ -12,7 +12,7 @@
   @if (connection()) {
     <div class="meta-row">
       <span class="muted">Environment</span>
-      <app-status-badge [value]="credentials()?.environment || 'unknown'" />
+      <app-status-badge [value]="environmentLabel()" />
       <span class="muted">Auth</span>
       <app-status-badge [value]="connection()?.authStatus || '—'" />
     </div>
@@ -24,12 +24,45 @@
     <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
   } @else {
     <nav class="actions card" aria-label="Myntra sections">
-      <button type="button" [class.secondary]="tab() !== 'dashboard'" (click)="setTab('dashboard')">Dashboard</button>
-      <button type="button" [class.secondary]="tab() !== 'config'" (click)="setTab('config')">Configuration</button>
-      <button type="button" [class.secondary]="tab() !== 'inventory'" (click)="setTab('inventory')">Inventory</button>
-      <button type="button" [class.secondary]="tab() !== 'orders'" (click)="setTab('orders')">Orders &amp; packets</button>
+      <button
+        type="button"
+        [class.secondary]="tab() !== 'dashboard'"
+        [attr.aria-current]="tab() === 'dashboard' ? 'page' : null"
+        (click)="setTab('dashboard')"
+      >
+        Dashboard
+      </button>
+      <button
+        type="button"
+        [class.secondary]="tab() !== 'config'"
+        [attr.aria-current]="tab() === 'config' ? 'page' : null"
+        (click)="setTab('config')"
+      >
+        Configuration
+      </button>
+      <button
+        type="button"
+        [class.secondary]="tab() !== 'inventory'"
+        [attr.aria-current]="tab() === 'inventory' ? 'page' : null"
+        (click)="setTab('inventory')"
+      >
+        Inventory
+      </button>
+      <button
+        type="button"
+        [class.secondary]="tab() !== 'orders'"
+        [attr.aria-current]="tab() === 'orders' ? 'page' : null"
+        (click)="setTab('orders')"
+      >
+        Orders &amp; packets
+      </button>
       @if (isMockify()) {
-        <button type="button" [class.secondary]="tab() !== 'simulator'" (click)="setTab('simulator')">
+        <button
+          type="button"
+          [class.secondary]="tab() !== 'simulator'"
+          [attr.aria-current]="tab() === 'simulator' ? 'page' : null"
+          (click)="setTab('simulator')"
+        >
           Mockify testing
         </button>
       }
@@ -55,7 +88,12 @@
           <tbody>
             <tr>
               <th>Environment</th>
-              <td>{{ credentials()?.environment || '—' }}</td>
+              <td>
+                <app-status-badge [value]="environmentLabel()" />
+                @if (!credentialsConfigured()) {
+                  <div class="muted">Credentials not configured — environment is unverified.</div>
+                }
+              </td>
             </tr>
             <tr>
               <th>Base URL</th>

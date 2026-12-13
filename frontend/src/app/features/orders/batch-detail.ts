@@ -2,13 +2,14 @@ import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
-import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
+import { OrderService } from './order.service';
 import { BatchDetail, Picklist } from './order.models';
 import { OrderOpsService } from './order-ops.service';
 
 @Component({
   selector: 'app-batch-detail',
-  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, LoadingBlock],
+  imports: [FormsModule, RouterLink, PageHeader, StatusBadge, Alert, EmptyState, LoadingBlock],
   templateUrl: './batch-detail.html',
   styleUrl: './orders.scss',
 })
@@ -19,10 +20,12 @@ export class BatchDetailPage implements OnInit {
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly message = signal<string | null>(null);
 
   constructor(
     readonly auth: AuthService,
     private readonly orderOps: OrderOpsService,
+    private readonly orders: OrderService,
     private readonly route: ActivatedRoute,
   ) {}
 
@@ -56,21 +59,27 @@ export class BatchDetailPage implements OnInit {
     if (!id) {
       return;
     }
-    const orderIds = this.orderIdsText
+    const tokens = this.orderIdsText
       .split(/[,\s]+/)
       .map((value) => value.trim())
       .filter(Boolean);
-    if (!orderIds.length) {
-      this.error.set('Enter order ids');
+    if (!tokens.length) {
+      this.error.set('Enter internal order numbers or order ids');
       return;
     }
     this.busy.set(true);
     this.error.set(null);
+    this.message.set(null);
     try {
+      const orderIds: string[] = [];
+      for (const token of tokens) {
+        orderIds.push(await this.resolveOrderId(token));
+      }
       this.detail.set(await this.orderOps.addOrders(id, orderIds));
       this.orderIdsText = '';
+      this.message.set(`Added ${orderIds.length} order(s)`);
     } catch {
-      this.error.set('Could not add orders (check warehouse compatibility and active membership)');
+      this.error.set('Could not add orders (use order number or id; check warehouse compatibility)');
     } finally {
       this.busy.set(false);
     }
@@ -112,6 +121,7 @@ export class BatchDetailPage implements OnInit {
       return;
     }
     this.busy.set(true);
+    this.error.set(null);
     try {
       this.picklist.set(await this.orderOps.picklist(id));
     } catch {
@@ -121,9 +131,54 @@ export class BatchDetailPage implements OnInit {
     }
   }
 
-  printUrl(): string | null {
+  async printPicklist(): Promise<void> {
     const id = this.detail()?.batch.id;
-    return id ? this.orderOps.picklistHtmlUrl(id) : null;
+    if (!id) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.message.set(null);
+    try {
+      const html = await this.orderOps.picklistHtml(id);
+      const popup = window.open('', '_blank', 'noopener,noreferrer');
+      if (!popup) {
+        this.error.set('Pop-up blocked — allow pop-ups to print the picklist');
+        return;
+      }
+      popup.document.open();
+      popup.document.write(html);
+      popup.document.close();
+      popup.focus();
+      popup.print();
+      this.message.set('Picklist opened for printing');
+    } catch {
+      this.error.set('Could not load printable picklist');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async resolveOrderId(token: string): Promise<string> {
+    const uuidLike =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token);
+    if (uuidLike) {
+      return token;
+    }
+    const page = await this.orders.list({ q: token }, 0, 5);
+    const exact = page.items.find(
+      (item) =>
+        item.internalOrderNumber === token ||
+        item.externalOrderId === token ||
+        item.id === token,
+    );
+    if (exact) {
+      return exact.id;
+    }
+    if (page.items.length === 1) {
+      return page.items[0].id;
+    }
+    throw new Error('Order not found');
   }
 
   private async mutate(work: (id: string) => Promise<unknown>): Promise<void> {
@@ -133,6 +188,7 @@ export class BatchDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.error.set(null);
+    this.message.set(null);
     try {
       await work(id);
       await this.reload();

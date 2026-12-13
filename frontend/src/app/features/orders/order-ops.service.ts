@@ -73,8 +73,11 @@ export class OrderOpsService {
     return firstValueFrom(this.http.get<Picklist>(`/api/order-ops/batches/${id}/picklist`));
   }
 
-  picklistHtmlUrl(id: string): string {
-    return `/api/order-ops/batches/${id}/picklist.html`;
+  /** Authenticated printable HTML (Bearer via HttpClient interceptor). */
+  picklistHtml(id: string): Promise<string> {
+    return firstValueFrom(
+      this.http.get(`/api/order-ops/batches/${id}/picklist.html`, { responseType: 'text' }),
+    );
   }
 
   workQueues(): Promise<WorkQueuesResponse> {

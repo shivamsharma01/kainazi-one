@@ -32,6 +32,18 @@ export class MyntraService {
     return firstValueFrom(this.http.get<MyntraMaskedCredentials>(`${this.base(connectionId)}/credentials`));
   }
 
+  integrationStatus(
+    connectionId: string,
+  ): Promise<{ credentialsConfigured: boolean; environment: 'MOCKIFY' | 'PRODUCTION' | null; production: boolean }> {
+    return firstValueFrom(
+      this.http.get<{
+        credentialsConfigured: boolean;
+        environment: 'MOCKIFY' | 'PRODUCTION' | null;
+        production: boolean;
+      }>(`${this.base(connectionId)}/integration-status`),
+    );
+  }
+
   upsertCredentials(connectionId: string, form: MyntraCredentialsForm): Promise<ChannelConnection> {
     const payload: Record<string, unknown> = {
       merchantId: form.merchantId.trim(),
@@ -238,6 +250,12 @@ export class MyntraService {
 
   documentContentUrl(documentId: string): string {
     return `/api/marketplace/myntra/documents/${documentId}/content`;
+  }
+
+  downloadDocumentContent(documentId: string): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`/api/marketplace/myntra/documents/${documentId}/content`, { responseType: 'blob' }),
+    );
   }
 
   mockOrder(

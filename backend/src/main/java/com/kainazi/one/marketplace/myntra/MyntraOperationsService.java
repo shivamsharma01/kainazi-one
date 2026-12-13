@@ -130,6 +130,24 @@ public class MyntraOperationsService {
         return MyntraCredentials.parse(mapper, credentials.decryptCredentials(connection)).masked();
     }
 
+    /**
+     * Tenant-scoped environment visibility without secrets. Available to OWNER and MEMBER so the UI
+     * never has to infer MOCKIFY from missing OWNER credential access (Astra A-10).
+     */
+    public IntegrationStatusView integrationStatus(UUID connectionId) {
+        ChannelConnection connection = requireMyntra(channels.requireOwnedEntity(connectionId));
+        if (!connection.isCredentialsConfigured()) {
+            return new IntegrationStatusView(false, null, false);
+        }
+        MyntraCredentials parsed = MyntraCredentials.parse(mapper, credentials.decryptCredentials(connection));
+        return new IntegrationStatusView(
+                true, parsed.environment(), parsed.environment() == MyntraEnvironment.PRODUCTION);
+    }
+
+    public record IntegrationStatusView(
+            boolean credentialsConfigured, MyntraEnvironment environment, boolean production) {
+    }
+
     public ChannelDtos.ChannelResponse upsertCredentials(UUID connectionId, UpsertCredentialsRequest request) {
         ChannelConnection connection = requireMyntra(channels.requireOwnedEntity(connectionId));
         MyntraCredentials existing = connection.isCredentialsConfigured()

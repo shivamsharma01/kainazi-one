@@ -275,7 +275,7 @@
                 </td>
                 <td class="col-priority">
                   <app-status-badge [value]="order.slaState || 'NONE'" />
-                  <div class="muted">{{ order.slaDeadline || '—' }}</div>
+                  <div class="muted">{{ slaLabel(order.slaDeadline, order.slaState) }}</div>
                 </td>
                 <td class="col-priority">
                   @if (order.exceptionOpen) {

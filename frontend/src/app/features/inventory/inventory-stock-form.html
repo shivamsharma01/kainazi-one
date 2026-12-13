@@ -11,6 +11,16 @@
   } @else {
     <form class="card form-card" (ngSubmit)="submit()">
       <label>
+        Find SKU
+        <input
+          name="skuSearch"
+          [(ngModel)]="skuSearch"
+          (ngModelChange)="refreshSkus()"
+          placeholder="Type seller SKU code"
+          autocomplete="off"
+        />
+      </label>
+      <label>
         SKU
         <select name="skuId" [(ngModel)]="skuId">
           <option value="">Select SKU</option>
@@ -18,6 +28,19 @@
             <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
           }
         </select>
+        @if (skuTotal() > skus().length) {
+          <span class="muted">Showing {{ skus().length }} of {{ skuTotal() }} — refine the search</span>
+        }
+      </label>
+      <label>
+        Find warehouse
+        <input
+          name="warehouseSearch"
+          [(ngModel)]="warehouseSearch"
+          (ngModelChange)="refreshWarehouses()"
+          placeholder="Type warehouse code or name"
+          autocomplete="off"
+        />
       </label>
       <label>
         Warehouse
@@ -27,6 +50,9 @@
             <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
           }
         </select>
+        @if (warehouseTotal() > warehouses().length) {
+          <span class="muted">Showing {{ warehouses().length }} of {{ warehouseTotal() }} — refine the search</span>
+        }
       </label>
       <label>
         Quantity

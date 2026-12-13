@@ -1,9 +1,9 @@
-/* Buttons */
+/* Buttons — primary catch-all excludes secondary/danger so variants win (A-12). */
 .btn,
 button.btn,
 a.btn,
-button:not(.link-btn):not(.nav-link):not(.sidebar-toggle):not(.icon-btn),
-a.button {
+button:not(.link-btn):not(.nav-link):not(.sidebar-toggle):not(.icon-btn):not(.secondary):not(.danger):not(.btn-secondary):not(.btn-danger):not(.ghost):not(.btn-ghost),
+a.button:not(.secondary):not(.danger) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -24,8 +24,8 @@ a.button {
 }
 
 .btn:hover,
-button:not(.link-btn):not(.nav-link):not(.sidebar-toggle):not(.icon-btn):hover,
-a.button:hover {
+button:not(.link-btn):not(.nav-link):not(.sidebar-toggle):not(.icon-btn):not(.secondary):not(.danger):not(.btn-secondary):not(.btn-danger):not(.ghost):not(.btn-ghost):hover,
+a.button:not(.secondary):not(.danger):hover {
   background: var(--accent-hover);
   color: var(--ink-inverse);
   text-decoration: none;
@@ -40,15 +40,30 @@ button:disabled {
 .btn-secondary,
 button.secondary,
 a.button.secondary,
+a.btn.secondary,
 .btn.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
   background: var(--surface);
   color: var(--ink);
-  border-color: var(--border-strong);
+  border: 1px solid var(--border-strong);
 }
 
 .btn-secondary:hover,
 button.secondary:hover,
 a.button.secondary:hover,
+a.btn.secondary:hover,
 .btn.secondary:hover {
   background: var(--surface-2);
   color: var(--ink);
@@ -57,13 +72,30 @@ a.button.secondary:hover,
 .btn-danger,
 button.danger,
 a.button.danger,
+a.btn.danger,
 .btn.danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
   background: var(--danger);
   color: var(--ink-inverse);
+  border: 1px solid transparent;
 }
 
 .btn-danger:hover,
 button.danger:hover,
+a.button.danger:hover,
+a.btn.danger:hover,
 .btn.danger:hover {
   background: #991b1b;
   color: var(--ink-inverse);

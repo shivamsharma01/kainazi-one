@@ -78,11 +78,22 @@ export class MyntraDetailPage implements OnInit {
   simRtvOrderLineId = '';
 
   readonly isOwner = computed(() => this.auth.user()?.role === 'OWNER');
-  readonly isMockify = computed(() => (this.credentials()?.environment ?? 'MOCKIFY') === 'MOCKIFY');
+  /** Known only when credentials are configured; never inferred as MOCKIFY from missing data. */
+  readonly integrationEnvironment = signal<'MOCKIFY' | 'PRODUCTION' | null>(null);
+  readonly credentialsConfigured = signal(false);
+  readonly environmentLabel = computed(() => {
+    if (!this.credentialsConfigured()) {
+      return 'UNVERIFIED';
+    }
+    return this.integrationEnvironment() ?? 'UNKNOWN';
+  });
+  readonly isMockify = computed(
+    () => this.credentialsConfigured() && this.integrationEnvironment() === 'MOCKIFY',
+  );
   readonly productionBlocked = computed(
     () =>
-      this.credentials()?.environment === 'PRODUCTION' &&
-      !this.credentials()?.productionBaseUrlConfigured,
+      this.integrationEnvironment() === 'PRODUCTION' &&
+      !(this.credentials()?.productionBaseUrlConfigured ?? false),
   );
 
   constructor(
@@ -118,11 +129,21 @@ export class MyntraDetailPage implements OnInit {
       }
       this.connection.set(connection);
       await this.refreshPanelData();
+      try {
+        const status = await this.myntra.integrationStatus(this.connectionId);
+        this.credentialsConfigured.set(status.credentialsConfigured);
+        this.integrationEnvironment.set(status.environment);
+      } catch {
+        this.credentialsConfigured.set(false);
+        this.integrationEnvironment.set(null);
+      }
       if (this.isOwner()) {
         try {
           const masked = await this.myntra.getCredentials(this.connectionId);
           this.credentials.set(masked);
           this.applyMasked(masked);
+          this.credentialsConfigured.set(true);
+          this.integrationEnvironment.set(masked.environment);
         } catch {
           this.credentials.set(null);
         }
@@ -314,7 +335,10 @@ export class MyntraDetailPage implements OnInit {
     await this.run(async () => {
       const result = await this.myntra.fetchInvoice(this.connectionId, this.packetId.trim());
       this.lastResult.set(result.call);
-      this.message.set(`Invoice stored (${result.document.byteSize} bytes)`);
+      await this.downloadStoredDocument(result.document.id, `myntra-invoice-${this.packetId.trim()}.pdf`);
+      this.message.set(
+        `Myntra invoice document fetched and downloaded (${result.document.byteSize} bytes). This is the stored partner document, not a Kainazi-generated invoice.`,
+      );
     }, 'Invoice download failed');
   }
 
@@ -322,8 +346,24 @@ export class MyntraDetailPage implements OnInit {
     await this.run(async () => {
       const result = await this.myntra.fetchShippingLabel(this.connectionId, this.packetId.trim());
       this.lastResult.set(result.call);
-      this.message.set(`Shipping label stored (${result.document.byteSize} bytes)`);
+      await this.downloadStoredDocument(
+        result.document.id,
+        `myntra-shipping-label-${this.packetId.trim()}.pdf`,
+      );
+      this.message.set(
+        `Myntra shipping label fetched and downloaded (${result.document.byteSize} bytes). This is the stored partner label.`,
+      );
     }, 'Shipping label download failed');
+  }
+
+  private async downloadStoredDocument(documentId: string, fileName: string): Promise<void> {
+    const blob = await this.myntra.downloadDocumentContent(documentId);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   async createMockOrder(): Promise<void> {
@@ -507,6 +547,10 @@ export class MyntraDetailPage implements OnInit {
   }
 
   private guardSimulator(): boolean {
+    if (!this.credentialsConfigured() || this.integrationEnvironment() == null) {
+      this.error.set('Simulator controls require a verified MOCKIFY environment');
+      return false;
+    }
     if (!this.isMockify()) {
       this.error.set('Simulator controls are unavailable for PRODUCTION connections');
       return false;

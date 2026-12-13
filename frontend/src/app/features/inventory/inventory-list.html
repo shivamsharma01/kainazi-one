@@ -12,14 +12,14 @@
 
   <form class="card filters" (ngSubmit)="search()">
     <label>
-      SKU id
-      <input name="skuId" [(ngModel)]="skuId" placeholder="Optional UUID" />
+      Seller SKU code
+      <input name="skuQuery" [(ngModel)]="skuQuery" placeholder="e.g. TEE-M-01" autocomplete="off" />
     </label>
     <label>
-      Warehouse id
-      <input name="warehouseId" [(ngModel)]="warehouseId" placeholder="Optional UUID" />
+      Warehouse code
+      <input name="warehouseQuery" [(ngModel)]="warehouseQuery" placeholder="e.g. DEL-N" autocomplete="off" />
     </label>
-    <button type="submit">Filter</button>
+    <button type="submit" class="btn">Filter</button>
   </form>
 
   @if (!loading() && !error() && page()) {

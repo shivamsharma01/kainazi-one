@@ -27,8 +27,12 @@ export class InventoryStockFormPage implements OnInit {
   reason = '';
   referenceId = '';
   direction: 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | '' = '';
+  skuSearch = '';
+  warehouseSearch = '';
   readonly skus = signal<Sku[]>([]);
   readonly warehouses = signal<Warehouse[]>([]);
+  readonly skuTotal = signal(0);
+  readonly warehouseTotal = signal(0);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
   readonly loading = signal(true);
@@ -51,17 +55,24 @@ export class InventoryStockFormPage implements OnInit {
       if (!this.auth.user()) {
         await this.auth.loadMe();
       }
-      const [skuPage, warehousePage] = await Promise.all([
-        this.products.searchSkus('', 0, 100),
-        this.warehouseService.list('', 'ACTIVE', 0, 100),
-      ]);
-      this.skus.set(skuPage.items.filter((sku) => sku.status === 'ACTIVE'));
-      this.warehouses.set(warehousePage.items);
+      await Promise.all([this.refreshSkus(), this.refreshWarehouses()]);
     } catch {
       this.error.set('Could not load SKUs or warehouses');
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async refreshSkus(): Promise<void> {
+    const page = await this.products.searchSkus(this.skuSearch.trim(), 0, 50);
+    this.skus.set(page.items.filter((sku) => sku.status === 'ACTIVE'));
+    this.skuTotal.set(page.totalItems);
+  }
+
+  async refreshWarehouses(): Promise<void> {
+    const page = await this.warehouseService.list(this.warehouseSearch.trim(), 'ACTIVE', 0, 50);
+    this.warehouses.set(page.items);
+    this.warehouseTotal.set(page.totalItems);
   }
 
   heading(): string {

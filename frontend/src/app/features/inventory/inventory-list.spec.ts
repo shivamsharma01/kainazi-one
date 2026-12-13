@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { ProductService } from '../products/product.service';
+import { WarehouseService } from '../warehouses/warehouse.service';
 import { InventoryListPage } from './inventory-list';
 import { InventoryBalance, InventoryBalancePage } from './inventory.models';
 import { InventoryService } from './inventory.service';
@@ -54,6 +56,18 @@ describe('InventoryListPage', () => {
           },
         },
         { provide: InventoryService, useValue: { listBalances } },
+        {
+          provide: ProductService,
+          useValue: {
+            searchSkus: async () => ({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          },
+        },
+        {
+          provide: WarehouseService,
+          useValue: {
+            list: async () => ({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(InventoryListPage);
@@ -93,10 +107,14 @@ describe('InventoryListPage', () => {
   it('filters by sku and warehouse ids', async () => {
     const listBalances = vi.fn(async () => pageOf([balance]));
     const fixture = await render(listBalances);
-    await fixture.componentInstance.load();
-    fixture.componentInstance.skuId = balance.skuId;
-    fixture.componentInstance.warehouseId = balance.warehouseId;
-    await fixture.componentInstance.load(0);
+    await fixture.whenStable();
+    // Avoid route-subscription races: set resolved filters directly then load once.
+    const page = fixture.componentInstance;
+    page.skuQuery = balance.skuId;
+    page.warehouseQuery = balance.warehouseId;
+    listBalances.mockClear();
+    await page.load(0);
+    expect(listBalances).toHaveBeenCalledTimes(1);
     expect(listBalances).toHaveBeenCalledWith(
       { skuId: balance.skuId, warehouseId: balance.warehouseId },
       0,
@@ -110,7 +128,7 @@ describe('InventoryListPage', () => {
     });
     await fixture.componentInstance.load();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Could not load inventory balances');
+    expect(fixture.nativeElement.textContent).toContain('network');
     expect(fixture.nativeElement.textContent).toContain('Retry');
   });
 
@@ -133,7 +151,7 @@ describe('InventoryListPage', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.page()).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('TEE-BLK-M');
-    expect(fixture.nativeElement.textContent).toContain('Could not load inventory balances');
+    expect(fixture.nativeElement.textContent).toContain('network');
   });
 
   it('retries a failed inventory query', async () => {

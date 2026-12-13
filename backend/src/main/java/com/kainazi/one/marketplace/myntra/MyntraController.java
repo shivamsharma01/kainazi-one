@@ -76,6 +76,12 @@ public class MyntraController {
         return operations.getCredentials(connectionId);
     }
 
+    /** Environment only — no secrets. Readable by OWNER and MEMBER. */
+    @GetMapping("/connections/{connectionId}/integration-status")
+    public MyntraOperationsService.IntegrationStatusView integrationStatus(@PathVariable UUID connectionId) {
+        return operations.integrationStatus(connectionId);
+    }
+
     @PostMapping("/connections/{connectionId}/token/generate")
     @PreAuthorize("hasRole('OWNER')")
     public ChannelDtos.ChannelResponse generateToken(@PathVariable UUID connectionId) {

@@ -347,6 +347,33 @@ export class OrderListPage implements OnInit {
     return [...this.selected()].sort().join(',');
   }
 
+  slaLabel(deadline: string | null | undefined, state: string | null | undefined): string {
+    if (!deadline) {
+      return 'No SLA';
+    }
+    const due = new Date(deadline);
+    if (Number.isNaN(due.getTime())) {
+      return deadline;
+    }
+    const deltaMs = due.getTime() - Date.now();
+    const minutes = Math.round(Math.abs(deltaMs) / 60000);
+    const hours = Math.floor(minutes / 60);
+    const remMin = minutes % 60;
+    const span =
+      hours > 48
+        ? `${Math.floor(hours / 24)}d`
+        : hours > 0
+          ? `${hours}h ${remMin}m`
+          : `${minutes}m`;
+    if ((state || '').toUpperCase() === 'OVERDUE' || deltaMs < 0) {
+      return `Overdue by ${span}`;
+    }
+    if ((state || '').toUpperCase() === 'DUE_SOON') {
+      return `Due in ${span}`;
+    }
+    return `Due in ${span}`;
+  }
+
   private snapshotFilters(): FilterSnapshot {
     return {
       q: this.q,

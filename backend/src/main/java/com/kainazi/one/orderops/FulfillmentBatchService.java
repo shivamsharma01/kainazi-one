@@ -275,23 +275,37 @@ public class FulfillmentBatchService {
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Picklist ")
                 .append(escape(picklist.batchNumber()))
-                .append("</title><style>body{font-family:sans-serif;padding:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:8px;text-align:left}</style></head><body>");
-        html.append("<h1>Picklist ").append(escape(picklist.batchNumber())).append("</h1>");
-        html.append("<p>Warehouse: ").append(escape(picklist.warehouseName())).append("</p>");
-        html.append("<table><thead><tr><th>SKU</th><th>Product</th><th>Qty</th><th>Orders</th><th>References</th><th>Status</th></tr></thead><tbody>");
+                .append("</title><style>")
+                .append("body{font-family:system-ui,sans-serif;padding:24px;color:#111}")
+                .append("h1{font-size:1.35rem;margin:0 0 .35rem}")
+                .append(".meta{color:#444;margin:0 0 1rem;font-size:.95rem}")
+                .append("table{border-collapse:collapse;width:100%;table-layout:fixed}")
+                .append("th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top;")
+                .append("word-break:break-word;overflow-wrap:anywhere}")
+                .append("th{background:#f3f4f6}")
+                .append("@media print{body{padding:0} nav,button,.no-print{display:none!important}}")
+                .append("</style></head><body>");
+        html.append("<h1>Picklist · ").append(escape(picklist.batchNumber())).append("</h1>");
+        html.append("<p class=\"meta\">Warehouse: ")
+                .append(escape(picklist.warehouseName()))
+                .append(" · Generated for batch operations (not a carrier or marketplace shipping document)</p>");
+        html.append("<table><thead><tr><th>Order refs</th><th>SKU</th><th>Product</th><th>Warehouse</th>")
+                .append("<th>Required qty</th><th>Pick status</th><th>Batch</th></tr></thead><tbody>");
         for (OrderOpsDtos.PicklistLine line : picklist.lines()) {
             html.append("<tr><td>")
+                    .append(escape(String.join(", ", line.orderReferences())))
+                    .append("</td><td>")
                     .append(escape(line.sellerSkuCode()))
                     .append("</td><td>")
                     .append(escape(line.productName()))
                     .append("</td><td>")
+                    .append(escape(picklist.warehouseName()))
+                    .append("</td><td>")
                     .append(line.totalQuantity())
                     .append("</td><td>")
-                    .append(line.orderCount())
-                    .append("</td><td>")
-                    .append(escape(String.join(", ", line.orderReferences())))
-                    .append("</td><td>")
                     .append(escape(line.pickStatus()))
+                    .append("</td><td>")
+                    .append(escape(picklist.batchNumber()))
                     .append("</td></tr>");
         }
         html.append("</tbody></table></body></html>");
