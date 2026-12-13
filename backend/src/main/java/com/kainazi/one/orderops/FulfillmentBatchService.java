@@ -175,6 +175,13 @@ public class FulfillmentBatchService {
         if (batch.getStatus() != BatchStatus.OPEN) {
             throw new ApiException(409, "Orders can only be removed from OPEN batches");
         }
+        // Tenant-scoped order ownership before any mutation or activity.
+        orderService.get(orderId);
+        Optional<FulfillmentBatchOrder> membership =
+                members.findByTenantIdAndBatchIdAndOrderId(batch.getTenantId(), batchId, orderId);
+        if (membership.isEmpty()) {
+            throw new ApiException(404, "Order is not in this batch");
+        }
         members.deleteByTenantIdAndBatchIdAndOrderId(batch.getTenantId(), batchId, orderId);
         activity.record(
                 orderId,

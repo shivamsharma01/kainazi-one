@@ -1,5 +1,6 @@
 package com.kainazi.one.orderops;
 
+import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
@@ -20,16 +21,19 @@ public class OrderExceptionService {
     private final OrderExceptionRepository exceptions;
     private final OrderExceptionHistoryRepository history;
     private final OrderService orders;
+    private final ChannelConnectionService channels;
     private final OrderActivityService activity;
 
     public OrderExceptionService(
             OrderExceptionRepository exceptions,
             OrderExceptionHistoryRepository history,
             @Lazy OrderService orders,
+            ChannelConnectionService channels,
             OrderActivityService activity) {
         this.exceptions = exceptions;
         this.history = history;
         this.orders = orders;
+        this.channels = channels;
         this.activity = activity;
     }
 
@@ -38,6 +42,9 @@ public class OrderExceptionService {
         UUID tenantId = TenantContext.tenantId();
         if (request.orderId() != null) {
             orders.get(request.orderId());
+        }
+        if (request.channelConnectionId() != null) {
+            channels.requireOwnedConnection(request.channelConnectionId());
         }
         Instant now = Instant.now();
         OrderExceptionEntity entity = new OrderExceptionEntity(
@@ -79,6 +86,12 @@ public class OrderExceptionService {
             String sourceReference,
             String description) {
         UUID tenantId = TenantContext.tenantId();
+        if (orderId != null) {
+            orders.get(orderId);
+        }
+        if (channelConnectionId != null) {
+            channels.requireOwnedConnection(channelConnectionId);
+        }
         String ref = sourceReference == null || sourceReference.isBlank() ? null : sourceReference.trim();
         if (ref != null) {
             var existing = exceptions.findFirstByTenantIdAndSourceReferenceAndStatus(

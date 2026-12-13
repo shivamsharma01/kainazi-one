@@ -16,7 +16,7 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
 
     Optional<Shipment> findByPackageIdAndTenantId(UUID packageId, UUID tenantId);
 
-    boolean existsByPackageId(UUID packageId);
+    boolean existsByPackageIdAndTenantId(UUID packageId, UUID tenantId);
 
     boolean existsByTenantIdAndShipmentReference(UUID tenantId, String shipmentReference);
 

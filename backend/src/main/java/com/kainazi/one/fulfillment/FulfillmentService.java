@@ -364,17 +364,15 @@ public class FulfillmentService {
 
     @Transactional
     public FulfillmentDtos.ShipmentResponse dispatch(UUID packageId, FulfillmentDtos.DispatchRequest request) {
-        if (shipments.existsByPackageId(packageId)) {
-            throw new ApiException(409, "Package has already been dispatched");
-        }
-        // Lock package row before inventory consume to serialize concurrent dispatch.
+        UUID tenantId = TenantContext.tenantId();
+        // Lock package with tenant scope first so foreign packages return 404 (never unscoped 409).
         FulfillmentPackage pkg = packages
-                .findByIdAndTenantIdForUpdate(packageId, TenantContext.tenantId())
+                .findByIdAndTenantIdForUpdate(packageId, tenantId)
                 .orElseThrow(() -> new ApiException(404, "Package not found"));
         if (pkg.getStatus() != PackageStatus.PACKED) {
             throw new ApiException(409, "Only packed packages can be dispatched");
         }
-        if (shipments.existsByPackageId(packageId)) {
+        if (shipments.existsByPackageIdAndTenantId(packageId, tenantId)) {
             throw new ApiException(409, "Package has already been dispatched");
         }
         Fulfillment fulfillment = requireOpenFulfillment(pkg.getFulfillmentId());

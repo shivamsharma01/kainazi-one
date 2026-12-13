@@ -20,15 +20,15 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target | **HEAD `764102a`** (Assignment N committed on top of Assignment M `b3d15d7`). Clean working tree at register reconciliation. Statuses for F-02, F-03, F-06, F-10 and Tag Loop sync/idempotency fixes reflect **committed** code and tests. |
+| Verification target | Assignment O tenant-isolation fixes for F-55 on top of N2 (`7f4cd79`). F-02/F-03/F-06/F-10 remain since `764102a`. |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Read-only reviews of code and tests after Assignments A–N; F-02, F-03, F-04, F-06 and F-10 re-checked against HEAD source. Full suites re-run on 2026-12-13 after the Tag Loop sync/idempotency fixes. |
 | What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it. |
 
 ### Caveats about evidence
 
-- Backend full suite on 2026-12-13 at Assignment N: `./mvnw -B test` → **232 tests, 0 failures, 0 errors, BUILD SUCCESS** (Testcontainers MySQL 8.4, Flyway through **V18**). Includes `SellerWorkflowValidationTest` (2), `TagLoopFlowTest`, `TagLoopLifecycleIntegrityFlowTest`, `PackageReferenceTest`, `FulfillmentFlowTest`, and marketplace reliability tests. Reconfirmed after commit `764102a`.
-- Backend package: `./mvnw -B -DskipTests package` → BUILD SUCCESS.
+- Backend full suite on 2026-12-13 at Assignment N: `./mvnw -B test` → **232 tests** (then). After Assignment O: **233 tests, 0 failures, BUILD SUCCESS** (includes `TenantIsolationSecurityFlowTest`). Testcontainers MySQL 8.4, Flyway through **V18**.
+- Backend package after Assignment O: `./mvnw -B -DskipTests package` → BUILD SUCCESS.
 - Frontend suite: `npm test` → **53 files / 215 tests passed** (Vitest/JSDOM). Frontend production build: `npm run build` → SUCCESS. No real-browser, keyboard, screen-reader, scanner, phone-width or seller walkthrough was done. Layout, focus and responsive claims remain at best `FIXED_NOT_FULLY_VERIFIED`.
 - `SellerWorkflowValidationTest` is committed at HEAD and runs on the MOCK channel only. It is not evidence about production Myntra.
 - The three original audit files are committed under `docs/` for reference and were not modified by Assignments N/N2.
@@ -58,11 +58,11 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Opus / engineering (P0-1..P3-9d) | 30 | 6 | 2 | 8 | 8 | 1 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 30 | 9 | 6 | 10 | 3 | 0 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 31 | 9 | 6 | 9 | 3 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 7 | 11 | 7 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 1 | 8 | 1 | 0 | 0 | 0 |
-| **Total rows** | **123** | **36** | **19** | **33** | **26** | **4** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **36** | **18** | **25** | **25** | **4** | **5** | **0** |
+| **Total rows** | **123** | **37** | **19** | **33** | **25** | **4** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **37** | **18** | **25** | **24** | **4** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -80,8 +80,8 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 |---|---:|---:|---:|---:|---:|---:|
 | P1 (F-01..F-10) | 10 | 7 | 2 | 0 | 0 | 1 |
 | P2 (F-11..F-40) | 30 | 18 | 4 | 4 | 3 | 1 |
-| P3 (F-41..F-58) | 18 | 5 | 3 | 2 | 7 | 1 |
-| **Total** | **58** | **30** | **9** | **6** | **10** | **3** |
+| P3 (F-41..F-58) | 18 | 6 | 3 | 2 | 6 | 1 |
+| **Total** | **58** | **31** | **9** | **6** | **9** | **3** |
 
 ### 2.4 Astra by priority
 
@@ -211,7 +211,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-52 | Stock movements: no duplicate protection and loose number handling | P3 | Inventory | PARTIALLY_FIXED | `@Max(MAX_QUANTITY)` on DTOs; idempotency key for write-off and returns (V17) | `InventoryIntegrityTest` | Manual receipts stay repeatable on purpose (decision recorded in migration comment); fractional `1.9` coercion not addressed or tested |
 | Fable | F-53 | Bulk export CSV is not escaped | P3 | Orders | OPEN | `OrderService.bulkAction` export concatenates raw strings | None | CSV/formula injection remains (same as P3-9c) |
 | Fable | F-54 | Myntra bookkeeping inaccuracies | P3 | Marketplace | OPEN | `MyntraPacketRef.advance` overwrites status unconditionally; `eventTime` still in `idempotencyKey`; `RETRY_SCHEDULED` without scheduler | None | Packet status can regress; duplicate upstream call with explicit `eventTime` |
-| Fable | F-55 | Minor tenant-boundary gaps | P3 | Security | OPEN | `OrderExceptionService.create` does not validate `channelConnectionId`; `removeOrder` records activity for non-members; `dispatch` checks `existsByPackageId` before tenant | None | All three still present |
+| Fable | F-55 | Minor tenant-boundary gaps | P3 | Security | FIXED_AND_VERIFIED | **O1** `OrderExceptionService.create` / `ensureOpenForSource` call `channels.requireOwnedConnection` when `channelConnectionId` is present (null still allowed); order via `orders.get`. **O2** `FulfillmentBatchService.removeOrder` calls `orderService.get` then requires batch membership before delete/activity (404 if absent; no activity on failure). **O3** `FulfillmentService.dispatch` locks package with `findByIdAndTenantIdForUpdate` first; duplicate check is `existsByPackageIdAndTenantId` (unscoped `existsByPackageId` removed). Assignment O. | `TenantIsolationSecurityFlowTest.exceptionChannelOrderBatchRemoveAndDispatchStayTenantScoped` (Testcontainers): same-tenant channel accepted; cross-tenant/unknown channel 404; foreign order 404; null channel ok; cross-tenant/non-member remove 404 with zero activity; same-tenant remove records one `ORDER_REMOVED_FROM_BATCH`; cross-tenant/unknown/already-dispatched foreign dispatch 404 with no extra shipment | Does not invent broader MEMBER role policy (F-56). Other tenant gaps outside these three paths are out of F-55 scope |
 | Fable | F-56 | MEMBER role can perform destructive operations (decision needed) | P3 | Security | PRODUCT_DECISION_REQUIRED | No `@PreAuthorize` on inventory, order, product or warehouse endpoints; `ARCHITECTURE.md` says owner and member share inventory operations | None | Owner must decide the role matrix (same as P2-6) |
 | Fable | F-57 | Tag Loop job lock has no effect; `EXCLUDED` and `FAILED` are unreachable | P3 | Tag Loops | PARTIALLY_FIXED | Job row `SELECT … FOR UPDATE` (`requireJobForUpdate`) | `TagLoopLifecycleIntegrityFlowTest` (concurrent complete) | `TagLoopRow.exclude` and `TagLoopJob.markFailed` still never called; no `@Version` on `TagLoopJob` |
 | Fable | F-58 | A Tag Loop value already reserved is flagged only as a warning at assignment and fails at the last step | P3 | Tag Loops | FIXED_AND_VERIFIED | `assign` rejects reserved values with 409 | `TagLoopLifecycleIntegrityFlowTest` (concurrent assign) | None |
