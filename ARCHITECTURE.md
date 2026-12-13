@@ -88,7 +88,7 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V18__operational_search_indexes.sql` (eighteen migrations). `FlywayMigrationFlowTest` asserts current version **18** on a fresh Testcontainers MySQL 8.4 database.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V19__fulfillment_item_zero_short_pick.sql` (nineteen migrations). `FlywayMigrationFlowTest` asserts current version **19** on a fresh Testcontainers MySQL 8.4 database.
 
 | Table | Contents |
 | --- | --- |
@@ -633,7 +633,7 @@ Documented in [docs/operations.md](docs/operations.md). In short:
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, and order operations on Testcontainers MySQL through **V18**.
+- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity, short-pick release, fulfillment cancel, and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, role authorization, and order operations on Testcontainers MySQL through **V19**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.

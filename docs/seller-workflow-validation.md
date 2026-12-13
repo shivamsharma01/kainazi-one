@@ -5,9 +5,9 @@
 > - **MOCK ≠ production Myntra.** The scenario uses the in-repo `MOCK` marketplace adapter and `MOCK` courier provider. Nothing here proves behaviour against production (or sandbox) Myntra, a real courier, or real labels. `kainazi.marketplace.mock.enabled` is `false` by default and `ProductionSafetyValidator` refuses to start the `prod` profile with it enabled.
 > - The companion register of audit findings and their status is [docs/audit-closure-register.md](audit-closure-register.md).
 
-**Baseline:** HEAD **`764102a`** (Assignment N committed on Assignment M `b3d15d7`). Includes `SellerWorkflowValidationTest`, `PackageReferenceTest`, and fixes to `FulfillmentService`, `OrderService`, `TagLoopWorkbookIO`, `TagLoopWorkflowService`, `MarketplaceSyncService`, and `MarketplaceSyncTx`.
+**Baseline:** committed HEAD **`755b9ca`** (Assignment R on Q `99b37ef` / P `8f9e93a` / N `764102a`). Includes `SellerWorkflowValidationTest`, short-pick residual waves, fulfillment cancel coverage in sibling tests, and OWNER/MEMBER checks. This document does **not** claim seller acceptance or production Myntra/courier proof.
 
-**Suite results (2026-12-13, reconfirmed after commit):** `./mvnw -B test` → 232 tests, 0 failures, BUILD SUCCESS (Flyway **V18** via Testcontainers). `./mvnw -B -DskipTests package` → BUILD SUCCESS. Frontend `npm test` → 53 files / 215 tests passed; `npm run build` → SUCCESS.
+**Suite results:** see Assignment S section in [audit-closure-register.md](audit-closure-register.md) §10.2 (Flyway **V19**). Frontend Vitest remains JSDOM-only (53 files / 215 tests at last S run).
 
 ---
 
@@ -24,7 +24,7 @@
 
 ## 1. Deterministic scenario
 
-The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAndReturnsConsistent` runs one scripted "seller day" against Testcontainers MySQL 8.4 through `MockMvc` (full Spring context, real Flyway migrations V1–V18, real security filter chain). A second method, `ownerOnlyOperationsRejectMemberWhileDailyOperationsStayOpenToMember`, covers the OWNER/MEMBER permission split. Names carry a random 8-character suffix so reruns do not collide.
+The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAndReturnsConsistent` runs one scripted "seller day" against Testcontainers MySQL 8.4 through `MockMvc` (full Spring context, real Flyway migrations V1–V19, real security filter chain). A second method, `ownerOnlyOperationsRejectMemberWhileDailyOperationsStayOpenToMember`, covers the OWNER/MEMBER permission split. Names carry a random 8-character suffix so reruns do not collide.
 
 ### 1.1 Cast and setup
 

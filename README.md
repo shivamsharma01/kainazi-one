@@ -2,13 +2,14 @@
 
 Seller operations application: Spring Boot modular monolith + Angular SPA + MySQL 8.4.
 
-**Current milestone:** product quality & production readiness after Phases 1–6 foundations (see [docs/roadmap.md](docs/roadmap.md)). Audit closure and seller-day automated validation landed in Assignment N (`764102a`); seller acceptance remains pending.
+**Current milestone:** audit reconciliation after Assignments A–R (HEAD `755b9ca`). Short-pick release, fulfillment cancel, OWNER/MEMBER matrix (Q), and seller UX polish for print/search/SLA/Myntra status (R) are in tree. Automated seller-day validation exists; **seller acceptance and production Myntra/courier proof remain pending**. See [docs/audit-closure-register.md](docs/audit-closure-register.md).
 
 ## Docs
 
 | Path | What |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V18**), auth, module APIs, known limits |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V19**), auth, module APIs, known limits |
+| [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |
 | [docs/integrations/myntra-ppmp-v4.md](docs/integrations/myntra-ppmp-v4.md) | Myntra PPMP V4 + Tag Loops contract coverage and gaps |
@@ -50,15 +51,15 @@ npm ci
 npx ng serve
 ```
 
-Register an OWNER at `/register`, then create MEMBER teammates while signed in as OWNER. There are no seeded seller accounts. Password rule: 8–72 characters.
+Register an OWNER at `/register`, then create MEMBER teammates while signed in as OWNER. There are no seeded seller accounts. Password rule: 8–72 UTF-8 bytes (see authorization and identity docs).
 
 Liveness/readiness: `/actuator/health/liveness`, `/actuator/health/readiness`. Outside `local`, set unique `KAINAZI_JWT_SECRET` and `KAINAZI_SECRETS_KEY` (≥32 bytes). Full catalog: [docs/operations.md](docs/operations.md).
 
 ## Tests
 
 ```bash
-cd backend && ./mvnw test          # unit + Testcontainers MySQL through Flyway V18
-cd frontend && npm test            # Vitest via Angular CLI (JSDOM)
+cd backend && ./mvnw test          # unit + Testcontainers MySQL through Flyway V19
+cd frontend && npm test            # Vitest via Angular CLI (JSDOM; not a real browser)
 ```
 
 Docker must be running for backend integration tests.

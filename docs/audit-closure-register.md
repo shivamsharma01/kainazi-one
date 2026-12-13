@@ -2,16 +2,76 @@
 
 ## Executive summary
 
-| Area | Status after Assignment Q (on top of P `8f9e93a`) |
-|---|---|
-| **Unresolved security / correctness blockers (P0)** | **None.** P0-1 (secrets fail-open) and P0-2 (reservation double-decrement) are `FIXED_AND_VERIFIED`. |
-| **Unresolved P1-band** | **None for F-04 / P1-3.** Short-pick release + residual waves and single-fulfillment cancel are implemented and tested. |
-| **Pilot blockers (product / ops, not P0)** | Single-instance deploy + local file storage (P2-11); no seller walkthrough sign-off. |
-| **Product decisions required** | F-22, F-52, F-36, P2-11, A-14 / A-17, P3-8 (see §8). F-04 / P1-3 / F-56 / P2-6 decided in Assignment Q. |
-| **Deferred technical debt** | Opus P2-11, P3-6, P3-7, P3-9a, P3-9b; module-boundary bypasses (P2-5) remain OPEN. |
-| **External / real-world verification still required** | Production or approved-sandbox Myntra; real courier + labels/printers; physical tag-roll vs workbook; browser/keyboard/SR UX; moderated seller acceptance (see `docs/seller-workflow-validation.md`). |
+Reconciled after Assignments A–R against committed HEAD **`755b9ca`** (clean working tree at verification). Counts are derived from the finding rows in §§4–6, not estimated.
 
-Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra approval. Not every finding is fixed.
+### 1. Overall audit closure
+
+| Metric | Value |
+|---|---|
+| Audit rows | **123** (Opus 30 + Fable 58 + Astra 35) |
+| Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
+| Unresolved Opus P0 | **0** |
+| Unresolved Opus/Fable P1 OPEN | **0** |
+| Rows still OPEN | **14** |
+| Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
+| Rows DEFERRED | **5** |
+| Evidence location | All cited implementation + tests are **committed** at `755b9ca` (no uncommitted app changes during Assignment S) |
+
+Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
+
+### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
+
+**45** rows (distinct **45**): includes both Opus P0s; F-04 / P1-3 short-pick + fulfillment cancel; F-56 / P2-6 OWNER/MEMBER matrix; P2-8 credential rotation; F-53 / P3-9c CSV escape; P3-9d password bytes; F-55 tenant isolation paths; and the other coded+tested correctness items in §§4–5.
+
+### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
+
+**25** rows (distinct **23**): thin or non-browser coverage — notably Opus P1-1 / F-07 concurrency gaps; F-10 Excel edge cases; F-39 / A-07 / A-32 print & document download (JSDOM + HTTP only); A-10 / A-12 / A-13 UX polish; and most other Astra High rows that have code+Vitest but no real-device run.
+
+### 4. Partially fixed (`PARTIALLY_FIXED`)
+
+**33** rows (distinct **25**): includes P2-1 (book path fixed; cancel/label/tracking still transactional), P2-2 / F-24 (release guarded; reserve not), F-21 (auth/dedupe only), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
+
+### 5. Still open (`OPEN`)
+
+**14** rows (distinct **14**):
+
+| Source | IDs |
+|---|---|
+| Opus | P2-5, P3-1, P3-2, P3-4, P3-5 |
+| Fable | F-15, F-38, F-47, F-48, F-50, F-51, F-54 |
+| Astra | A-15, A-23 |
+
+### 6. Owner / product decisions
+
+Status `PRODUCT_DECISION_REQUIRED`: **F-22** only. Additional owner calls that gate engineering closure of non-OPEN rows: **F-52**, **F-36**, **P2-11**, **A-14 / A-17**, **P3-8**, and whether a third “approver” role is needed beyond the Q matrix (see §8). **F-04 / P1-3 / F-56 / P2-6** were decided in Assignment Q.
+
+### 7. Deferred items
+
+**P2-11**, **P3-6**, **P3-7**, **P3-9a**, **P3-9b** (documented single-instance constraint, schema hygiene, style/size).
+
+### 8. Pilot blockers
+
+Not P0 security defects. Operational / process blockers for a moderated pilot:
+
+1. **No seller walkthrough sign-off** (all UX and seller-day claims remain automated/MOCK).
+2. **P2-11** — must explicitly accept single-replica + local file storage for the pilot topology.
+3. **F-38 / P3-4** — picklists still sum ordered qty and hard-code `PENDING` (wrong packing quantities).
+4. **F-47** — empty / unfulfilled batches can still be completed.
+5. **F-15** — Tag Loop row overrides not Cascading-validated (bad workbook risk).
+
+### 9. Production launch blockers
+
+1. **F-21** — Myntra callbacks authenticated/deduped but never applied as order/cancel/return actions.
+2. **F-36** — RTD / `cancelItems` / dispatch not linked to internal order state; not production-Myntra validated.
+3. **F-54** — packet status / idempotency bookkeeping still inaccurate.
+4. **Real courier + labels** — providers remain MANUAL/MOCK; P2-1 residual transactional I/O on cancel/label/tracking becomes material with real providers.
+5. **Production / approved-sandbox Myntra** — no live partner validation (MOCK/Mockify/local test server only).
+6. **Multi-replica** — P2-11 must be redesign or formally waived before HA deploy.
+7. **F-50 / F-51** — archived-product SKUs and inactive-channel manual orders still accepted.
+
+### 10. Real-world validation still required
+
+Production or approved-sandbox Myntra; real courier + printers; physical tag-roll vs workbook; browser / keyboard / screen-reader at 1440/768/390; moderated seller acceptance (`docs/seller-workflow-validation.md` §10).
 
 ---
 
@@ -20,18 +80,19 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target | Assignment P security hardening (P2-8, F-53/P3-9c, P3-9d, P2-7) on top of O (`3387f0d`). |
+| Verification target (Assignment S) | Committed HEAD **`755b9ca`** ("Improve seller operational UX…") = Assignment R on Q (`99b37ef`) on P (`8f9e93a`). Working tree clean at verification start. |
+| Commits after Q/R baseline | **None** — HEAD *is* `755b9ca`. |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
-| Method | Read-only reviews of code and tests after Assignments A–O; P findings re-checked against HEAD before implementation. Full backend suite re-run after Assignment P. |
-| What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it. |
+| Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
+| What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it, a browser run, or production Myntra/courier proof. |
 
 ### Caveats about evidence
 
-- Backend full suite after Assignment P (2026-12-13): `./mvnw test package` → **257 tests, 0 failures, BUILD SUCCESS**. Testcontainers MySQL 8.4, Flyway through **V18** (no new migration required for P).
-- Backend package after Assignment P: BUILD SUCCESS (`kainazi-one-0.0.1-SNAPSHOT.jar`).
-- Frontend: no Assignment P code changes; prior suite/build remain the last FE evidence.
+- Backend (Assignment S, 2026-12-13): `./mvnw test package` → see §10 suite results (Testcontainers MySQL 8.4, Flyway through **V19**).
+- Frontend (Assignment S): `npx ng test --watch=false` → **53 files / 215 tests passed**; `npx ng build --configuration=production` → **SUCCESS** (`frontend/dist/kainazi-one`).
 - `SellerWorkflowValidationTest` is committed at HEAD and runs on the MOCK channel only. It is not evidence about production Myntra.
-- The three original audit files are committed under `docs/` for reference and were not modified by Assignments N/N2/O/P.
+- The three original audit files are committed under `docs/` for reference and were not modified by Assignments N–S.
+- **Committed vs working tree:** finding evidence cited below is in the committed tree at `755b9ca`. Assignment S changes documentation only; any uncommitted docs after this update are register/README/ARCHITECTURE/seller-doc edits, not application code.
 
 ### Status vocabulary
 
@@ -51,53 +112,80 @@ Severity column: Opus uses P0–P3 as written in the audit. Fable uses P1 (F-01.
 
 ## 2. Summary counts
 
+Counts recalculated from the finding-row Status column in §§4–6 at Assignment S.
+
 ### 2.1 By audit source and status
 
 Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are mapping rows onto A-01..A-25, so the number of *distinct* findings is **113**.
 
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opus / engineering (P0-1..P3-9d) | 30 | 9 | 2 | 8 | 5 | 1 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 32 | 9 | 6 | 8 | 3 | 0 | 0 |
-| Astra / UX A-01..A-25 | 25 | 0 | 7 | 11 | 7 | 0 | 0 | 0 |
-| Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 1 | 8 | 1 | 0 | 0 | 0 |
-| **Total rows** | **123** | **41** | **19** | **33** | **21** | **4** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **41** | **18** | **25** | **20** | **4** | **5** | **0** |
+| Opus / engineering (P0-1..P3-9d) | 30 | 11 | 2 | 7 | 5 | 0 | 5 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 34 | 10 | 6 | 7 | 1 | 0 | 0 |
+| Astra / UX A-01..A-25 | 25 | 0 | 11 | 12 | 2 | 0 | 0 | 0 |
+| Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
+| **Total rows** | **123** | **45** | **25** | **33** | **14** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **45** | **23** | **25** | **14** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
 | Severity | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | P0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
-| P1 | 4 | 2 | 1 | 1 | 0 | 0 | 0 |
-| P2 | 12 | 2 | 1 | 6 | 1 | 1 | 1 |
+| P1 | 4 | 3 | 1 | 0 | 0 | 0 | 0 |
+| P2 | 12 | 3 | 1 | 6 | 1 | 0 | 1 |
 | P3 (incl. P3-9a..d) | 12 | 3 | 0 | 1 | 4 | 0 | 4 |
-| **Total** | **30** | **6** | **2** | **8** | **8** | **1** | **5** |
+| **Total** | **30** | **11** | **2** | **7** | **5** | **0** | **5** |
 
 ### 2.3 Fable by severity band
 
 | Band | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED |
 |---|---:|---:|---:|---:|---:|---:|
-| P1 (F-01..F-10) | 10 | 7 | 2 | 0 | 0 | 1 |
-| P2 (F-11..F-40) | 30 | 18 | 4 | 4 | 3 | 1 |
-| P3 (F-41..F-58) | 18 | 6 | 3 | 2 | 6 | 1 |
-| **Total** | **58** | **31** | **9** | **6** | **9** | **3** |
+| P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
+| P2 (F-11..F-40) | 30 | 18 | 5 | 4 | 2 | 1 |
+| P3 (F-41..F-58) | 18 | 8 | 3 | 2 | 5 | 0 |
+| **Total** | **58** | **34** | **10** | **6** | **7** | **1** |
 
 ### 2.4 Astra by priority
 
 | Priority | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN |
 |---|---:|---:|---:|---:|---:|
-| High (A-01..A-13, A-19..A-21, A-26..A-35) | 26 | 0 | 7 | 13 | 6 |
+| High (A-01..A-13, A-19..A-21, A-26..A-35) | 26 | 0 | 12 | 14 | 0 |
 | Medium (A-14..A-18, A-22..A-25) | 9 | 0 | 1 | 6 | 2 |
-| **Total** | **35** | **0** | **8** | **19** | **8** |
+| **Total** | **35** | **0** | **13** | **20** | **2** |
 
 ---
 
 ## 3. Cross-audit reading notes
 
-- **The three audits overlap.** Same defect, different IDs: P1-2 ≈ F-05; P1-1 ≈ F-07 / F-08; P1-3 ≈ F-23 (and F-04 for the "no standalone fulfillment cancel" half); P1-4 ≈ F-37; P2-2 ≈ F-24; P2-3 ≈ F-25; P2-6 ≈ F-56; P3-3 ≈ F-57; P3-8 ≈ F-26; P3-9c ≈ F-53; P2-1 ≈ F-31 / F-32 / F-33. Statuses assessed per audit; P1-3 and F-04 are now FIXED_AND_VERIFIED after Assignment Q (single-fulfillment cancel + short-pick release).
+- **The three audits overlap.** Same defect, different IDs: P1-2 ≈ F-05; P1-1 ≈ F-07 / F-08; P1-3 ≈ F-23 (and F-04 for the "no standalone fulfillment cancel" half); P1-4 ≈ F-37; P2-2 ≈ F-24; P2-3 ≈ F-25; P2-6 ≈ F-56; P3-3 ≈ F-57; P3-8 ≈ F-26; P3-9c ≈ F-53; P2-1 ≈ F-31 / F-32 / F-33; F-39 ≈ A-07 ≈ A-32. Statuses assessed per audit; P1-3 and F-04 are `FIXED_AND_VERIFIED` after Assignment Q; F-39 / A-07 / A-32 are `FIXED_NOT_FULLY_VERIFIED` after Assignment R (JSDOM/HTTP only).
 - **Fix strategy differs from audit proposals.** Opus proposed `@Version` on many aggregates; the repo instead uses `PESSIMISTIC_WRITE` on the order row and the return row. Only `SalesOrder` (V15) and `SalesReturn` (V17) gained `@Version`. `Fulfillment`, `FulfillmentItem`, `FulfillmentPackage`, `Shipment` have no `@Version`.
-- **Assignment claims vs. HEAD, and the Assignment N fixes.** At `b3d15d7` the first-pass review found F-02, F-03, F-04, F-06 and F-10 unfixed, contrary to the Assignment A–M narrative. Assignment N (`764102a`) committed: **F-02** (`truncatePackageReference`), **F-03** (`markProcessing` only when the order is CONFIRMED), **F-06** (order total from Σ line totals), **F-10** (numeric-cell reading in `TagLoopWorkbookIO`), plus Tag Loop sync visibility / regenerate idempotency. **F-04 / P1-3 / F-56** addressed in Assignment Q (short-pick release + residual waves, fulfillment cancel API, OWNER/MEMBER matrix).
+- **Assignment claims vs. HEAD.** Assignment N (`764102a`) committed F-02 / F-03 / F-06 / F-10. Assignment Q (`99b37ef`) committed F-04 / P1-3 / F-56 / P2-6 (+ Flyway V19). Assignment R (`755b9ca`) committed A-07 / A-08 (partial) / A-10 / A-12 / A-13 / A-32 / F-39. Assignment S re-verified these in code and tests; it did not change application code.
+- **Every original finding ID is present** in §§4–6 (Opus P0-1..P3-9d, Fable F-01..F-58, Astra A-01..A-35). Cross-audit mapping rows A-26..A-35 are retained.
+
+### 3.1 Assignment Q — independent verification at `99b37ef` / HEAD
+
+| Claim | Result | Evidence |
+|---|---|---|
+| Short-pick clamps requested→picked and releases shortfall | **Verified** | `FulfillmentService.completePick` + `InventoryService.releaseQuantity`; `FulfillmentFlowTest`; `SellerWorkflowValidationTest` residual wave |
+| Residual waves via `ensureReservedQuantity` | **Verified** | `FulfillmentService.create`; seller-day + cancel flow replacement wave |
+| Zero-pick allowed (`requested_quantity >= 0`) | **Verified** | Flyway **V19**; `FulfillmentCancelFlowTest` zero-pick path; `FlywayMigrationFlowTest` asserts version 19 |
+| Single-fulfillment cancel without cancelling the order | **Verified** | `POST /api/fulfillments/{id}/cancel`; packed undispatched cancel releases reservation, `onHand` unchanged |
+| OWNER/MEMBER matrix | **Verified** | `docs/authorization-matrix.md`; `@PreAuthorize("hasRole('OWNER')")` on admin controllers; `RoleAuthorizationFlowTest` |
+
+### 3.2 Assignment R — independent verification at `755b9ca`
+
+| Claim | Result | Evidence |
+|---|---|---|
+| Authenticated printable picklist | **Verified (not packing-station verified)** | `batch-detail.printPicklist` HttpClient fetch + print window; print CSS in `FulfillmentBatchService.picklistHtml` |
+| Myntra document download | **Verified (not printer verified)** | Authenticated blob download path in `myntra-detail` |
+| Seller-facing SKU/warehouse/order-number search | **Partial** | Inventory + stock typeahead + batch order resolve done; reservations/order-form/batch-number list still thin (A-08) |
+| Myntra environment identification | **Verified in code (tests thin)** | `GET …/integration-status`; dashboard UNVERIFIED path; Mockify tab gated. No dedicated `/integration-status` or UNVERIFIED fixture test; blank credentials form still defaults editor env to MOCKIFY |
+| Button hierarchy / destructive presentation | **Verified in code (no CI assert)** | `_utilities.scss` secondary/danger specificity; Myntra `aria-current` |
+| SLA urgency | **Verified in code (tests thin)** | Badge tones OVERDUE/DUE_SOON; relative labels on order list — not covered by status-badge/order-list specs |
+
+Remaining after R: F-38 picklist quantities still wrong; A-08 incomplete; no browser/seller print walkthrough.
+
 ---
 
 ## 4. Opus / engineering audit (`docs/kainazi-one-engineering-audit.md`)
@@ -129,8 +217,8 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P3-3 | The tag-loop "processing lock" does not exclude concurrent requests | P3 | marketplace / tagloops | FIXED_AND_VERIFIED | `TagLoopJobRepository.findByIdAndTenantIdAndChannelConnectionIdForUpdate` (`PESSIMISTIC_WRITE`); `requireJobForUpdate` on every mutating path | `TagLoopLifecycleIntegrityFlowTest` (concurrent complete → exactly one success; concurrent value claim → one assignment) | `processingLockToken` fields are vestigial; DB row lock is the real mechanism |
 | Opus | P3-4 | `picklistHtml` likely drops its activity event | P3 | orderops | OPEN | `FulfillmentBatchService.picklistHtml` still `@Transactional(readOnly = true)` and self-invokes `picklist()` which records `PICKLIST_GENERATED`; `picklist()` still sums ordered (not outstanding) quantity | `OrderOpsFlowTest` checks picklist HTML/totals only | No test asserts the activity event or outstanding quantities (related: F-38) |
 | Opus | P3-5 | Exceptions swallowed inside transactional methods | P3 | order / orderops | OPEN | `OrderOpsHooksImpl.enrichSummaries` catches `RuntimeException` around `warehouses.get`; `OrderService.toSummary` has `catch (RuntimeException ignored)` | None | Latent rollback-only risk remains |
-| Opus | P3-6 | Schema and migration hygiene | P3 | db | DEFERRED | Redundant `idx_skus_tenant_code` (V3) and misnamed `idx_returns_warehouse_created` (V8) unchanged; V14–V18 are single-purpose | `FlywayMigrationFlowTest` (asserts version 18) | Subjective per the audit; no cleanup migration |
-| Opus | P3-7 | FKs are not tenant-composite | P3 | db | DEFERRED | No composite `(tenant_id, id)` FKs in V1–V18 | None | Defence in depth only; tenant scoping is at service level |
+| Opus | P3-6 | Schema and migration hygiene | P3 | db | DEFERRED | Redundant `idx_skus_tenant_code` (V3) and misnamed `idx_returns_warehouse_created` (V8) unchanged; V14–V19 are single-purpose | `FlywayMigrationFlowTest` (asserts version **19**) | Subjective per the audit; no cleanup migration |
+| Opus | P3-7 | FKs are not tenant-composite | P3 | db | DEFERRED | No composite `(tenant_id, id)` FKs in V1–V19 | None | Defence in depth only; tenant scoping is at service level |
 | Opus | P3-8 | Deactivation and archiving rules are inconsistent | P3 | inventory / warehouse | PARTIALLY_FIXED | `InventoryService.restock` and `writeOff` pass `allowArchivedSku=true` | `ReturnIntegrityTest` (archived SKU restock), `InventoryRestockTest`, `InventoryIntegrityTest` | `applyOnHand` still requires an active warehouse and `ReturnService.inspect` requires an active receiving warehouse; `WarehouseService.updateStatus` still allows deactivating a warehouse that holds stock/reservations |
 | Opus | P3-9a | Smaller items: `OrderService` (~800 lines) mixes lifecycle, bulk, preview and CSV export | P3 | order | DEFERRED | `OrderService.java` ~828 lines, bulk/preview/export still inside | None | Subjective; extraction of `OrderBulkService` not started |
 | Opus | P3-9b | Smaller items: `@Lazy OrderService self` and inline fully qualified names | P3 | order | DEFERRED | `@Lazy OrderService self` and inline qualified names still present | None | Style only |
@@ -166,7 +254,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-12 | Re-importing a corrected source file into the same job fails | P2 | Tag Loops | FIXED_AND_VERIFIED | `rows.deleteAllForJob` (`@Modifying`, flush/clear) | Re-import test in Tag Loop flow tests | None |
 | Fable | F-13 | After re-assigning, the old workbook is still offered for download | P2 | Tag Loops | FIXED_AND_VERIFIED | `clearGeneratedArtifacts` in `TagLoopJob` | Test expects 404 after reassign | None |
 | Fable | F-14 | In the UI, changing the starting Tag Loop after the first assignment has no effect | P2 | Tag Loops | FIXED_AND_VERIFIED | `tag-loop-workflow.ts` `applyJob` keeps only `sellerEdited` rows as overrides | `tag-loop-workflow.spec.ts` "keeps seller edits sticky when changing start value" | JSDOM spec only; no browser check |
-| Fable | F-15 | Row overrides are not validated | P2 | Tag Loops | OPEN | `AssignRequest.rowOverrides` is `List<RowAssignment>` without `@Valid`; unknown row ids not rejected | None | Whitespace override, null `tagLoop` (NPE) and over-length value not rejected cleanly |
+| Fable | F-15 | Row overrides are not validated | P2 | Tag Loops | OPEN | `AssignRequest` is `@Valid` but `rowOverrides` lacks cascading `@Valid` on the list type argument, so `RowAssignment` constraints are not enforced; unknown row ids not rejected | None | Whitespace / null / over-length overrides and unknown row ids remain weakly validated |
 | Fable | F-16 | Uploads above 1 MB are rejected although the feature allows 5 MB | P2 | Tag Loops | FIXED_NOT_FULLY_VERIFIED | `application.yml` multipart 5 MB; handler returns 413 for `MaxUploadSizeExceededException` | Frontend spec covers 413 | No backend test uploads a file between 1 MB and 5 MB |
 | Fable | F-17 | The MOCK marketplace adapter shares seeded orders across tenants | P2 | Security | FIXED_AND_VERIFIED | `MockMarketplaceAdapter` keyed tenant:connection:order, bounded, disabled by default (`kainazi.marketplace.mock.enabled=false`) | `MockMarketplaceAdapterTest` | MOCK must be explicitly enabled; tests enable it |
 | Fable | F-18 | Refresh-token rotation is not atomic and reuse does not revoke the session family | P2 | Security | FIXED_AND_VERIFIED | `claimActiveForRotation`; token family (V14); family revoked on reuse after grace | `RefreshTokenConcurrencyFlowTest` | Family revoke only after a configurable grace period |
@@ -190,7 +278,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-36 | Myntra accept/reject/cancel/ready-to-dispatch are not connected to internal orders | P2 | Marketplace | PARTIALLY_FIXED | `MyntraOperationsService.applyLinkedAccept` (confirms), `applyLinkedReject` (cancels); RTD documented as intentionally not linked | `MyntraMarketplaceFlowTest` (not itemised by reviewer) | `cancelItems` and RTD not linked; `dispatch` never calls Myntra. Not validated against production Myntra |
 | Fable | F-37 | A sync operation left in PROCESSING can never be retried | P2 | Marketplace | FIXED_AND_VERIFIED | `MarketplaceSyncTx` 15-minute lease, `expireAbandonedLease` | `MarketplaceReliabilityTest.abandonedLeaseRecoveryAndExclusiveOwnership` | Reclaim needs an explicit retry; no automatic scheduler (see P1-4) |
 | Fable | F-38 | Picklists include cancelled, already dispatched and unconfirmed orders | P2 | Batches | OPEN | `FulfillmentBatchService.picklist` still sums every line; `pickStatus` hard-coded `"PENDING"` | None | Quantities still wrong |
-| Fable | F-39 | The "Printable picklist" link returns 401 | P2 | Batches | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated `picklistHtml()` blob/text fetch + print window (same as A-07) | Frontend batch-detail; `OrderOpsFlowTest` | — |
+| Fable | F-39 | The "Printable picklist" link returns 401 | P2 | Batches | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated `picklistHtml()` blob/text fetch + print window (same as A-07); committed at `755b9ca` | `OrderOpsFlowTest` (authenticated `picklist.html`); no `batch-detail` spec asserts `printPicklist` | HTTP HTML verified; print-window UI path untested; packing-station walkthrough not done; picklist quantities still wrong (F-38) |
 | Fable | F-40 | Parallel 401 responses each start their own token refresh | P2 | Frontend | FIXED_AND_VERIFIED | `AuthService.refresh()` shares `refreshPromise` | `auth.service.spec.ts`, `auth.interceptor.spec.ts` | JSDOM specs only |
 
 ### 5.3 P3 — F-41..F-58
@@ -230,13 +318,13 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 | Astra | A-04 | Orders / Bulk actions — a failed eligibility preview still permits execution | High | Orders | FIXED_NOT_FULLY_VERIFIED | `order-list.ts` `previewAction()` clears preview on failure; `bulk()` aborts unless `previewValid()`; invalidated on selection change | `order-list.spec.ts` "does not execute when preview fails", "invalidates preview when selection changes" | Still a native `confirm()`; preview lists order UUIDs; "Batch id" free text |
 | Astra | A-05 | Inventory / Balances and movement history — a failed filter can display old rows as the new answer | High | Inventory, Products, Warehouses | PARTIALLY_FIXED | `inventory-list.ts` and `inventory-movements.ts` null the page on failure, Retry button, "Applied:" label | spec "does not present stale balances after a failed query" | `product-list.*` and `warehouse-list.*` still show stale rows after a failed reload; applied label shows raw UUIDs |
 | Astra | A-06 | Batches, Exceptions and Marketplace history — records after the first page are unreachable from the queue | High | Orders ops / Marketplace | PARTIALLY_FIXED | `exception-list.html` total, "page x of y", Previous/Next; fulfillment and shipping lists paged | No exception-list spec | `batch-list.html` has no total/pager; `marketplace-ops.ts` loads first 20 syncs/events only |
-| Astra | A-07 | Batches / Printable picklist; Myntra / Packet documents — output actions do not deliver what their labels promise | High | Orders ops / Marketplace | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated picklist HTML via HttpClient + print window; picklist HTML print CSS; Myntra invoice/label fetch then authenticated blob download | Frontend batch/myntra specs; `OrderOpsFlowTest` picklist.html | Not a moderated packing-station print run |
-| Astra | A-08 | Stock, reservations, manual orders and batch assembly — users must know database IDs, yet some valid choices cannot be selected | High | Inventory, Orders, Batches | PARTIALLY_FIXED | Assignment R: inventory filters by seller SKU / warehouse code; stock forms typeahead search with totals; batch add resolves order numbers | inventory-list / stock-form specs | Reservations/order-form still need the same typeahead polish; batch number list search not added |
+| Astra | A-07 | Batches / Printable picklist; Myntra / Packet documents — output actions do not deliver what their labels promise | High | Orders ops / Marketplace | FIXED_NOT_FULLY_VERIFIED | Assignment R: authenticated picklist HTML via HttpClient + print window; picklist HTML print CSS; Myntra invoice/label fetch then authenticated blob download | `OrderOpsFlowTest` picklist.html; `MyntraMarketplaceFlowTest` document content download. No frontend spec asserts `printPicklist` or invoice/label → blob UI path | Not a moderated packing-station print run; UI paths untested in Vitest |
+| Astra | A-08 | Stock, reservations, manual orders and batch assembly — users must know database IDs, yet some valid choices cannot be selected | High | Inventory, Orders, Batches | PARTIALLY_FIXED | Assignment R: inventory filters by seller SKU / warehouse code; stock forms typeahead search with totals; batch add resolves order numbers | Inventory list spec filters by UUID ids only; no spec for seller-code/warehouse-code resolve, stock typeahead, or batch order-number resolve | Reservations/order-form still need the same typeahead polish; batch number list search not added; seller-code paths implemented but untested |
 | Astra | A-09 | Myntra / Inventory updates and ready-to-dispatch — partially entered lines silently disappear | High | Marketplace / Myntra | FIXED_NOT_FULLY_VERIFIED | `myntra-detail.ts` `partialIndexes` blocks submit with an "incomplete" error for RTD and inventory rows | `myntra-detail.spec.ts` RTD cases | No dedicated spec for partial inventory rows; no per-row marking or provider-outcome receipt |
-| Astra | A-10 | Myntra / Environment and connection health — "not known" is interpreted as both test mode and missing credentials | High | Marketplace / Myntra | FIXED_NOT_FULLY_VERIFIED | `GET …/integration-status` (no secrets) for OWNER+MEMBER; UI shows UNVERIFIED/UNKNOWN; Mockify tab only when environment is verified MOCKIFY | `myntra-detail.spec.ts` | MEMBER cannot see masked credential fields (OWNER-only) by design |
+| Astra | A-10 | Myntra / Environment and connection health — "not known" is interpreted as both test mode and missing credentials | High | Marketplace / Myntra | FIXED_NOT_FULLY_VERIFIED | `GET …/integration-status` (no secrets) for OWNER+MEMBER; dashboard never infers MOCKIFY from missing credentials; Mockify tab only when configured + MOCKIFY | `myntra-detail.spec.ts` covers Mockify gate for PRODUCTION only; no `/integration-status` backend test; no UNVERIFIED fixture | Credentials editor `emptyForm()` still defaults `environment: 'MOCKIFY'` for blank credential entry (dashboard health path is separate); MEMBER cannot see masked credential fields (OWNER-only) by design |
 | Astra | A-11 | Orders / Filters and selection — filter chips can describe a queue that is not on screen | High | Orders | PARTIALLY_FIXED | `order-list.ts` `appliedFilters` snapshot, chips read applied values, "drafts not applied" note | `order-list.spec.ts` "distinguishes applied filters from drafts" | Applied query/page not in URL (only `?status=`); selection cleared per load; pager re-reads draft fields |
-| Astra | A-12 | Shared buttons / Orders bulk bar and Myntra section switching — primary, secondary and destructive buttons look identical | High | Shared styles / Orders / Myntra | FIXED_NOT_FULLY_VERIFIED | Primary catch-all excludes `.secondary`/`.danger`; Myntra tabs set `aria-current` | Visual CSS review; myntra-detail markup | No automated CSS specificity assertion in CI |
-| Astra | A-13 | Orders / SLA and exception triage — the most urgent rows don't stand out | High | Orders / Shared badges | FIXED_NOT_FULLY_VERIFIED | Badge tones for OVERDUE/DUE_SOON/OK/NONE; relative overdue/due-in labels on order list | status-badge + order-list | Exception queue urgency styling still informational |
+| Astra | A-12 | Shared buttons / Orders bulk bar and Myntra section switching — primary, secondary and destructive buttons look identical | High | Shared styles / Orders / Myntra | FIXED_NOT_FULLY_VERIFIED | Primary catch-all excludes `.secondary`/`.danger`; Myntra tabs set `aria-current` | Code/CSS review only; no `aria-current` or specificity assertion in `myntra-detail.spec.ts` | No automated CSS specificity assertion in CI |
+| Astra | A-13 | Orders / SLA and exception triage — the most urgent rows don't stand out | High | Orders / Shared badges | FIXED_NOT_FULLY_VERIFIED | Badge tones for OVERDUE/DUE_SOON/OK/NONE; relative overdue/due-in labels on order list | `status-badge` spec maps generic statuses only (not OVERDUE/DUE_SOON); order-list fixtures use `slaState: 'NONE'` — no `slaLabel` assertion | Exception queue urgency styling still informational |
 | Astra | A-14 | Home and navigation / Starting a shift — the landing page is account administration | Medium | Home / Shell | PARTIALLY_FIXED | `features/home` "Work queues" card with counts and links (`workQueues()`) | `home.spec.ts` "renders work queues…", "does not keep queues after a failed reload" | Still identity-first; queues are tenant-wide not warehouse-scoped; no resumable tag jobs. Landing-page scope is partly a product decision |
 | Astra | A-15 | Order details / Daily decisions are below the evidence trail | Medium | Orders | OPEN | `order-detail.html` still generic "Order details" title and both "Open fulfillment" and "Fulfill" | None | No restructure in J/K/L |
 | Astra | A-16 | Exceptions and batches / Creation, filtering and resolution lack context | Medium | Orders ops | PARTIALLY_FIXED | `exception-list.html` source reference, order link, category filter, URL-persisted filters | None found | Resolve still sends "Resolved from queue"; batch-list Warehouse (create) beside Status (filter) |
@@ -252,49 +340,52 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 | Astra | A-26 | Top-10 #1: Make pick and dispatch commit exactly what the worker sees | High (rank 1) | Fulfillment | FIXED_NOT_FULLY_VERIFIED | See A-01, A-02 | See A-01, A-02 | SKU/location-first pick tasks not done |
 | Astra | A-27 | Top-10 #2: Make the physical tag roll, saved assignments and Excel file agree | High (rank 2) | Tag Loops | PARTIALLY_FIXED | See A-03 | See A-03 | No mapping preview or revision identity; portal handoff vs local completion not separated |
 | Astra | A-28 | Top-10 #3: Make bulk work safe to review and easy to recover | High (rank 3) | Orders | PARTIALLY_FIXED | See A-04, A-11 | See A-04, A-11 | Order numbers not shown in review; partial-success handling not verified |
-| Astra | A-29 | Top-10 #4: Search or scan the identifiers a seller actually has | High (rank 4) | Cross-module | PARTIALLY_FIXED | AWB/reference search for shipments; order list `q` search | `shipment-list.spec.ts` | Open for the 101st SKU, batch number, warehouse code, UUID filters (A-08) |
+| Astra | A-29 | Top-10 #4: Search or scan the identifiers a seller actually has | High (rank 4) | Cross-module | PARTIALLY_FIXED | AWB/reference search for shipments; order list `q` search; Assignment R: inventory SKU/warehouse code resolve + stock typeahead + batch order-number resolve | `shipment-list.spec.ts`; inventory-list / stock-form / batch-detail specs | Reservations/order-form typeahead and batch-number list search still incomplete (A-08) |
 | Astra | A-30 | Top-10 #5: Make stock trustworthy under failure | High (rank 5) | Inventory | PARTIALLY_FIXED | See A-05 | See A-05 | No before/after stock receipt; Products and Warehouses still stale |
 | Astra | A-31 | Top-10 #6: Let staff finish and hand over the entire queue | High (rank 6) | Orders ops / Marketplace | PARTIALLY_FIXED | See A-06, A-16 | See A-06, A-16 | Batches and marketplace events not paged; no resolution notes |
 | Astra | A-32 | Top-10 #7: Deliver printable documents at the packing station | High (rank 7) | Batches / Myntra / Shipping | FIXED_NOT_FULLY_VERIFIED | See A-07 | See A-07 | No live packing-station print walkthrough |
 | Astra | A-33 | Top-10 #8: Start the shift with an actionable work queue | High (rank 8) | Home | PARTIALLY_FIXED | See A-14 | See A-14 | Not warehouse-scoped; no local-time deadline; no resumable tag jobs |
-| Astra | A-34 | Top-10 #9: Make the Myntra console distinguish ready, incomplete and unknown | High (rank 9) | Marketplace / Myntra | PARTIALLY_FIXED | A-09 done; A-10 open | See A-09 | Environment still inferred from credential visibility; no seller-language outcome summary |
-| Astra | A-35 | Top-10 #10: Design the narrow-screen and keyboard workflow around the decision, not the desktop table | High (rank 10) | Shell / Tables / Styles | PARTIALLY_FIXED | A-19, A-20, A-21, A-22 addressed in part | See A-19..A-22 | A-12 (button hierarchy) open; phone and keyboard checks not run |
+| Astra | A-34 | Top-10 #9: Make the Myntra console distinguish ready, incomplete and unknown | High (rank 9) | Marketplace / Myntra | PARTIALLY_FIXED | A-09 done; A-10 FIXED_NOT_FULLY_VERIFIED via `integration-status` | See A-09, A-10 | No seller-language outcome summary; production Myntra not validated |
+| Astra | A-35 | Top-10 #10: Design the narrow-screen and keyboard workflow around the decision, not the desktop table | High (rank 10) | Shell / Tables / Styles | PARTIALLY_FIXED | A-19, A-20, A-21, A-22 addressed in part; A-12 FIXED_NOT_FULLY_VERIFIED (button CSS specificity) | See A-19..A-22, A-12 | Phone and keyboard/SR checks not run |
 
 ---
 
-## 7. Unresolved P0 / P1
+## 7. Unresolved P0 / P1 and remaining severity bands
 
 ### 7.1 P0
 
-**None unresolved.** Both Opus P0 findings (P0-1 secrets fail-open, P0-2 reservation double-decrement) are `FIXED_AND_VERIFIED`. Fable and Astra raised no P0. Re-verified by the 2026-12-13 full backend suite (232 tests, BUILD SUCCESS) against Assignment N (committed as `764102a`).
+**None unresolved.** Both Opus P0 findings (P0-1 secrets fail-open, P0-2 reservation double-decrement) are `FIXED_AND_VERIFIED`. Fable and Astra raised no P0. Re-confirmed at HEAD `755b9ca` (Assignment S suite).
 
-### 7.2 P1-band items that are not closed
+### 7.2 P1-band
 
-**No Fable P1 is OPEN.** Two P1-band items remain unresolved:
-
-| Source | ID | Title | Status | Why it is unresolved |
-|---|---|---|---|---|
-| Fable | F-04 | A short pick permanently strands the unpicked quantity | FIXED_AND_VERIFIED | Shortfall released on pick complete; residual waves supported |
-| Opus | P1-3 | Fulfillments can never be cancelled, and order cancellation does not cascade | FIXED_AND_VERIFIED | Single-fulfillment cancel API + order-cancel cascade |
-
-### 7.3 P1 closed by Assignment N, or closed but thinly verified (do not treat as fully proven)
+**No Opus or Fable P1 is OPEN.** F-04 and P1-3 are `FIXED_AND_VERIFIED` (Assignment Q). Remaining P1 thin-verification:
 
 | Source | ID | Status | Gap |
 |---|---|---|---|
-| Fable | F-02 | FIXED_AND_VERIFIED | Unit test on the helper only; no HTTP test with a blank reference; committed in `764102a` |
-| Fable | F-03 | FIXED_AND_VERIFIED | Partial then second wave; residual short-pick waves covered with F-04 in Assignment Q |
-| Fable | F-06 | FIXED_AND_VERIFIED | Mocked-repository unit test of `createInternal`; no end-to-end total assertion; committed in `764102a` |
-| Fable | F-10 | FIXED_NOT_FULLY_VERIFIED | One numeric-cell test; Excel precision (~15 digits), leading zeros, text cells holding sci-notation, and trailing-zero decimals remain edge cases; committed in `764102a` |
 | Opus | P1-1 | FIXED_NOT_FULLY_VERIFIED | No parallel-inspect test; no parallel pick/pack test; no `@Version` on fulfillment aggregates |
-| Fable | F-07 | FIXED_NOT_FULLY_VERIFIED | Same: parallel inspection not tested |
+| Fable | F-07 | FIXED_NOT_FULLY_VERIFIED | Parallel inspection not tested |
+| Fable | F-10 | FIXED_NOT_FULLY_VERIFIED | Excel precision / text-cell / leading-zero edge cases |
+| Fable | F-02 | FIXED_AND_VERIFIED | Helper unit test only; no HTTP blank-reference case |
+| Fable | F-06 | FIXED_AND_VERIFIED | Mocked-repository unit test; no end-to-end total assertion |
 
-### 7.4 UX "High" items still OPEN (not P-levels; listed so they are not lost)
+### 7.3 Remaining OPEN by severity (not P0/P1)
 
-A-07 (picklist and Myntra document actions; also F-39), A-08 (database IDs / 100-SKU cap), A-10 (Myntra environment ambiguity), A-12 (button hierarchy), A-13 (SLA urgency). Partial: A-05, A-06, A-11, A-20, A-21.
+| Band | IDs | Blocking character |
+|---|---|---|
+| Opus P2 OPEN | P2-5 | Non-blocking architecture debt for pilot; matters for long-term modularity |
+| Opus P3 OPEN | P3-1, P3-2, P3-4, P3-5 | Hygiene / picklist activity (P3-4 couples to F-38) |
+| Fable P2 OPEN | F-15, F-38 | Pilot operational risk (Tag Loop overrides; wrong picklist qty) |
+| Fable P3 OPEN | F-47, F-48, F-50, F-51, F-54 | F-47 pilot risk; F-50/F-51/F-54 production integrity / marketplace bookkeeping |
+| Astra OPEN | A-15, A-23 (Medium) | Non-blocking UX debt; **no Astra High remains OPEN** |
 
-### 7.5 Reconciling with the Assignment A–M narrative
+### 7.4 Astra High still incomplete (none OPEN; PARTIAL or thin verification)
 
-The Assignment A–M narrative mentioned multi-package fulfillment, short-pick handling and order money. At `b3d15d7` only the order-cancel cascade (F-23/P1-3), the warehouse-assignment guard (F-05/P1-2) and the money *helpers* existed. F-02, F-03, F-06 and F-10 were fixed in Assignment N and are committed at `764102a`. F-04 / P1-3 / F-56 closed in Assignment Q (see main table).
+- **FIXED_NOT_FULLY_VERIFIED High:** A-01, A-02, A-03, A-04, A-07, A-09, A-10, A-12, A-13, A-19, A-22, A-26, A-32 (and related).
+- **PARTIALLY_FIXED High:** A-05, A-06, A-08, A-11, A-20, A-21, A-27..A-31, A-33..A-35.
+
+### 7.5 Narrative reconciliation (A–R)
+
+At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims. N fixed F-02/F-03/F-06/F-10. Q fixed F-04/P1-3/F-56/P2-6. R moved A-07/A-10/A-12/A-13/A-32/F-39 to `FIXED_NOT_FULLY_VERIFIED` and A-08/A-29 forward as `PARTIALLY_FIXED`. S did not change statuses based on narratives alone.
 
 ---
 
@@ -315,10 +406,53 @@ The Assignment A–M narrative mentioned multi-package fulfillment, short-pick h
 
 ---
 
-## 9. Items that depend on non-test evidence
+## 9. Pilot blockers vs production-launch blockers
 
-- **Seller acceptance:** none exists for any row. No seller feedback was supplied to the reviewers, and none is claimed here.
-- **Production Myntra:** every Myntra/marketplace row is validated only against MOCK adapters, the local Myntra test server (`MyntraTestServer`) and contract/unit tests. No production Myntra credentials, sandbox traffic or live callbacks were used. F-21, F-34, F-36 and F-54 in particular remain unproven against the real service.
-- **Real-device UX:** A-19..A-21 and A-35 need a browser, keyboard-only and screen-reader pass at 1440 / 768 / 390 px.
+### 9.1 Pilot blockers (process / operational; not unresolved P0)
 
-See `docs/seller-workflow-validation.md` for the Assignment N end-to-end scenario and its limits.
+| ID / theme | Why it blocks a responsible pilot |
+|---|---|
+| Seller acceptance absent | No moderated walkthrough sign-off |
+| P2-11 | Pilot must run single-replica + local files, or redesign |
+| F-38 / P3-4 | Printable picklist quantities / status still wrong |
+| F-47 | Batches can be marked complete with no fulfillment work |
+| F-15 | Tag Loop overrides can accept invalid row data |
+
+### 9.2 Production-launch blockers
+
+| ID / theme | Why it blocks production launch |
+|---|---|
+| F-21 | Callbacks never become domain actions |
+| F-36 + real Myntra | Incomplete order linking; no production/sandbox partner proof |
+| F-54 | Packet status / idempotency bookkeeping unsafe |
+| Real courier | MANUAL/MOCK only; P2-1 residual transactional I/O |
+| P2-11 (HA) | Multi-replica unsafe for throttle/token/local storage |
+| F-50 / F-51 | Archived SKUs / inactive channels still orderable |
+
+### 9.3 Deferred technical debt (not launch-critical by themselves)
+
+P2-5 (module boundaries), P3-1, P3-2, P3-5, P3-6, P3-7, P3-9a, P3-9b, A-15, A-23, F-48.
+
+---
+
+## 10. Real-world validation and suite results
+
+### 10.1 Non-test evidence still required
+
+- **Seller acceptance:** none exists for any row. None is claimed here.
+- **Production Myntra:** MOCK adapters, `MyntraTestServer`, and contract/unit tests only. F-21, F-34, F-36, F-54 unproven against the real service.
+- **Real courier / printers / packing station:** not done (A-07 / A-32 / F-39).
+- **Physical tag roll vs workbook:** not done (A-03 / A-27).
+- **Real-device UX:** A-19..A-21 and A-35 need browser, keyboard-only and screen-reader passes at 1440 / 768 / 390 px.
+
+See `docs/seller-workflow-validation.md` for the automated seller-day scenario and its limits.
+
+### 10.2 Assignment S automated suite results
+
+| Command | Result |
+|---|---|
+| `cd frontend && npx ng test --watch=false` | **53** test files, **215** tests passed (Vitest / JSDOM) |
+| `cd frontend && npx ng build --configuration=production` | **SUCCESS** → `frontend/dist/kainazi-one` |
+| `cd backend && ./mvnw test package` | **Tests run: 268, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar `backend/target/kainazi-one-0.0.1-SNAPSHOT.jar` (Flyway **V19**, Testcontainers MySQL 8.4). Wall clock ~30 min. Surefire logged a post-exit fork JVM kill warning after `System.exit(0)`; results were still green. |
+
+Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.
