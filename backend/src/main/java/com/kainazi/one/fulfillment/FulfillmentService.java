@@ -113,6 +113,7 @@ public class FulfillmentService {
 
         List<FulfillmentItem> createdItems = new ArrayList<>();
         List<PickTask> createdTasks = new ArrayList<>();
+        Map<String, Integer> newDemandBySkuWh = new HashMap<>();
         for (FulfillmentDtos.CreateFulfillmentItemRequest line : requested) {
             OrderDtos.OrderItemResponse orderItem = orderItems.get(line.orderItemId());
             if (orderItem == null) {
@@ -145,6 +146,27 @@ public class FulfillmentService {
                     item.getSkuId(),
                     item.getRequestedQuantity(),
                     now));
+            String key = skuWarehouseKey(item.getSkuId(), item.getWarehouseId());
+            newDemandBySkuWh.merge(key, line.quantity(), Integer::sum);
+        }
+
+        String orderRef = orders.reservationReference(order.id());
+        List<Map.Entry<String, Integer>> reservationOrder = newDemandBySkuWh.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .toList();
+        for (Map.Entry<String, Integer> entry : reservationOrder) {
+            FulfillmentItem sample = createdItems.stream()
+                    .filter(i -> skuWarehouseKey(i.getSkuId(), i.getWarehouseId()).equals(entry.getKey()))
+                    .findFirst()
+                    .orElseThrow();
+            int held = heldUndispickedForOrderSkuWarehouse(tenantId, order.id(), sample.getSkuId(), sample.getWarehouseId());
+            int required = held + entry.getValue();
+            inventory.ensureReservedQuantity(
+                    sample.getSkuId(),
+                    sample.getWarehouseId(),
+                    orderRef,
+                    required,
+                    "Fulfillment reservation for " + order.internalOrderNumber());
         }
 
         Fulfillment fulfillment = new Fulfillment(
@@ -220,7 +242,17 @@ public class FulfillmentService {
         } catch (IllegalArgumentException ex) {
             throw new ApiException(400, ex.getMessage());
         }
+        // Short-pick (F-04): release unpicked qty from the order reservation and free outstanding for a later wave.
+        int shortfall = item.clampRequestedToPicked(now);
         items.save(item);
+        if (shortfall > 0) {
+            inventory.releaseQuantity(
+                    item.getSkuId(),
+                    item.getWarehouseId(),
+                    orders.reservationReference(fulfillment.getOrderId()),
+                    shortfall,
+                    "Short pick release for pick task " + task.getId());
+        }
 
         List<PickTask> allTasks =
                 pickTasks.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), TenantContext.tenantId());
@@ -232,6 +264,58 @@ public class FulfillmentService {
             transition(fulfillment, FulfillmentStatus.PICKING, "Picking in progress", now);
         }
         return toPickTask(task);
+    }
+
+    /**
+     * Cancels one fulfillment without cancelling the sales order. Releases undispicked reservation held
+     * by this fulfillment so later waves can re-reserve available stock. Does not change on-hand stock
+     * (no physical restock movement); available rises only because reserved quantity falls.
+     */
+    @Transactional
+    public FulfillmentDtos.FulfillmentResponse cancel(UUID fulfillmentId, FulfillmentDtos.CancelRequest request) {
+        Fulfillment fulfillment = requireFulfillment(fulfillmentId);
+        if (fulfillment.getStatus() == FulfillmentStatus.CANCELLED) {
+            return toDetail(fulfillment);
+        }
+        if (fulfillment.getStatus() == FulfillmentStatus.DISPATCHED) {
+            throw new ApiException(409, "Dispatched fulfillments cannot be cancelled");
+        }
+        UUID tenantId = TenantContext.tenantId();
+        List<FulfillmentItem> fulfillmentItems =
+                items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, tenantId);
+        if (fulfillmentItems.stream().anyMatch(item -> item.getDispatchedQuantity() > 0)) {
+            throw new ApiException(409, "Fulfillment has dispatched quantity and cannot be cancelled");
+        }
+
+        Instant now = Instant.now();
+        String orderRef = orders.reservationReference(fulfillment.getOrderId());
+        List<FulfillmentItem> releaseOrder = fulfillmentItems.stream()
+                .sorted(java.util.Comparator.comparing(FulfillmentItem::getSkuId)
+                        .thenComparing(FulfillmentItem::getWarehouseId))
+                .toList();
+        for (FulfillmentItem item : releaseOrder) {
+            int toRelease = item.undispickedRequested();
+            if (toRelease > 0) {
+                inventory.releaseQuantity(
+                        item.getSkuId(),
+                        item.getWarehouseId(),
+                        orderRef,
+                        toRelease,
+                        "Fulfillment cancelled");
+            }
+        }
+
+        String reason = request == null || request.reason() == null || request.reason().isBlank()
+                ? "Fulfillment cancelled"
+                : request.reason().trim();
+        transition(fulfillment, FulfillmentStatus.CANCELLED, reason, now);
+
+        OrderDtos.OrderResponse order = orders.get(fulfillment.getOrderId());
+        int ordered = order.items().stream().mapToInt(OrderDtos.OrderItemResponse::quantity).sum();
+        int dispatched = items.sumDispatchedForOrder(tenantId, order.id());
+        orders.syncFulfillmentProgress(order.id(), ordered, dispatched);
+
+        return toDetail(fulfillment);
     }
 
     @Transactional
@@ -560,6 +644,26 @@ public class FulfillmentService {
                     pkgItem.getQuantity()));
         }
         return lines;
+    }
+
+    private int heldUndispickedForOrderSkuWarehouse(UUID tenantId, UUID orderId, UUID skuId, UUID warehouseId) {
+        int held = 0;
+        for (Fulfillment existing : fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(tenantId, orderId)) {
+            if (existing.getStatus() == FulfillmentStatus.CANCELLED) {
+                continue;
+            }
+            for (FulfillmentItem existingItem :
+                    items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(existing.getId(), tenantId)) {
+                if (existingItem.getSkuId().equals(skuId) && existingItem.getWarehouseId().equals(warehouseId)) {
+                    held += existingItem.undispickedRequested();
+                }
+            }
+        }
+        return held;
+    }
+
+    private static String skuWarehouseKey(UUID skuId, UUID warehouseId) {
+        return skuId + ":" + warehouseId;
     }
 
     private Fulfillment requireFulfillment(UUID id) {

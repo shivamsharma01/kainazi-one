@@ -119,6 +119,32 @@ public class InventoryReservation {
         this.updatedAt = updatedAt;
     }
 
+    /** Releases part of an active reservation; marks RELEASED when remaining quantity hits zero. */
+    public void releaseQuantity(int quantityToRelease, Instant updatedAt) {
+        if (status != ReservationStatus.ACTIVE) {
+            throw new IllegalArgumentException("Only active reservations can be released");
+        }
+        if (quantityToRelease < 1 || quantityToRelease > quantity) {
+            throw new IllegalArgumentException("Release quantity exceeds outstanding reservation");
+        }
+        this.quantity = quantity - quantityToRelease;
+        if (this.quantity == 0) {
+            this.status = ReservationStatus.RELEASED;
+        }
+        this.updatedAt = updatedAt;
+    }
+
+    public void increaseQuantity(int quantityToAdd, Instant updatedAt) {
+        if (status != ReservationStatus.ACTIVE) {
+            throw new IllegalArgumentException("Only active reservations can be increased");
+        }
+        if (quantityToAdd < 1) {
+            throw new IllegalArgumentException("Increase quantity must be at least 1");
+        }
+        this.quantity = quantity + quantityToAdd;
+        this.updatedAt = updatedAt;
+    }
+
     public void consume(int quantityToConsume, Instant updatedAt) {
         if (status != ReservationStatus.ACTIVE) {
             throw new IllegalArgumentException("Only active reservations can be consumed");

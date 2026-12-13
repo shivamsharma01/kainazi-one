@@ -147,7 +147,7 @@ Hibernate validates the schema. It does not create tables.
 - Failed logins are throttled per normalized-email hash (`kainazi.auth.login-max-failures` within `login-failure-window`) with a bounded in-memory map. This is a **single-instance** interim control—each app node tracks its own counters.
 - The API does not accept a client tenant header. Queries use the tenant id from the access token.
 - An `OWNER` can create a `MEMBER` in the same tenant. A member who calls that endpoint receives 403.
-- **Role matrix (current behaviour, not a recommended policy):** OWNER-only writes are limited to selected controllers (user create, channel connection admin, marketplace/Myntra credentials, courier config writes). Most inventory, warehouse, product, order, fulfillment, return, and shipping operational endpoints are open to any authenticated tenant user (`OWNER` or `MEMBER`). MEMBER destructive scope is an open product decision (F-56 / P2-6). Automated evidence and the capability table: [docs/seller-workflow-validation.md](docs/seller-workflow-validation.md) §4.
+- **Role matrix (Assignment Q / F-56 / P2-6):** OWNER-only for channel/courier/marketplace credential admin, member invite/deactivate, and tenant deactivate. OWNER and MEMBER share catalog, warehouse, inventory, orders, fulfillment (including cancel), shipping against configured couriers, returns/RTO, order-ops, and Tag Loop operational paths. Authoritative endpoint matrix: [docs/authorization-matrix.md](docs/authorization-matrix.md). Automated evidence: `RoleAuthorizationFlowTest`, `SellerWorkflowValidationTest.ownerOnlyOperationsRejectMember…`, `AccountLifecycleFlowTest`.
 - A user in another tenant is not readable. The API returns 404.
 - Passwords are hashed with BCrypt and must be 8 to 72 characters.
 - Public routes: register, login, refresh, logout, actuator health, and `/error`. Other routes require a valid access token.
@@ -428,6 +428,7 @@ Pick/pack/dispatch reject cancelled orders and cancelled fulfillments (HTTP 409)
 | GET | `/api/fulfillments/{id}/pick-tasks` |
 | POST | `/api/pick-tasks/{id}/pick` |
 | POST | `/api/pick-tasks/{id}/complete` |
+| POST | `/api/fulfillments/{id}/cancel` |
 | POST/GET | `/api/fulfillments/{id}/packages` |
 | POST | `/api/packages/{id}/items` |
 | PUT | `/api/packages/{id}` |
@@ -435,11 +436,27 @@ Pick/pack/dispatch reject cancelled orders and cancelled fulfillments (HTTP 409)
 | POST | `/api/packages/{id}/dispatch` |
 | GET | `/api/shipments`, `/api/shipments/{id}` |
 
+### Short pick and multi-wave reservations (F-04)
+
+- On pick-task **complete**, any shortfall (`requested − picked`) is released from the **order-owned** reservation (`referenceId = orderId`) and the fulfillment line’s `requestedQuantity` is clamped to picked so outstanding quantity frees for a later wave.
+- Picked quantity stays reserved until dispatch consumes it through the existing inventory path.
+- A later fulfillment wave calls `InventoryService.ensureReservedQuantity` for held undispicked + new demand; insufficient stock returns 409 without mutating the prior wave.
+- Release happens only on persisted pick completion (not on opening or editing a pick task). Repeated complete is rejected by pick-task status.
+
+### Individual fulfillment cancellation (P1-3)
+
+- `POST /api/fulfillments/{id}/cancel` cancels one fulfillment when status is CREATED/PICKING/PICKED/PACKING/PACKED and no line has `dispatchedQuantity > 0`. DISPATCHED → 409. Repeated cancel is idempotent.
+- Releases only that fulfillment’s undispicked requested quantity from the order reservation; does **not** cancel the sales order.
+- Order status is resynced from persisted dispatched totals (`syncFulfillmentProgress`). With zero dispatched and no active wave, the order remains `PROCESSING` (still fulfillable). Partial dispatch elsewhere keeps `PARTIALLY_FULFILLED`.
+
 ### Known limitations
 
 - Dispatch creates the shipment only; courier booking is a separate shipping step.
 - Consolidated picklists for warehouse batches live in `orderops` (Phase 6), not as a separate WMS pick-wave engine.
-- **Short pick (F-04 — product decision required):** short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations. Outstanding quantity for a new fulfillment wave still counts *requested* (not picked) quantity, so a short-picked remainder cannot start another fulfillment until the order is cancelled (or policy changes). Second fulfillment waves *are* allowed for true outstanding quantity after a partial wave (F-03). There is still no single-fulfillment cancel API (P1-3). See [docs/audit-closure-register.md](docs/audit-closure-register.md).
+- Cancelling a fulfillment does not revert order status to `CONFIRMED` (no `PROCESSING → CONFIRMED` transition); replacement waves proceed from `PROCESSING` / `PARTIALLY_FULFILLED`.
+- Cancelling a packed, undispatched fulfillment releases its remaining reservation only; `onHand` is unchanged (reservation release ≠ physical return to sellable shelf stock).
+- A zero-quantity short pick clamps `requestedQuantity` to 0 (allowed since Flyway V19) and releases the full line reservation; packing is rejected until a new wave picks stock.
+- Reservations remain order-scoped (not fulfillment-scoped); ownership of reserved qty is derived from undispicked requested on non-cancelled fulfillments.
 
 ## Marketplace integration foundation
 

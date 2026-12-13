@@ -118,7 +118,7 @@ export class FulfillmentDetailPage implements OnInit {
     if (task && quantity < task.requestedQuantity) {
       if (
         !confirm(
-          `Short pick: record ${quantity} of ${task.requestedQuantity}? Unpicked reserved stock stays reserved.`,
+          `Short pick: record ${quantity} of ${task.requestedQuantity}? Unpicked quantity is released for a later wave.`,
         )
       ) {
         return;
@@ -151,7 +151,7 @@ export class FulfillmentDetailPage implements OnInit {
     if (quantity < task.requestedQuantity) {
       if (
         !confirm(
-          `Complete short pick with ${quantity} of ${task.requestedQuantity}? Unpicked reserved stock stays reserved.`,
+          `Complete short pick with ${quantity} of ${task.requestedQuantity}? Unpicked quantity is released for a later wave.`,
         )
       ) {
         return;

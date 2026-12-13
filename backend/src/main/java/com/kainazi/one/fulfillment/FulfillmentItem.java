@@ -130,6 +130,27 @@ public class FulfillmentItem {
         this.updatedAt = updatedAt;
     }
 
+    /**
+     * After a short pick, clamp requested down to picked so outstanding quantity is freed for a later
+     * fulfillment wave. Idempotent when already clamped.
+     */
+    public int clampRequestedToPicked(Instant updatedAt) {
+        if (pickedQuantity > requestedQuantity) {
+            throw new IllegalArgumentException("Picked quantity exceeds requested quantity");
+        }
+        int released = requestedQuantity - pickedQuantity;
+        if (released > 0) {
+            this.requestedQuantity = pickedQuantity;
+            this.updatedAt = updatedAt;
+        }
+        return released;
+    }
+
+    /** Quantity still held against the order reservation for this line (undispicked requested). */
+    public int undispickedRequested() {
+        return Math.max(0, requestedQuantity - dispatchedQuantity);
+    }
+
     public void addPackedQuantity(int delta, Instant updatedAt) {
         int next = packedQuantity + delta;
         if (delta < 1 || next > pickedQuantity) {

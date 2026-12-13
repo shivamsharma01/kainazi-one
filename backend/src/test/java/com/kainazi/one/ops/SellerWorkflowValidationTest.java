@@ -249,31 +249,39 @@ class SellerWorkflowValidationTest {
         addPackageItem(memberToken, box3, jeansFfItem, 1);
         packAndDispatch(memberToken, box3);
         assertBalance(owner.token(), teeM, whNorth, 17, 1);
-        assertBalance(owner.token(), jeans32, whSouth, 11, 2);
+        // Short-pick released this order's unpicked jean; orderThree still holds 1 reserved on the same SKU.
+        assertBalance(owner.token(), jeans32, whSouth, 11, 1);
 
         mockMvc.perform(get("/api/fulfillments/" + fulfillment1).header("Authorization", "Bearer " + owner.token()))
                 .andExpect(jsonPath("$.shipments", hasSize(3)))
                 .andExpect(jsonPath("$.packages", hasSize(3)));
-        // Short quantity cannot be fulfilled again; seller must cancel the remainder.
-        mockMvc.perform(post("/api/orders/" + importedOrder + "/fulfillments")
+        // F-04: residual wave for the short-picked jean.
+        MvcResult ffResidual = mockMvc.perform(post("/api/orders/" + importedOrder + "/fulfillments")
                         .header("Authorization", "Bearer " + memberToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isConflict());
-        assertInventoryIntegrity(owner.tenantId());
-
-        cancel(owner.token(), importedOrder, "Short pick: one pair of jeans not found");
-        assertBalance(owner.token(), jeans32, whSouth, 11, 1);
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andReturn();
+        String residualBody = ffResidual.getResponse().getContentAsString();
+        String residualFf = JsonPath.read(residualBody, "$.id");
+        pick(memberToken, JsonPath.read(residualBody, "$.pickTasks[0].id"), 1, "COMPLETED");
+        String residualItem = JsonPath.read(residualBody, "$.items[0].id");
+        String residualBox = createPackage(memberToken, residualFf, "BOX-JEANS-RESID-" + suffix);
+        addPackageItem(memberToken, residualBox, residualItem, 1);
+        packAndDispatch(memberToken, residualBox);
         mockMvc.perform(get("/api/orders/" + importedOrder).header("Authorization", "Bearer " + owner.token()))
-                .andExpect(jsonPath("$.status").value("CANCELLED"))
-                .andExpect(jsonPath("$.reservations", hasSize(0)));
+                .andExpect(jsonPath("$.status").value("FULFILLED"));
+        // orderThree still reserves 1 jean until D3.
+        assertBalance(owner.token(), jeans32, whSouth, 10, 1);
+        assertInventoryIntegrity(owner.tenantId());
 
         // ---- D2/D3. Remaining orders: full pick, single package each (North and South) ----
         String shipment2 = fulfillFully(memberToken, orderTwo, "BOX-ORDER2-" + suffix);
         assertBalance(owner.token(), teeL, whNorth, 13, 0);
         assertBalance(owner.token(), teeM, whNorth, 16, 0);
         String shipment3 = fulfillFully(memberToken, orderThree, "BOX-ORDER3-" + suffix);
-        assertBalance(owner.token(), jeans32, whSouth, 10, 0);
+        assertBalance(owner.token(), jeans32, whSouth, 9, 0);
         assertBalance(owner.token(), teeM, whSouth, 3, 0);
         mockMvc.perform(get("/api/orders/" + orderTwo).header("Authorization", "Bearer " + owner.token()))
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
@@ -508,7 +516,8 @@ class SellerWorkflowValidationTest {
                                 """.formatted(jeansRtoItem, teeRtoItem)))
                 .andExpect(status().isOk());
         returnStep(owner.token(), rtoId, "complete");
-        assertBalance(owner.token(), jeans32, whSouth, 11, 0);
+        // Imported order dispatched both jeans (short-pick + residual); orderThree RTO restocks 1 → 10.
+        assertBalance(owner.token(), jeans32, whSouth, 10, 0);
         assertBalance(owner.token(), teeM, whSouth, 4, 0);
         mockMvc.perform(get("/api/inventory/movements?movementType=RTO_RESTOCK")
                         .header("Authorization", "Bearer " + owner.token()))
@@ -519,10 +528,11 @@ class SellerWorkflowValidationTest {
 
         // ---- Final reconciliation ----
         assertInventoryIntegrity(owner.tenantId());
+        // bigOrder + holdOrder cancelled; imported + orderTwo + orderThree fulfilled (incl. residual wave).
         mockMvc.perform(get("/api/orders?status=CANCELLED").header("Authorization", "Bearer " + owner.token()))
-                .andExpect(jsonPath("$.totalItems").value(3));
-        mockMvc.perform(get("/api/orders?status=FULFILLED").header("Authorization", "Bearer " + owner.token()))
                 .andExpect(jsonPath("$.totalItems").value(2));
+        mockMvc.perform(get("/api/orders?status=FULFILLED").header("Authorization", "Bearer " + owner.token()))
+                .andExpect(jsonPath("$.totalItems").value(3));
         mockMvc.perform(get("/api/returns").header("Authorization", "Bearer " + owner.token()))
                 .andExpect(jsonPath("$.totalItems").value(2));
         mockMvc.perform(get("/api/order-ops/work-queues").header("Authorization", "Bearer " + owner.token()))
@@ -633,11 +643,26 @@ class SellerWorkflowValidationTest {
                                 {"email":"x-%s@seller.test","displayName":"X","password":"password1"}
                                 """.formatted(suffix)))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/tenants/current/deactivate")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isForbidden());
+        MvcResult peer = mockMvc.perform(post("/api/users")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"peer-%s@seller.test","displayName":"Peer","password":"password1"}
+                                """.formatted(suffix)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String peerId = JsonPath.read(peer.getResponse().getContentAsString(), "$.userId");
+        mockMvc.perform(patch("/api/users/" + peerId + "/deactivate")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isForbidden());
 
         // Same endpoints work for OWNER (guards the 403s above against a broken fixture).
         String courier = createCourier(owner.token(), "Owner Mock", "TEST", "{\"apiKey\":\"o\"}");
 
-        // MEMBER day-to-day: read config, catalog, stock, orders, marketplace sync.
+        // MEMBER day-to-day: read config, catalog, stock, orders, fulfill, exceptions, marketplace sync.
         mockMvc.perform(get("/api/channels/" + channel).header("Authorization", "Bearer " + memberToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/courier-configurations/" + courier).header("Authorization", "Bearer " + memberToken))
@@ -645,9 +670,52 @@ class SellerWorkflowValidationTest {
         String product = createProduct(memberToken, "Member Product");
         String sku = createSku(memberToken, product, "ROLE-SKU-" + suffix);
         String warehouse = createWarehouse(memberToken, "Role WH", "R-" + suffix);
-        receive(memberToken, sku, warehouse, 5);
-        String order = createOrder(memberToken, channel, new Line(sku, warehouse, 1, "10.00"));
+        receive(memberToken, sku, warehouse, 8);
+        mockMvc.perform(post("/api/inventory/adjust")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"skuId":"%s","warehouseId":"%s","quantity":1,"direction":"ADJUSTMENT_IN","reason":"cycle count"}
+                                """.formatted(sku, warehouse)))
+                .andExpect(status().isCreated());
+        String order = createOrder(memberToken, channel, new Line(sku, warehouse, 2, "10.00"));
         confirm(memberToken, order, 1);
+        mockMvc.perform(post("/api/orders/" + order + "/cancel")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Member cancel ok\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        String fulfillOrder = createOrder(memberToken, channel, new Line(sku, warehouse, 1, "10.00"));
+        confirm(memberToken, fulfillOrder, 1);
+        MvcResult ff = mockMvc.perform(post("/api/orders/" + fulfillOrder + "/fulfillments")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String pickTaskId = JsonPath.read(ff.getResponse().getContentAsString(), "$.pickTasks[0].id");
+        String ffItemId = JsonPath.read(ff.getResponse().getContentAsString(), "$.items[0].id");
+        String ffId = JsonPath.read(ff.getResponse().getContentAsString(), "$.id");
+        pick(memberToken, pickTaskId, 1, "COMPLETED");
+        String box = createPackage(memberToken, ffId, "ROLE-BOX-" + suffix);
+        addPackageItem(memberToken, box, ffItemId, 1);
+        packAndDispatch(memberToken, box);
+        MvcResult exception = mockMvc.perform(post("/api/order-ops/exceptions")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"orderId":"%s","exceptionType":"FULFILLMENT_FAILED","description":"role check"}
+                                """.formatted(fulfillOrder)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String exceptionId = JsonPath.read(exception.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(post("/api/order-ops/exceptions/" + exceptionId + "/resolve")
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"resolved by member\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"));
         mockMvc.perform(post("/api/marketplace/connections/" + channel + "/inventory/push")
                         .header("Authorization", "Bearer " + memberToken)
                         .contentType(MediaType.APPLICATION_JSON)

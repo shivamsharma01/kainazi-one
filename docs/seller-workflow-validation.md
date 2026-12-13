@@ -46,7 +46,7 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 | **A Setup** | Authenticate healthy channel; create warehouses/SKUs/mappings; MEMBER receives opening stock | Balances match opening stock; channel `HEALTHY` |
 | **B Intake** | Seed multi-line channel order Tee-M×3 North + Jeans×2 South; re-import; unmapped SKU seed | Order `NEW`, 0 reservations; re-import same id; unmapped → 422 and no extra CHANNEL order |
 | **C Confirm / hold** | Confirm imported + two manual multi-warehouse orders; second confirm 409; oversized confirm 409 with no reservation; hold on confirmed 409; hold→reopen→confirm→cancel on a NEW order | Reservations match balances; cancel releases; integrity SQL clean |
-| **D Fulfill** | Create fulfillment on imported order; full-pick Tee-M; **short-pick** Jeans 1 of 2; over-pack rejected; **3 packages** dispatched; second fulfillment 409 (F-04); cancel remainder to release short-pick stock; fully fulfill the other two orders | Short task `SHORT`; order becomes `PARTIALLY_FULFILLED` then `CANCELLED`; other orders `FULFILLED`; integrity clean |
+| **D Fulfill** | Create fulfillment on imported order; full-pick Tee-M; **short-pick** Jeans 1 of 2; over-pack rejected; **3 packages** dispatched; **residual wave** picks/dispatches the released jean; fully fulfill the other two orders | Short task `SHORT`; shortfall released from reservation; order `PARTIALLY_FULFILLED` then `FULFILLED` after residual; other orders `FULFILLED`; integrity clean |
 | **E Shipping** | Book with `failBook` courier → 502 + OPEN `FULFILLMENT_FAILED`; rebook healthy courier; resolve exception; label; track to `DELIVERED` | `bookingStatus` FAILED then BOOKED; exception RESOLVED |
 | **F Sync** | Inventory + fulfillment push on healthy channel; inventory push on failing channel | SUCCEEDED vs 502 with sync `RETRY_SCHEDULED` and OPEN `MARKETPLACE_SYNC_FAILED` |
 | **G Returns** | RTO on delivered shipment 409; customer return (restock + DAMAGED) via South hub; RTO on in-transit shipment, duplicate RTO 409, partial restock, complete | Movements `CUSTOMER_RETURN` / `RTO_RESTOCK`; balances updated; integrity clean |
@@ -55,7 +55,7 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 ### 1.3 Gaps and intentional omissions
 
 - **Tag Loop** workbook lifecycle is **not** in this scenario; see `TagLoopLifecycleIntegrityFlowTest`, `TagLoopFlowTest`, `TagLoopWorkbookIOTest` (F-10).
-- **F-03** second fulfillment for *outstanding* quantity is covered by `FulfillmentFlowTest.allowsSecondFulfillmentForOutstandingQuantityAfterPartialWave`, not this scenario (this scenario asserts a short-picked remainder cannot start a new fulfillment — F-04).
+- **F-03 / F-04** second waves for outstanding and short-picked residual quantity are covered here and in `FulfillmentFlowTest` (including residual stock-unavailable 409).
 - **F-02** blank package reference is covered only by `PackageReferenceTest` (packages here use explicit refs).
 - **F-06** order totals are not asserted here; see `OrderServiceTest` / `OrderMoneyTest` (seller-day lines use zero discount/tax).
 
@@ -69,13 +69,14 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 | Idempotent intake | Re-import returns the same order id; unmapped SKU creates no order |
 | Confirm / reserve | Multi-order confirm reserves correctly; double confirm and oversize confirm are 409 |
 | Hold | Hold after confirm rejected; hold → reopen → confirm → cancel releases stock |
-| Short pick (F-04) | Remainder cannot be re-fulfilled; cancel releases remaining ACTIVE reservations |
+| Short pick (F-04) | Shortfall released on pick complete; residual wave can reserve available stock and finish the order |
+| Fulfillment cancel (P1-3) | Covered by `FulfillmentCancelFlowTest` (not this seller-day script); cancel does not cancel the sales order |
 | Multi-package | Three packages / shipments on one fulfillment; over-pack quantity rejected |
 | Shipping failure | Failed book persists FAILED + exception; rebook + resolve succeeds |
 | Sync failure | Healthy push SUCCEEDED; failing push leaves `RETRY_SCHEDULED` + OPEN exception |
 | Returns / RTO | Delivered RTO rejected; customer return restock+damaged; in-transit RTO + duplicate 409 |
 | Integrity | Read-only SQL: no negative/over-reserved balances; reserved = ACTIVE sum; on-hand/reserved match movement ledger (checkpoints throughout) |
-| Permissions | Second test: MEMBER 403 on channel/marketplace credentials/courier/user create; MEMBER still can stock/orders/push |
+| Permissions | Second test + `RoleAuthorizationFlowTest`: MEMBER 403 on channel/credentials/courier/users/tenant deactivate; MEMBER can stock adjust, cancel orders, pick/pack/dispatch, resolve exceptions; matrix in `docs/authorization-matrix.md` |
 
 ---
 
@@ -146,22 +147,22 @@ Still OPEN: A-07 (also F-39), A-08, A-10, A-12, A-13, A-15, A-23.
 | Finding | Defect | Fix | Test | Honest status |
 |---|---|---|---|---|
 | **F-02** | Blank package reference crashed | `truncatePackageReference` | `PackageReferenceTest` | FIXED_AND_VERIFIED (unit) |
-| **F-03** | Second fulfillment always 409 via `markProcessing` | Call `markProcessing` only when CONFIRMED | `FulfillmentFlowTest.allowsSecondFulfillment…` | FIXED_AND_VERIFIED; short-pick remainder still blocked (F-04) |
+| **F-03** | Second fulfillment always 409 via `markProcessing` | Call `markProcessing` only when CONFIRMED | `FulfillmentFlowTest.allowsSecondFulfillment…` | FIXED_AND_VERIFIED |
 | **F-06** | Order total ignored line discount/tax | Σ line totals into `orderTotal` | `OrderServiceTest`, `OrderMoneyTest` | FIXED_AND_VERIFIED (unit) |
 | **F-10** | Numeric Pack Log IDs → scientific notation | `TagLoopWorkbookIO.cellString` via BigDecimal plain ints | `TagLoopWorkbookIOTest` | FIXED_NOT_FULLY_VERIFIED |
 | *(N)* | Tag Loop generate 500 "Missing sync attempt row" | `MarketplaceSyncTx.requireAttemptVisible` | `TagLoopFlowTest`, `TagLoopLifecycleIntegrityFlowTest` | Covered by Tag Loop flows |
 | *(N)* | Regenerate after reassign 409 | Idempotency includes `job.updatedAt` | Same Tag Loop flows | Allows regenerate; F-13 still clears stale workbook |
 
-Not fixed: **F-04** (`PRODUCT_DECISION_REQUIRED`); **P1-3** (`PARTIALLY_FIXED`).
+Assignment Q: **F-04**, **P1-3**, **F-56/P2-6** closed via short-pick release + residual waves, `POST /api/fulfillments/{id}/cancel`, and documented OWNER/MEMBER matrix (`docs/authorization-matrix.md`).
 
 ---
 
 ## 8. Findings that bound what this scenario can claim
 
 - **Unresolved P0:** none.
-- **Unresolved P1-band:** F-04 (`PRODUCT_DECISION_REQUIRED`); Opus P1-3 (`PARTIALLY_FIXED`).
-- **Fable P1s:** none OPEN. F-02/F-03/F-06 `FIXED_AND_VERIFIED`; F-10 `FIXED_NOT_FULLY_VERIFIED`.
-- **Product decisions:** F-22, F-56/P2-6, F-04 (and confirm F-03 second-wave intent).
+- **P1-band for this workflow:** F-04 / P1-3 addressed in Assignment Q (automated).
+- **Fable P1s:** none OPEN. F-02/F-03/F-04/F-06 `FIXED_AND_VERIFIED`; F-10 `FIXED_NOT_FULLY_VERIFIED`.
+- **Remaining product decisions:** F-22 and others unrelated to this assignment (see audit register §8).
 
 ---
 
@@ -198,7 +199,8 @@ A green run proves the automated assertions on that machine. It does not prove s
 | Import / seed marketplace order; confirm | Import idempotent; confirm reserves stock; not auto-confirmed on import | | | | | Pending |
 | Hold / reopen / invalid transitions | Illegal transitions rejected clearly | | | | | Pending |
 | Create fulfillment; pick including short pick | Displayed qty matches persisted; short pick recorded | | | | | Pending |
-| Short-pick remainder (F-04) | Current product: remainder stays reserved until order cancel | | | | | Pending |
+| Short-pick remainder (F-04) | Shortfall released; residual wave may fulfill remaining qty when stock available | | | | | Pending |
+| Cancel individual fulfillment (P1-3) | Cancels wave only; order stays active; reservation released once | | | | | Pending |
 | Pack multiple parcels; dispatch | Staff can identify parcel; over-pack rejected | | | | | Pending |
 | Book shipment; recover from booking failure | Failure visible in exceptions; retry does not duplicate success | | | | | Pending |
 | Generate / download label | Label obtainable for booked shipment | | | | | Pending |

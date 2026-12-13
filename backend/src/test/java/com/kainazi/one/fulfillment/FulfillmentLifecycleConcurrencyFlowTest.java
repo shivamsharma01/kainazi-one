@@ -230,6 +230,78 @@ class FulfillmentLifecycleConcurrencyFlowTest {
                 .andExpect(jsonPath("$.items[0].reservedQuantity").value(2));
     }
 
+    @Test
+    void concurrentCancelAndDispatchSerializeWithoutDoubleRelease() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF Race " + suffix, "ff-race-" + suffix + "@ff.test");
+        String channel = createChannel(seller.token(), "Ch " + suffix);
+        String product = createProduct(seller.token(), "Tee");
+        String sku = createSku(seller.token(), product, "FFR-SKU-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "WH", "FFR-" + suffix);
+        receive(seller.token(), sku, warehouse, 10);
+
+        String orderId = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 2);
+        MvcResult ff = mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ffId = JsonPath.read(ff.getResponse().getContentAsString(), "$.id");
+        String pickId = JsonPath.read(ff.getResponse().getContentAsString(), "$.pickTasks[0].id");
+        String itemId = JsonPath.read(ff.getResponse().getContentAsString(), "$.items[0].id");
+        mockMvc.perform(post("/api/pick-tasks/" + pickId + "/pick")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":2}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/pick-tasks/" + pickId + "/complete")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk());
+        MvcResult pkg = mockMvc.perform(post("/api/fulfillments/" + ffId + "/packages")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"packageReference\":\"BOX-R\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String pkgId = JsonPath.read(pkg.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(post("/api/packages/" + pkgId + "/items")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fulfillmentItemId\":\"%s\",\"quantity\":2}".formatted(itemId)))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/packages/" + pkgId + "/pack")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk());
+
+        UUID fulfillmentUuid = UUID.fromString(ffId);
+        UUID packageUuid = UUID.fromString(pkgId);
+        List<Integer> raced = runBarrier(
+                2,
+                List.of(
+                        () -> withTenant(
+                                seller,
+                                () -> fulfillments.cancel(
+                                        fulfillmentUuid, new FulfillmentDtos.CancelRequest("race cancel"))),
+                        () -> withTenant(
+                                seller,
+                                () -> fulfillments.dispatch(
+                                        packageUuid, new FulfillmentDtos.DispatchRequest("Carrier", "RACE")))));
+        assertEquals(1, raced.stream().filter(s -> s == 200).count());
+        assertTrue(raced.stream().anyMatch(s -> s == 409));
+
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(0));
+        // Exactly one of cancel or dispatch wins; stock either stays on-hand (cancel) or drops by 2 (dispatch).
+        MvcResult balance = mockMvc.perform(get("/api/inventory/balances?skuId=" + sku + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        int onHand = JsonPath.read(balance.getResponse().getContentAsString(), "$.items[0].onHandQuantity");
+        assertTrue(onHand == 10 || onHand == 8, "onHand was " + onHand);
+    }
+
     private List<Integer> runBarrier(int threads, Runnable action) throws Exception {
         List<Runnable> actions = new ArrayList<>();
         for (int i = 0; i < threads; i++) {

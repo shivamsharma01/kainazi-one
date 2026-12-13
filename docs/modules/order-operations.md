@@ -43,7 +43,9 @@ Rules:
 - Do not mark Ready to Ship before successful RTD.
 - Do not mark Shipped merely because a user clicked a button.
 - Partial line processing is allowed via fulfillment quantities and `PARTIALLY_FULFILLED`.
-- Cancellation stays consistent with order transitions and Myntra seller-cancel eligibility when outbound cancel is used.
+- **Short pick (F-04):** completing a pick with qty &lt; requested releases the shortfall from the order reservation and clamps the fulfillment line so a residual wave can request the remainder (subject to available stock via `ensureReservedQuantity`).
+- **Fulfillment cancel (P1-3):** `POST /api/fulfillments/{id}/cancel` cancels one non-dispatched fulfillment and releases its undispicked reservation without cancelling the sales order. Order status is derived from persisted dispatched totals.
+- Order cancellation stays consistent with order transitions and Myntra seller-cancel eligibility when outbound cancel is used. See also [authorization-matrix.md](../authorization-matrix.md).
 
 ## SLA
 

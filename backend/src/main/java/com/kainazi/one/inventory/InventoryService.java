@@ -212,6 +212,149 @@ public class InventoryService {
                 .toList();
     }
 
+    /**
+     * Releases a portion of an order-owned ACTIVE reservation back to available stock.
+     * Used for short-pick shortfall and fulfillment cancellation of undispicked quantity.
+     */
+    @Transactional
+    public InventoryDtos.ReservationResponse releaseQuantity(
+            UUID skuId, UUID warehouseId, String referenceId, int quantity, String reason) {
+        ProductDtos.SkuResponse sku = products.getSku(skuId);
+        WarehouseDtos.WarehouseResponse warehouse = warehouses.get(warehouseId);
+        String ref = requireText(referenceId, "Reservation reference is required");
+        int releaseQty = requirePositive(quantity);
+        return releaseQuantityLocked(
+                TenantContext.tenantId(), sku.id(), warehouse.id(), ref, releaseQty, blankToNull(reason));
+    }
+
+    /**
+     * Ensures an ACTIVE reservation for {@code referenceId} covers at least {@code requiredQuantity}.
+     * Increases the existing reservation or creates one when absent. Fails with 409 when stock is insufficient.
+     */
+    @Transactional
+    public InventoryDtos.ReservationResponse ensureReservedQuantity(
+            UUID skuId, UUID warehouseId, String referenceId, int requiredQuantity, String reason) {
+        ProductDtos.SkuResponse sku = products.requireActiveSku(skuId);
+        WarehouseDtos.WarehouseResponse warehouse = warehouses.requireActiveWarehouse(warehouseId);
+        String ref = requireText(referenceId, "Reservation reference is required");
+        int required = requirePositive(requiredQuantity);
+        UUID tenantId = TenantContext.tenantId();
+
+        InventoryBalance balance = lockOrCreateBalance(tenantId, sku.id(), warehouse.id());
+        InventoryReservation reservation = reservations
+                .findActiveForUpdate(tenantId, sku.id(), warehouse.id(), ref, ReservationStatus.ACTIVE)
+                .orElse(null);
+
+        Instant now = Instant.now();
+        int reservedBefore = balance.getReservedQuantity();
+        int onHandBefore = balance.getOnHandQuantity();
+
+        if (reservation == null) {
+            if (balance.getAvailableQuantity() < required) {
+                throw new ApiException(409, "Insufficient available stock for reservation");
+            }
+            try {
+                balance.applyReservedDelta(required, now);
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(409, ex.getMessage());
+            }
+            balances.save(balance);
+            reservation = reservations.save(new InventoryReservation(
+                    UUID.randomUUID(),
+                    tenantId,
+                    sku.id(),
+                    warehouse.id(),
+                    balance.getId(),
+                    ref,
+                    required,
+                    ReservationStatus.ACTIVE,
+                    now,
+                    now));
+            recordMovement(
+                    balance,
+                    InventoryMovementType.RESERVATION,
+                    required,
+                    onHandBefore,
+                    balance.getOnHandQuantity(),
+                    reservedBefore,
+                    balance.getReservedQuantity(),
+                    blankToNull(reason),
+                    ref);
+            return toReservation(reservation);
+        }
+
+        int current = reservation.getQuantity();
+        if (current >= required) {
+            return toReservation(reservation);
+        }
+        int delta = required - current;
+        if (balance.getAvailableQuantity() < delta) {
+            throw new ApiException(409, "Insufficient available stock for reservation");
+        }
+        try {
+            balance.applyReservedDelta(delta, now);
+            reservation.increaseQuantity(delta, now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        balances.save(balance);
+        reservations.save(reservation);
+        recordMovement(
+                balance,
+                InventoryMovementType.RESERVATION,
+                delta,
+                onHandBefore,
+                balance.getOnHandQuantity(),
+                reservedBefore,
+                balance.getReservedQuantity(),
+                blankToNull(reason),
+                ref);
+        return toReservation(reservation);
+    }
+
+    private InventoryDtos.ReservationResponse releaseQuantityLocked(
+            UUID tenantId,
+            UUID skuId,
+            UUID warehouseId,
+            String referenceId,
+            int releaseQty,
+            String reason) {
+        InventoryBalance balance = balances
+                .findForUpdate(tenantId, skuId, warehouseId)
+                .orElseThrow(() -> new ApiException(404, "Inventory balance not found"));
+        InventoryReservation reservation = reservations
+                .findActiveForUpdate(tenantId, skuId, warehouseId, referenceId, ReservationStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(409, "Active reservation is no longer available"));
+
+        Instant now = Instant.now();
+        int reservedBefore = balance.getReservedQuantity();
+        int onHandBefore = balance.getOnHandQuantity();
+        if (releaseQty > reservation.getQuantity() || releaseQty > balance.getReservedQuantity()) {
+            throw new ApiException(409, "Cannot release more than the outstanding reserved quantity");
+        }
+        try {
+            balance.applyReservedDelta(-releaseQty, now);
+            reservation.releaseQuantity(releaseQty, now);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(409, ex.getMessage());
+        }
+        balances.save(balance);
+        reservations.save(reservation);
+
+        recordMovement(
+                balance,
+                InventoryMovementType.RESERVATION_RELEASE,
+                releaseQty,
+                onHandBefore,
+                balance.getOnHandQuantity(),
+                reservedBefore,
+                balance.getReservedQuantity(),
+                reason,
+                reservation.getReferenceId());
+
+        return toReservation(reservation);
+    }
+
     @Transactional(readOnly = true)
     public List<InventoryDtos.ReservationResponse> listActiveReservationsForReference(String referenceId) {
         String ref = requireText(referenceId, "Reservation reference is required");

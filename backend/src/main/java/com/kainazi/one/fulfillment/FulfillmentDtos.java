@@ -47,6 +47,9 @@ public final class FulfillmentDtos {
             @Size(max = 120) String carrierName, @Size(max = 120) String trackingNumber) {
     }
 
+    public record CancelRequest(@Size(max = 500) String reason) {
+    }
+
     public record FulfillmentItemResponse(
             UUID id,
             UUID orderItemId,

@@ -67,6 +67,12 @@ public class FulfillmentController {
         return fulfillmentService.completePick(id);
     }
 
+    @PostMapping("/api/fulfillments/{id}/cancel")
+    public FulfillmentDtos.FulfillmentResponse cancel(
+            @PathVariable UUID id, @RequestBody(required = false) @Valid FulfillmentDtos.CancelRequest request) {
+        return fulfillmentService.cancel(id, request == null ? new FulfillmentDtos.CancelRequest(null) : request);
+    }
+
     @PostMapping("/api/fulfillments/{id}/packages")
     @ResponseStatus(HttpStatus.CREATED)
     public FulfillmentDtos.PackageResponse createPackage(

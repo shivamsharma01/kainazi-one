@@ -81,9 +81,16 @@ class FulfillmentFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SHORT"));
 
+        // F-04: shortfall released from reservation; outstanding freed for a later wave.
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(10))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(3))
+                .andExpect(jsonPath("$.items[0].availableQuantity").value(7));
+
         mockMvc.perform(get("/api/fulfillments/" + fulfillmentId).header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.status").value("PICKED"))
-                .andExpect(jsonPath("$.items[0].pickedQuantity").value(3));
+                .andExpect(jsonPath("$.items[0].pickedQuantity").value(3))
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(3));
 
         MvcResult pkg = mockMvc.perform(post("/api/fulfillments/" + fulfillmentId + "/packages")
                         .header("Authorization", "Bearer " + seller.token())
@@ -123,8 +130,8 @@ class FulfillmentFlowTest {
 
         mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.items[0].onHandQuantity").value(8))
-                .andExpect(jsonPath("$.items[0].reservedQuantity").value(2))
-                .andExpect(jsonPath("$.items[0].availableQuantity").value(6));
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(1))
+                .andExpect(jsonPath("$.items[0].availableQuantity").value(7));
 
         mockMvc.perform(get("/api/orders/" + orderId).header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.status").value("PARTIALLY_FULFILLED"));
@@ -155,19 +162,59 @@ class FulfillmentFlowTest {
 
         mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.items[0].onHandQuantity").value(7))
-                .andExpect(jsonPath("$.items[0].reservedQuantity").value(1));
-
-        mockMvc.perform(post("/api/orders/" + orderId + "/cancel")
-                        .header("Authorization", "Bearer " + seller.token())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"Stop remainder\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
-
-        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
-                .andExpect(jsonPath("$.items[0].onHandQuantity").value(7))
                 .andExpect(jsonPath("$.items[0].reservedQuantity").value(0))
                 .andExpect(jsonPath("$.items[0].availableQuantity").value(7));
+
+        // Residual wave for the short-picked unit.
+        MvcResult ff2 = mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(1))
+                .andReturn();
+        String fulfillment2 = JsonPath.read(ff2.getResponse().getContentAsString(), "$.id");
+        String pick2 = JsonPath.read(ff2.getResponse().getContentAsString(), "$.pickTasks[0].id");
+        String item2 = JsonPath.read(ff2.getResponse().getContentAsString(), "$.items[0].id");
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(1));
+
+        mockMvc.perform(post("/api/pick-tasks/" + pick2 + "/pick")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":1}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/pick-tasks/" + pick2 + "/complete")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        MvcResult pkg3 = mockMvc.perform(post("/api/fulfillments/" + fulfillment2 + "/packages")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"packageReference\":\"BOX-3\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String package3 = JsonPath.read(pkg3.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(post("/api/packages/" + package3 + "/items")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fulfillmentItemId\":\"%s\",\"quantity\":1}".formatted(item2)))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/packages/" + package3 + "/pack")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/packages/" + package3 + "/dispatch")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/orders/" + orderId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("FULFILLED"));
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(6))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(0))
+                .andExpect(jsonPath("$.items[0].availableQuantity").value(6));
 
         mockMvc.perform(get("/api/fulfillments/" + fulfillmentId).header("Authorization", "Bearer " + other.token()))
                 .andExpect(status().isNotFound());
@@ -269,6 +316,71 @@ class FulfillmentFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void residualWaveAfterShortPickRejectsWhenAvailableStockIsGone() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF Short Stock " + suffix, "owner-ffss-" + suffix + "@ff.test");
+        String channel = createChannel(seller.token(), "Myntra SS");
+        String product = createProduct(seller.token(), "Tee");
+        String sku = createSku(seller.token(), product, "FFSS-SKU");
+        String warehouse = createWarehouse(seller.token(), "Delhi", "DEL-FFSS");
+        receive(seller.token(), sku, warehouse, 5);
+        String orderId = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 5);
+
+        MvcResult ff = mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String fulfillmentId = JsonPath.read(ff.getResponse().getContentAsString(), "$.id");
+        String pickTaskId = JsonPath.read(ff.getResponse().getContentAsString(), "$.pickTasks[0].id");
+        String itemId = JsonPath.read(ff.getResponse().getContentAsString(), "$.items[0].id");
+
+        mockMvc.perform(post("/api/pick-tasks/" + pickTaskId + "/pick")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":3}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/pick-tasks/" + pickTaskId + "/complete")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SHORT"));
+        // Shortfall of 2 released → available 2; consume available into another order so residual cannot reserve.
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(3))
+                .andExpect(jsonPath("$.items[0].availableQuantity").value(2));
+
+        String blocker = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 2);
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].availableQuantity").value(0));
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/fulfillments/" + fulfillmentId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("PICKED"))
+                .andExpect(jsonPath("$.items[0].requestedQuantity").value(3));
+        mockMvc.perform(get("/api/orders/" + blocker).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        // Original short-picked units remain packable.
+        MvcResult pkg = mockMvc.perform(post("/api/fulfillments/" + fulfillmentId + "/packages")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"packageReference\":\"BOX-SS\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String packageId = JsonPath.read(pkg.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(post("/api/packages/" + packageId + "/items")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fulfillmentItemId\":\"%s\",\"quantity\":3}".formatted(itemId)))
+                .andExpect(status().isCreated());
     }
 
     private String createAndConfirmOrder(String token, String channel, String sku, String warehouse, int qty)

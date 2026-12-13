@@ -9,7 +9,7 @@
   } @else if (detail(); as current) {
     <app-page-header
       [title]="current.fulfillmentNumber"
-      description="Short picks keep unpicked reservations active until cancel or later release."
+      description="Short picks release unpicked quantity so a later fulfillment wave can use available stock."
     >
       <app-status-badge [value]="current.status" />
       <a class="btn secondary" routerLink="/fulfillment">Back to fulfillment</a>
