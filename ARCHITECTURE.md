@@ -51,15 +51,15 @@ Base package: `com.kainazi.one`.
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
-| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`; Tag Loops workbook automation in `marketplace.myntra.tagloops`. |
-| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, consolidated picklists, exceptions, activity timeline. Reuses `order` / `fulfillment` / `inventory`. |
+| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`; Tag Loops workbook automation in `marketplace.myntra.tagloops`. **Known boundary violations:** direct use of inventory/channel repositories and shipping `CredentialCipher` / `LabelStorage` (Opus P2-5). |
+| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, consolidated picklists, exceptions, activity timeline. Intended to call owning services; **known boundary violations** still exist (direct use of `order` / `fulfillment` repositories — Opus P2-5). |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
 | `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
 | `fulfillment` | Pick, pack, and dispatch workflows for confirmed orders. Consumes reservations and deducts on-hand stock through `InventoryService.consumeReservation`. |
 | `returns` | Customer returns and RTO: receiving, inspection, disposition, and restock through `InventoryService.restock`. |
-| `shipping` | Courier provider abstraction, tenant courier configs, shipment booking/labels/tracking on the existing `shipments` table. |
+| `shipping` | Courier provider abstraction, tenant courier configs, shipment booking/labels/tracking on the existing `shipments` table. **Known boundary violation:** uses `fulfillment.ShipmentRepository` directly (Opus P2-5). Providers today: MANUAL and MOCK only. |
 
 Entities are the persistence model. There is no second domain model beside them.
 
@@ -88,7 +88,7 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V15__order_optimistic_lock.sql`.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V18__operational_search_indexes.sql` (eighteen migrations). `FlywayMigrationFlowTest` asserts current version **18** on a fresh Testcontainers MySQL 8.4 database.
 
 | Table | Contents |
 | --- | --- |
@@ -147,6 +147,7 @@ Hibernate validates the schema. It does not create tables.
 - Failed logins are throttled per normalized-email hash (`kainazi.auth.login-max-failures` within `login-failure-window`) with a bounded in-memory map. This is a **single-instance** interim control—each app node tracks its own counters.
 - The API does not accept a client tenant header. Queries use the tenant id from the access token.
 - An `OWNER` can create a `MEMBER` in the same tenant. A member who calls that endpoint receives 403.
+- **Role matrix (current behaviour, not a recommended policy):** OWNER-only writes are limited to selected controllers (user create, channel connection admin, marketplace/Myntra credentials, courier config writes). Most inventory, warehouse, product, order, fulfillment, return, and shipping operational endpoints are open to any authenticated tenant user (`OWNER` or `MEMBER`). MEMBER destructive scope is an open product decision (F-56 / P2-6). Automated evidence and the capability table: [docs/seller-workflow-validation.md](docs/seller-workflow-validation.md) §4.
 - A user in another tenant is not readable. The API returns 404.
 - Passwords are hashed with BCrypt and must be 8 to 72 characters.
 - Public routes: register, login, refresh, logout, actuator health, and `/error`. Other routes require a valid access token.
@@ -438,7 +439,7 @@ Pick/pack/dispatch reject cancelled orders and cancelled fulfillments (HTTP 409)
 
 - Dispatch creates the shipment only; courier booking is a separate shipping step.
 - Consolidated picklists for warehouse batches live in `orderops` (Phase 6), not as a separate WMS pick-wave engine.
-- Short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations.
+- **Short pick (F-04 — product decision required):** short-picked quantities remain reserved until order cancel releases remaining ACTIVE reservations. Outstanding quantity for a new fulfillment wave still counts *requested* (not picked) quantity, so a short-picked remainder cannot start another fulfillment until the order is cancelled (or policy changes). Second fulfillment waves *are* allowed for true outstanding quantity after a partial wave (F-03). There is still no single-fulfillment cancel API (P1-3). See [docs/audit-closure-register.md](docs/audit-closure-register.md).
 
 ## Marketplace integration foundation
 
@@ -495,8 +496,8 @@ The `shipping` package extends the existing `shipments` row created on package d
 - Shipments are still created only on dispatch (`booking_status=NOT_BOOKED`). Booking is optional and provider-driven.
 - Logistics `status` and `booking_status` are separate so a failed provider call cannot claim a shipment was booked.
 - Credential JSON is AES-GCM encrypted with `kainazi.secrets.encryption-key` / `KAINAZI_SECRETS_KEY`. Responses expose only `credentialsConfigured`.
-- Label bytes use `LabelStorage` (local directory `kainazi.shipping.storage-dir`). Clients never receive filesystem paths.
-- Providers today: `MANUAL` and `MOCK`. Real couriers can implement `CourierProvider` without changing fulfillment.
+- Label bytes use `LabelStorage` (local directory `kainazi.shipping.storage-dir` / `KAINAZI_SHIPPING_STORAGE`, implemented as `LocalFileLabelStorage`). Clients never receive filesystem paths. Storage is **host/volume-local**; multi-host active/active without shared storage is not supported (see [docs/operations.md](docs/operations.md)).
+- Providers today: `MANUAL` and `MOCK` only. Production courier APIs (Shiprocket, Delhivery, etc.) are **not** implemented. Real couriers can implement `CourierProvider` without changing fulfillment.
 
 ### Marketplace sync and shipping reliability (Assignment H / V16)
 
@@ -603,16 +604,27 @@ RTO starts at `IN_TRANSIT` (no customer approval), then `RECEIVED → INSPECTING
 
 Package `orderops` adds seller operational surfaces on top of `order` / `fulfillment` / `inventory`: enriched filters, bulk preview/actions, warehouse fulfillment batches, consolidated picklists, exception queue, and activity timeline. Detail: [docs/modules/order-operations.md](docs/modules/order-operations.md). Frontend routes: `/orders`, `/order-ops/batches`, `/order-ops/exceptions`.
 
+**Intended vs enforced boundaries:** packages are organizational. There is no ArchUnit (or similar) guard. Known cross-package repository use remains (Opus P2-5): `orderops` → order/fulfillment repositories; `shipping` → `fulfillment.ShipmentRepository`; `marketplace` → inventory/channel repositories and shipping crypto/storage. Do not claim boundaries are mechanically enforced.
+
+## Single-instance and MOCK restrictions
+
+Documented in [docs/operations.md](docs/operations.md). In short:
+
+- **Single-instance assumptions:** in-memory login throttle, per-JVM Myntra rate limit / token manager, and local file label/workbook storage. Sync leases, Tag Loop job locks, and inventory row locks are DB-based and multi-node safe for those paths only.
+- **MOCK marketplace:** `kainazi.marketplace.mock.enabled` defaults false; enabled in `local`/`test`. `ProductionSafetyValidator` refuses `prod` with MOCK enabled.
+- Audit tracking for the deploy constraint: Opus P2-11 (`DEFERRED`).
+
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment, returns integrity (concurrency, accounting, RTO eligibility, archived SKU), shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks), Tag Loop workbook flows, and order operations on Testcontainers MySQL through **V17**.
+- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, and order operations on Testcontainers MySQL through **V18**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.
 - Tag Loop Angular tests cover persist-before-generate, start/override precedence, lifecycle action gating, failed-reupload completion block, Pack Log ID string safety, and shared `parseApiError` handling.
-- Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops.
-- Docker must be running for the backend integration test.
+- Frontend Vitest tests cover shared shell/primitives, order ops, fulfillment, returns, shipping, marketplace ops, Myntra console, and Tag Loops (JSDOM; not a real-browser or seller walkthrough).
+- Docker must be running for the backend integration tests.
+- Automated green ≠ seller acceptance. See [docs/seller-workflow-validation.md](docs/seller-workflow-validation.md).
 
 ## Not in this application yet
 
-Verified Myntra production partner URLs/callback schemas, Amazon/Flipkart adapters, product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented. Mockify/staging success is not production approval. Tag Loops prepares and validates the workbook; sellers still upload the finished file in the Myntra portal.
+Verified Myntra production partner URLs/callback schemas, Amazon/Flipkart adapters, product publication, automated stock sync jobs, production courier APIs (Shiprocket/Delhivery/etc.), and refunds are not implemented. Mockify/staging/MOCK success is not production approval. Tag Loops prepares and validates the workbook; sellers still upload the finished file in the Myntra portal. Finding statuses: [docs/audit-closure-register.md](docs/audit-closure-register.md).

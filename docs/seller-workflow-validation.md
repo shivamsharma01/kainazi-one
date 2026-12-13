@@ -1,13 +1,24 @@
 # Seller Workflow Validation (Assignment N)
 
 > **Read this first.**
-> - **Automated ≠ seller acceptance.** Everything below is automated test coverage against a disposable database. No seller has used, reviewed or signed off on this software, and none is claimed here.
+> - **Automated ≠ seller acceptance.** Everything below (except the blank checklist in §10) is automated test coverage against a disposable database. No seller has used, reviewed or signed off on this software, and none is claimed here.
 > - **MOCK ≠ production Myntra.** The scenario uses the in-repo `MOCK` marketplace adapter and `MOCK` courier provider. Nothing here proves behaviour against production (or sandbox) Myntra, a real courier, or real labels. `kainazi.marketplace.mock.enabled` is `false` by default and `ProductionSafetyValidator` refuses to start the `prod` profile with it enabled.
-> - The companion register of audit findings and their status is `docs/audit-closure-register.md`.
+> - The companion register of audit findings and their status is [docs/audit-closure-register.md](audit-closure-register.md).
 
-Baseline: HEAD after Assignment M (`b3d15d7`) plus **uncommitted Assignment N work in the working tree**: the new tests `SellerWorkflowValidationTest` and `PackageReferenceTest`; fixes to `FulfillmentService`, `OrderService`, `TagLoopWorkbookIO`, `TagLoopWorkflowService`, `MarketplaceSyncService`, and `MarketplaceSyncTx` (with related test additions). Nothing from Assignment N is committed yet.
+**Baseline:** HEAD **`764102a`** (Assignment N committed on Assignment M `b3d15d7`). Includes `SellerWorkflowValidationTest`, `PackageReferenceTest`, and fixes to `FulfillmentService`, `OrderService`, `TagLoopWorkbookIO`, `TagLoopWorkflowService`, `MarketplaceSyncService`, and `MarketplaceSyncTx`.
 
-**Suite results (2026-12-13):** `./mvnw -B test` → 232 tests, 0 failures, BUILD SUCCESS (includes this scenario). `./mvnw -B -DskipTests package` → BUILD SUCCESS. Frontend `npm test` → 53 files / 215 tests passed; `npm run build` → SUCCESS. Re-run `SellerWorkflowValidationTest` after the richer scenario rewrite if the working tree changes again.
+**Suite results (2026-12-13, reconfirmed after commit):** `./mvnw -B test` → 232 tests, 0 failures, BUILD SUCCESS (Flyway **V18** via Testcontainers). `./mvnw -B -DskipTests package` → BUILD SUCCESS. Frontend `npm test` → 53 files / 215 tests passed; `npm run build` → SUCCESS.
+
+---
+
+## Evidence layers (do not conflate)
+
+| Layer | What it proves | What it does not prove |
+|---|---|---|
+| **Automated unit / integration tests** | API and domain behaviour against disposable MySQL 8.4 (Testcontainers) or mocked collaborators | Seller usability, warehouse ergonomics, production partner contracts |
+| **Local / MOCK / Mockify integrations** | Adapter wiring and failure bookkeeping with synthetic credentials | Production Myntra approval, real courier booking, real labels/printers |
+| **Production partner validation** | (Not done) Live or approved-sandbox partner traffic | — |
+| **Real-seller acceptance** | (Not done) Moderated walkthrough sign-off — see §10 | — |
 
 ---
 
@@ -46,7 +57,7 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 - **Tag Loop** workbook lifecycle is **not** in this scenario; see `TagLoopLifecycleIntegrityFlowTest`, `TagLoopFlowTest`, `TagLoopWorkbookIOTest` (F-10).
 - **F-03** second fulfillment for *outstanding* quantity is covered by `FulfillmentFlowTest.allowsSecondFulfillmentForOutstandingQuantityAfterPartialWave`, not this scenario (this scenario asserts a short-picked remainder cannot start a new fulfillment — F-04).
 - **F-02** blank package reference is covered only by `PackageReferenceTest` (packages here use explicit refs).
-- **F-06** order totals are not asserted here; see `OrderServiceTest` / `OrderMoneyTest`.
+- **F-06** order totals are not asserted here; see `OrderServiceTest` / `OrderMoneyTest` (seller-day lines use zero discount/tax).
 
 ---
 
@@ -70,8 +81,6 @@ The test `SellerWorkflowValidationTest.sellerDayKeepsOrdersInventoryShipmentsAnd
 
 ## 3. Mapping: Part 3 sections A–G to tests
 
-Labels A–G follow the Assignment N brief. Existing module tests listed below were included in the 2026-12-13 full backend suite re-run (232 tests, BUILD SUCCESS).
-
 | Label | Part 3 section | `SellerWorkflowValidationTest` coverage | Existing module tests that go deeper |
 |---|---|---|---|
 | **A** | Setup | Phase A + MEMBER stock receive; second test OWNER-only create | `IdentityFlowTest`, `ProductFlowTest`, `WarehouseFlowTest`, `ChannelFlowTest`, `InventoryFlowTest` |
@@ -82,13 +91,13 @@ Labels A–G follow the Assignment N brief. Existing module tests listed below w
 | **F** | Returns / RTO | Phase G customer return + RTO happy path + delivered RTO reject | `ReturnIntegrityTest`, `ReturnFlowTest` |
 | **G** | Exceptions | Phases E–F exception open/resolve + sync failure | `MarketplaceReliabilityTest`, `OrderOpsFlowTest`, `ErrorContractFlowTest` |
 
-Gaps: Tag Loops and real Myntra paths are not in the seller-day script; frontend is Vitest/JSDOM only (section 6).
+Gaps: Tag Loops and real Myntra paths are not in the seller-day script; frontend is Vitest/JSDOM only (§6).
 
 ---
 
 ## 4. Role and permission matrix
 
-Roles are `OWNER` (the registrant) and `MEMBER` (created by the OWNER). Enforcement today is `@PreAuthorize("hasRole('OWNER')")` on selected controller methods; anything without an annotation is open to any authenticated user of the tenant.
+Roles are `OWNER` (the registrant) and `MEMBER` (created by the OWNER). Enforcement today is `@PreAuthorize("hasRole('OWNER')")` on selected controller methods; anything without an annotation is open to any authenticated user of the tenant. Also summarized in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 | Capability | OWNER | MEMBER | Enforced by | Automated evidence |
 |---|---|---|---|---|
@@ -124,39 +133,26 @@ There is **no automatic repair** of already-inconsistent production data (engine
 
 ## 6. Usability review notes (Astra / UX audit)
 
-Source: `docs/kainazi-one-ux-audit.md` and `docs/audit-closure-register.md` (A-01..A-35). **Not seller feedback.** Vitest JSDOM only; no browser / keyboard / SR / scanner / seller walkthrough.
+Source: [docs/kainazi-one-ux-audit.md](kainazi-one-ux-audit.md) and [docs/audit-closure-register.md](audit-closure-register.md) (A-01..A-35). **Not seller feedback.** Vitest JSDOM only; no browser / keyboard / SR / scanner / seller walkthrough.
 
-### 6.1 Addressed in part (J / K / L)
+Addressed in part (J / K / L): A-01..A-04, A-09, A-19 → `FIXED_NOT_FULLY_VERIFIED`. A-22 contrast tokens → `FIXED_NOT_FULLY_VERIFIED` (manual WCAG calculation; no CI contrast test). Partial: A-05, A-06, A-11, A-14, A-16..A-18, A-20, A-21, A-24, A-25.
 
-A-01..A-04, A-09, A-19 → `FIXED_NOT_FULLY_VERIFIED`. A-22 contrast tokens → `FIXED_AND_VERIFIED` by WCAG calculation only (no CI contrast test). Partial: A-05, A-06, A-11, A-14, A-16..A-18, A-20, A-21, A-24, A-25.
-
-### 6.2 Still OPEN
-
-A-07 (picklist/Myntra docs; also F-39), A-08 (UUID/first-100 SKU), A-10 (Myntra environment), A-12 (button hierarchy), A-13 (SLA urgency), A-15 (order detail layout), A-23 (field-level validation).
-
-### 6.3 What is not known
-
-Whether J/K/L changes reduce real warehouse mistakes; scanner/tablet behaviour; whether Home work-queue counts match sellers' "today's work". No moderated walkthrough has happened.
+Still OPEN: A-07 (also F-39), A-08, A-10, A-12, A-13, A-15, A-23.
 
 ---
 
-## 7. Defects discovered and fixed during Assignment N
-
-All fixes are **uncommitted**. None are seller-accepted or production-Myntra proven.
+## 7. Defects fixed in Assignment N (committed `764102a`)
 
 | Finding | Defect | Fix | Test | Honest status |
 |---|---|---|---|---|
-| **F-02** | Blank package reference crashed (`substring(0, 20)` on ~16 chars) | `truncatePackageReference` | `PackageReferenceTest` | FIXED_AND_VERIFIED (unit); no blank-ref HTTP test |
+| **F-02** | Blank package reference crashed | `truncatePackageReference` | `PackageReferenceTest` | FIXED_AND_VERIFIED (unit) |
 | **F-03** | Second fulfillment always 409 via `markProcessing` | Call `markProcessing` only when CONFIRMED | `FulfillmentFlowTest.allowsSecondFulfillment…` | FIXED_AND_VERIFIED; short-pick remainder still blocked (F-04) |
 | **F-06** | Order total ignored line discount/tax | Σ line totals into `orderTotal` | `OrderServiceTest`, `OrderMoneyTest` | FIXED_AND_VERIFIED (unit) |
-| **F-10** | Numeric Pack Log IDs → scientific notation | `TagLoopWorkbookIO.cellString` via BigDecimal plain ints | `TagLoopWorkbookIOTest` | FIXED_NOT_FULLY_VERIFIED (Excel ~15-digit limit) |
-| *(N)* | Tag Loop generate 500 "Missing sync attempt row" (REPEATABLE READ vs REQUIRES_NEW) | `MarketplaceSyncTx.requireAttemptVisible` | `TagLoopFlowTest`, `TagLoopLifecycleIntegrityFlowTest` | Covered by Tag Loop flows |
-| *(N)* | Regenerate after reassign 409 (idempotency keyed only on job id) | Idempotency includes `job.updatedAt` | Same Tag Loop flows | Allows regenerate; F-13 still clears stale workbook |
+| **F-10** | Numeric Pack Log IDs → scientific notation | `TagLoopWorkbookIO.cellString` via BigDecimal plain ints | `TagLoopWorkbookIOTest` | FIXED_NOT_FULLY_VERIFIED |
+| *(N)* | Tag Loop generate 500 "Missing sync attempt row" | `MarketplaceSyncTx.requireAttemptVisible` | `TagLoopFlowTest`, `TagLoopLifecycleIntegrityFlowTest` | Covered by Tag Loop flows |
+| *(N)* | Regenerate after reassign 409 | Idempotency includes `job.updatedAt` | Same Tag Loop flows | Allows regenerate; F-13 still clears stale workbook |
 
-Not fixed in this scenario:
-
-- **F-04** (`PRODUCT_DECISION_REQUIRED`): short-pick remainder stays reserved until order cancel; scenario asserts the 409 on a second fulfillment and cancel-to-release path.
-- **P1-3** (`PARTIALLY_FIXED`): no single-fulfillment cancel API.
+Not fixed: **F-04** (`PRODUCT_DECISION_REQUIRED`); **P1-3** (`PARTIALLY_FIXED`).
 
 ---
 
@@ -186,4 +182,31 @@ npm test
 npm run build
 ```
 
-A green run proves the automated assertions on that machine. It does not prove seller acceptance, production Myntra behaviour, or closure of every open finding in `docs/audit-closure-register.md`.
+A green run proves the automated assertions on that machine. It does not prove seller acceptance, production Myntra behaviour, or closure of every open finding in the audit register.
+
+---
+
+## 10. Real-seller acceptance checklist
+
+**Status: PENDING — no walkthrough has occurred.** Leave observation / actual / change / owner / sign-off blank until a moderated session with a real seller. Do not invent feedback.
+
+| Workflow | Expected behavior (from product / docs) | Seller observation | Actual behavior | Required change | Decision owner | Sign-off status |
+|---|---|---|---|---|---|---|
+| Register company and OWNER; create MEMBER | OWNER registers; MEMBER created by OWNER only | | | | | Pending |
+| Configure channel / credentials (OWNER) | OWNER can save credentials; MEMBER gets 403 | | | | | Pending |
+| Create warehouses, products, SKUs; receive stock | Stock visible; history recorded | | | | | Pending |
+| Import / seed marketplace order; confirm | Import idempotent; confirm reserves stock; not auto-confirmed on import | | | | | Pending |
+| Hold / reopen / invalid transitions | Illegal transitions rejected clearly | | | | | Pending |
+| Create fulfillment; pick including short pick | Displayed qty matches persisted; short pick recorded | | | | | Pending |
+| Short-pick remainder (F-04) | Current product: remainder stays reserved until order cancel | | | | | Pending |
+| Pack multiple parcels; dispatch | Staff can identify parcel; over-pack rejected | | | | | Pending |
+| Book shipment; recover from booking failure | Failure visible in exceptions; retry does not duplicate success | | | | | Pending |
+| Generate / download label | Label obtainable for booked shipment | | | | | Pending |
+| Tag Loop assign → generate → reupload → complete | Workbook matches saved tags; terminal jobs stay terminal | | | | | Pending |
+| Customer return receive / inspect / restock | Accepted units restock; damaged does not | | | | | Pending |
+| RTO eligible vs delivered | Delivered RTO rejected; in-transit RTO allowed once | | | | | Pending |
+| Find order / shipment / exception by useful ids | Search by order number, AWB, etc. usable in warehouse | | | | | Pending |
+| Empty / loading / failure / filtered-zero states | Distinguishable; retry available where claimed | | | | | Pending |
+| Narrow screen / keyboard warehouse use | Core actions reachable without mouse-only traps | | | | | Pending |
+
+**Walkthrough metadata (fill when scheduled):** date · facilitator · seller role(s) · environment (local / staging) · build / commit · notes file path ·

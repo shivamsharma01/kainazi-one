@@ -73,13 +73,21 @@ Remaining operational readiness gaps:
 
 ## Next milestone – Product quality & production readiness
 
-**Status:** Current focus
+**Status:** Current focus (foundations Phases 1–6 complete; Assignments A–N hardening and audit closure landed)
 
 Prioritize seller-facing product quality and readiness—not new marketplace adapters—until the shipped foundation is trustworthy in real operations.
 
-- Product UI/UX quality (consistent shell, operational screens, empty/loading/error patterns)
-- Reliability and production readiness (hardening, observability, deployment hygiene)
-- Independent engineering and QA review
-- Seller-focused functional validation against real warehouse workflows
+Already in progress / completed under this milestone (not “unstarted”):
+
+- Operational UI correctness, search/queues, accessibility/responsive hardening (Assignments J–L)
+- Production deploy safety, health probes, backup restore verification (Assignment M)
+- Audit closure register, seller-day automated validation, targeted lifecycle fixes (Assignment N) — see [docs/audit-closure-register.md](audit-closure-register.md) and [docs/seller-workflow-validation.md](seller-workflow-validation.md)
+
+Still open under this milestone:
+
+- Remaining audit OPEN / PARTIALLY_FIXED / PRODUCT_DECISION items (especially F-04, P1-3, F-56 / P2-6, packing-station documents)
+- Real-seller walkthrough and sign-off (checklist blank until then)
+- Production / approved-sandbox Myntra and real courier validation
+- Further UI/UX polish and observability beyond the current baseline
 
 A seller demonstrating an existing external workflow (for example portal Tag Loop upload) is research input, not a completed seller pilot. Do not treat the pilot as done until Kainazi One has been validated for those workflows end to end.
