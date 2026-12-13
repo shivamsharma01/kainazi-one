@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–V (V committed `5d96164`) and Assignment W (Myntra packet/idempotency/retry labels in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–W (W committed `1f96fc4`) and Assignment X (Myntra callback/inbound lifecycle in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -15,7 +15,7 @@ Reconciled after Assignments A–V (V committed `5d96164`) and Assignment W (Myn
 | Rows still OPEN | **7** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment V committed at `5d96164`. Assignment W implementation + tests are in the **working tree** pending review (not committed). |
+| Evidence location | Assignment W committed at `1f96fc4`. Assignment X implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
@@ -76,7 +76,7 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment W) | HEAD **`5d96164`** (Assignment V) + uncommitted Assignment W code/tests. |
+| Verification target (Assignment X) | HEAD **`1f96fc4`** (Assignment W) + uncommitted Assignment X code/tests. |
 | Commits after Q/R baseline | `2806ecc` (S); `790aa22` (T); `8e92dd3` (U Tag Loop overrides). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
@@ -88,7 +88,7 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 - Frontend (Assignment S): `npx ng test --watch=false` → **53 files / 215 tests passed**; `npx ng build --configuration=production` → **SUCCESS** (`frontend/dist/kainazi-one`).
 - `SellerWorkflowValidationTest` is committed at HEAD and runs on the MOCK channel only. It is not evidence about production Myntra.
 - The three original audit files are committed under `docs/` for reference and were not modified by Assignments N–S.
-- **Committed vs working tree:** HEAD is Assignment V (`5d96164`). Assignment W code, tests, and docs are in the **working tree** and are not committed.
+- **Committed vs working tree:** HEAD is Assignment W (`1f96fc4`). Assignment X code, tests, and docs are in the **working tree** and are not committed.
 
 ### Status vocabulary
 
@@ -256,7 +256,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-18 | Refresh-token rotation is not atomic and reuse does not revoke the session family | P2 | Security | FIXED_AND_VERIFIED | `claimActiveForRotation`; token family (V14); family revoked on reuse after grace | `RefreshTokenConcurrencyFlowTest` | Family revoke only after a configurable grace period |
 | Fable | F-19 | No login throttling; refresh cookie is never marked `Secure` | P2 | Security | FIXED_NOT_FULLY_VERIFIED | `LoginAttemptGuard`; `application-prod.yml` `refresh-cookie-secure: true` | `LoginThrottleFlowTest`, `RefreshCookiesTest` | Throttle is per email hash only (no per-IP) and in-memory; non-prod default is `false` |
 | Fable | F-20 | Myntra connection base URLs accept internal hosts by default | P2 | Security | FIXED_AND_VERIFIED | `MyntraUrlSafety` allowlist + private/loopback/link-local check after DNS, rechecked per request | `MyntraUrlSafetyTest` | None |
-| Fable | F-21 | Myntra callbacks: open on Mockify without a key, stored twice, never processed | P2 | Marketplace | PARTIALLY_FIXED | `MyntraCallbackAuth` rejects missing key in all environments; duplicates return `DUPLICATE` | `MyntraCallbackAuthTest` | Captured callbacks are still stored raw and never become order/cancel/return actions |
+| Fable | F-21 | Myntra callbacks: open on Mockify without a key, stored twice, never processed | P2 | Marketplace | PARTIALLY_FIXED | Assignment X: `x-api-key` required in every environment; body digest dedupe (`raw:<sha256>`, unique key); oversized 413; secrets not returned; inbound row persisted then classified `IGNORED` (unsupported schema) with `replayEligible=false`; stale `PROCESSING` recoverable on explicit replay; no invented HMAC or business mapping | `MyntraCallbackAuthTest`; `MyntraCallbackInboundFlowTest`; `MyntraMarketplaceFlowTest`; `MarketplaceReliabilityTest` (ignored/succeeded replay, concurrent replay, stale PROCESSING) | No verified callback payload schema in the workbook — events stay investigation-only, not order/cancel/return actions |
 | Fable | F-22 | An order on hold can be confirmed directly | P2 | Orders | PRODUCT_DECISION_REQUIRED | `OrderStatusTransitions` still allows `ON_HOLD→CONFIRMED`; `ARCHITECTURE.md` calls it an intentional product rule | `OrderStatusTransitionsTest`, `OrderFlowTest`, `OrderLifecycleConcurrencyFlowTest` reference ON_HOLD (reviewer: a hold-then-confirm test asserts it) | Owner must confirm that held orders may be confirmed without being reopened first |
 | Fable | F-23 | Cancelling an order leaves its fulfillments open | P2 | Orders | FIXED_AND_VERIFIED | `OrderFulfillmentHooksImpl.cancelOpenForOrder`; `requireOpenFulfillment` | `FulfillmentLifecycleConcurrencyFlowTest` | Partially dispatched fulfillments block the cancel (409) rather than being split |
 | Fable | F-24 | Releasing an order's reservation through the inventory API strands the order | P2 | Inventory | FIXED_NOT_FULLY_VERIFIED | `InventoryService.assertManualReleaseAllowed` → 409 for order-id references | `InventoryConcurrencyFlowTest` (generic release of an order reservation is 409 — see P2-2) | Guard only matches a UUID that is an existing order; `reserve` has no guard. QA reviewer found no dedicated manual-release test; engineering reviewer found one in the concurrency suite |
@@ -455,5 +455,8 @@ See `docs/seller-workflow-validation.md` for the automated seller-day scenario a
 | `cd backend && ./mvnw test package` (Assignment W) | **Tests run: 284, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes `MyntraPacketRefTest` (6), `MyntraIdempotencyKeyTest` (1), `MyntraMarketplaceFlowTest` (stale GET, eventTime replay, unlinked RTD/cancelItems). |
 | `cd frontend && npx ng test --watch=false` (Assignment W) | **53** test files, **215** tests passed |
 | `cd frontend && npx ng build --configuration=production` (Assignment W) | **SUCCESS** → `frontend/dist/kainazi-one` |
+| `cd backend && ./mvnw test package` (Assignment X) | **Tests run: 288, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**. Includes `MyntraCallbackInboundFlowTest` (2) and extra `MarketplaceReliabilityTest` inbound replay cases. |
+| `cd frontend && npx ng test --watch=false` (Assignment X) | **53** test files, **215** tests passed |
+| `cd frontend && npx ng build --configuration=production` (Assignment X) | **SUCCESS** → `frontend/dist/kainazi-one` |
 
 Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.

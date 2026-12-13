@@ -75,6 +75,7 @@ export interface InboundEvent {
   syncOperationId: string | null;
   processedAt: string | null;
   createdAt: string;
+  replayEligible?: boolean;
 }
 
 export interface InboundEventPage {

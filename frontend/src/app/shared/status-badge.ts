@@ -13,6 +13,7 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   ACTIVE: 'success',
   INACTIVE: 'danger',
   FAILED: 'danger',
+  IGNORED: 'warning',
   FAILED_RETRYABLE: 'warning',
   RETRY_SCHEDULED: 'warning',
   OPEN: 'info',

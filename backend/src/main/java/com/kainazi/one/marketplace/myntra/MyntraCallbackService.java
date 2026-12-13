@@ -12,13 +12,15 @@ import com.kainazi.one.web.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Myntra callback intake. The callback event schemas are MISSING from the workbook, so this only authenticates the
- * caller and durably stores the raw body; it never derives an order, SKU or status from it ("mapping blocked").
+ * Myntra callback intake. Callback body schemas are not in the workbook, so this authenticates the
+ * caller, stores the raw body, and classifies the inbound event as unsupported ({@code IGNORED}).
+ * It never derives an order, SKU, cancellation, shipment or return from the payload.
  */
 @Service
 public class MyntraCallbackService {
@@ -76,7 +78,6 @@ public class MyntraCallbackService {
         return connection;
     }
 
-    @Transactional
     public MyntraDtos.CallbackAck capture(ChannelConnection connection, String contentType, byte[] body) {
         if (body == null || body.length == 0) {
             throw new ApiException(400, "Callback body is empty");
@@ -84,20 +85,31 @@ public class MyntraCallbackService {
         String raw = new String(body, StandardCharsets.UTF_8);
         MarketplaceInboundEvent event =
                 inboundEvents.captureRaw(connection, MyntraMarketplaceAdapter.RAW_CALLBACK_EVENT_TYPE, raw);
-        boolean duplicate = payloads.findByInboundEventIdAndTenantId(event.getId(), connection.getTenantId()).isPresent();
-        if (!duplicate) {
+        boolean duplicate = persistPayload(connection, event.getId(), contentType, raw, body.length);
+        return new MyntraDtos.CallbackAck(event.getId(), duplicate ? "DUPLICATE" : "RECEIVED");
+    }
+
+    @Transactional
+    protected boolean persistPayload(
+            ChannelConnection connection, UUID eventId, String contentType, String raw, int byteSize) {
+        if (payloads.findByInboundEventIdAndTenantId(eventId, connection.getTenantId()).isPresent()) {
+            return true;
+        }
+        try {
             payloads.save(new MyntraCallbackPayload(
-                    event.getId(),
+                    eventId,
                     connection.getTenantId(),
                     connection.getId(),
                     contentType == null
                             ? null
                             : (contentType.length() > 120 ? contentType.substring(0, 120) : contentType),
                     raw,
-                    body.length,
+                    byteSize,
                     Instant.now()));
+            return false;
+        } catch (DataIntegrityViolationException ex) {
+            return true;
         }
-        return new MyntraDtos.CallbackAck(event.getId(), duplicate ? "DUPLICATE" : "RECEIVED");
     }
 
     /** Authenticated (JWT) read of the full raw body of a captured callback, tenant scoped. */

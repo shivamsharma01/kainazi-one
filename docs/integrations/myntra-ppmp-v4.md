@@ -156,7 +156,8 @@ whether to use them for PPMP. **OMNI acceptance is not required for PPMP.**
   lines: the request carries Myntra `orderLineId` strings, not internal SKU/quantity, so a safe partial-cancel
   mapping is not available from the verified contract. A successful cancelItems therefore does not cancel an
   internal order or release reservations.
-- Callbacks remain raw-capture only (`*_RAW`); they are not mapped into order creation or state transitions.
+- Callbacks remain raw-capture only (`MYNTRA_CALLBACK_RAW` → inbound `IGNORED`). They are not mapped into order
+  creation or state transitions; replay is refused.
 
 #### Packet bookkeeping (our ranks, not Myntra's vocabulary)
 
@@ -231,13 +232,16 @@ compared with the connection's `callbackApiKey` (digest equality). Rules:
   before the body is read;
 * a configured `callbackApiKey` is **always** required — `MOCKIFY` connections are not exempt;
 * body limit `kainazi.myntra.max-callback-bytes` (default 1 MB, 413 above it);
-* the payload is stored RAW (`marketplace_inbound_events` with type `MYNTRA_CALLBACK_RAW`, status `RECEIVED`, plus the
-  full body in `myntra_callback_payloads`). Duplicate deliveries of the same body for the same connection return
-  `status=DUPLICATE` without creating a second event (dedupe key `externalEventId=raw:<sha256>`). No parsing, no order
-  creation, no replay (409). The tenant is taken from the connection. Owners read the full body with
-  `GET /api/marketplace/myntra/callbacks/{eventId}/raw`.
-* **Gaps**: callback event body schemas and any production signature/HMAC rules are undocumented in the available
-  sources. Do not invent signature verification beyond the configured `x-api-key` until Myntra confirms the contract.
+* the payload is stored RAW (`marketplace_inbound_events` with type `MYNTRA_CALLBACK_RAW`). The HTTP ack is
+  `RECEIVED` (or `DUPLICATE` for the same body). The inbound row is then classified **`IGNORED`** (unsupported —
+  no verified callback schema) with `replayEligible=false`. Full body is in `myntra_callback_payloads`. Dedupe key
+  `externalEventId=raw:<sha256>` of the body (unique per tenant+connection). Replay of `*_RAW` / `IGNORED` is 409
+  (not a transient failure). No parsing, no order/cancel/return/shipment mutation. Tenant comes from the connection.
+  Owners read the full body with `GET /api/marketplace/myntra/callbacks/{eventId}/raw`.
+* **Verified processable callback types:** none. Workbook/PDF in this repo do not document callback event names,
+  payload fields, identifiers, delivery/retry guarantees, or any signature besides the configured `x-api-key`.
+* **Gaps**: callback event body schemas and any production signature/HMAC rules remain undocumented. Do not invent
+  signature verification beyond `x-api-key` until Myntra confirms the contract.
 
 ## 7. Data model (V11)
 

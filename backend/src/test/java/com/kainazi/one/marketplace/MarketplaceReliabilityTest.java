@@ -26,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
@@ -55,6 +56,9 @@ class MarketplaceReliabilityTest {
 
     @Autowired
     private ChannelConnectionRepository connections;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void failedInventoryPushPersistsFailedOperationAndException() throws Exception {
@@ -146,7 +150,20 @@ class MarketplaceReliabilityTest {
                                 """.formatted(suffix, suffix)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.processingStatus").value("IGNORED"))
-                .andExpect(jsonPath("$.processingError", org.hamcrest.Matchers.containsString("unsupported")));
+                .andExpect(jsonPath("$.processingError", org.hamcrest.Matchers.containsString("unsupported")))
+                .andExpect(jsonPath("$.replayEligible").value(false));
+
+        String ignoredId = JsonPath.read(
+                mockMvc.perform(get("/api/marketplace/inbound-events?channelConnectionId=" + connectionId)
+                                .header("Authorization", "Bearer " + seller.token()))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.items[0].id");
+        mockMvc.perform(post("/api/marketplace/inbound-events/" + ignoredId + "/replay")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", org.hamcrest.Matchers.containsString("Unsupported")));
     }
 
     @Test
@@ -206,8 +223,151 @@ class MarketplaceReliabilityTest {
         mockMvc.perform(get("/api/marketplace/inbound-events?channelConnectionId=" + connectionId)
                         .header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].processingStatus").value("FAILED"));
+                .andExpect(jsonPath("$.items[0].processingStatus").value("FAILED"))
+                .andExpect(jsonPath("$.items[0].replayEligible").value(true));
         assertThat(failed).isNotNull();
+    }
+
+    @Test
+    void succeededInboundEventCannotReplayAndStaleProcessingCanBeRecovered() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Rel E " + suffix, "owner-inb2-" + suffix + "@mkt.test");
+        String connectionId = activateMock(seller, suffix, "{\"apiKey\":\"k\"}");
+
+        String product = createProduct(seller.token(), "Inbound Tee " + suffix);
+        String sku = createSku(seller.token(), product, "INB-SKU-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "Delhi", "INB-WH-" + suffix);
+        mockMvc.perform(post("/api/skus/" + sku + "/mappings")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channelConnectionId\":\"%s\",\"externalSkuId\":\"EXT-SKU-1\"}".formatted(connectionId)))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/warehouses/" + warehouse + "/mappings")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channelConnectionId\":\"%s\",\"externalWarehouseId\":\"EXT-WH-1\"}"
+                                .formatted(connectionId)))
+                .andExpect(status().isCreated());
+
+        String externalOrderId = "MOCK-INB-" + suffix;
+        mockMvc.perform(post("/api/marketplace/connections/" + connectionId + "/mock/seed-order")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "externalOrderId":"%s",
+                                  "customerName":"Buyer",
+                                  "shippingAddress":{
+                                    "line1":"1 Road","city":"Delhi","state":"Delhi","postalCode":"110001","country":"India"
+                                  },
+                                  "items":[{
+                                    "externalSkuId":"EXT-SKU-1",
+                                    "externalWarehouseId":"EXT-WH-1",
+                                    "quantity":1,
+                                    "unitPrice":10.00
+                                  }]
+                                }
+                                """.formatted(externalOrderId)))
+                .andExpect(status().isCreated());
+
+        MvcResult ingested = mockMvc.perform(post("/api/marketplace/connections/" + connectionId + "/mock/events")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "eventType":"ORDER_CREATED",
+                                  "externalEventId":"ok-%s",
+                                  "externalResourceId":"%s"
+                                }
+                                """.formatted(suffix, externalOrderId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.processingStatus").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.replayEligible").value(false))
+                .andReturn();
+        String eventId = JsonPath.read(ingested.getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(post("/api/marketplace/inbound-events/" + eventId + "/replay")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", org.hamcrest.Matchers.containsString("Successfully processed")));
+        mockMvc.perform(get("/api/orders?source=CHANNEL").header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items", hasSize(1)));
+
+        jdbc.update(
+                "update marketplace_inbound_events set processing_status='PROCESSING', updated_at='2000-01-01 00:00:00' where id=?",
+                eventId);
+        mockMvc.perform(get("/api/marketplace/inbound-events/" + eventId)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.processingStatus").value("PROCESSING"))
+                .andExpect(jsonPath("$.replayEligible").value(true));
+        mockMvc.perform(post("/api/marketplace/inbound-events/" + eventId + "/replay")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.processingStatus").value("SUCCEEDED"));
+        mockMvc.perform(get("/api/orders?source=CHANNEL").header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    @Test
+    void concurrentReplayOfFailedEventDoesNotDoubleProcess() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Rel F " + suffix, "owner-inb3-" + suffix + "@mkt.test");
+        String connectionId = activateMock(seller, suffix, "{\"apiKey\":\"k\"}");
+
+        mockMvc.perform(post("/api/marketplace/connections/" + connectionId + "/mock/events")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "eventType":"ORDER_CREATED",
+                                  "externalEventId":"race-%s",
+                                  "externalResourceId":"MISSING-%s"
+                                }
+                                """.formatted(suffix, suffix)))
+                .andExpect(status().isNotFound());
+        String eventId = JsonPath.read(
+                mockMvc.perform(get("/api/marketplace/inbound-events?channelConnectionId=" + connectionId)
+                                .header("Authorization", "Bearer " + seller.token()))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.items[0].id");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        AtomicInteger conflicts = new AtomicInteger();
+        AtomicInteger processed = new AtomicInteger();
+        try {
+            Runnable worker = () -> {
+                try {
+                    ready.countDown();
+                    ready.await();
+                    int status = mockMvc.perform(post("/api/marketplace/inbound-events/" + eventId + "/replay")
+                                    .header("Authorization", "Bearer " + seller.token()))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus();
+                    if (status == 409) {
+                        conflicts.incrementAndGet();
+                    } else {
+                        processed.incrementAndGet();
+                    }
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            };
+            Future<?> a = pool.submit(worker);
+            Future<?> b = pool.submit(worker);
+            a.get();
+            b.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(processed.get() + conflicts.get()).isEqualTo(2);
+        mockMvc.perform(get("/api/marketplace/inbound-events?channelConnectionId=" + connectionId)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].processingStatus").value("FAILED"));
     }
 
     @Test
@@ -320,6 +480,41 @@ class MarketplaceReliabilityTest {
 
     private static String quoteJson(String raw) {
         return "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    private String createProduct(String token, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/products")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"%s\"}".formatted(name)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+    }
+
+    private String createSku(String token, String productId, String code) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/products/" + productId + "/skus")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sellerSkuCode\":\"%s\"}".formatted(code)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+    }
+
+    private String createWarehouse(String token, String name, String code) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/warehouses")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name":"%s","code":"%s","addressLine1":"12 Industrial Road",
+                                  "city":"New Delhi","state":"Delhi","postalCode":"110001","country":"India"
+                                }
+                                """.formatted(name, code)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
     }
 
     private String createChannel(String token, String type, String name, String externalId) throws Exception {

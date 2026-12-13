@@ -80,7 +80,8 @@ public final class MarketplaceDtos {
             String processingError,
             UUID syncOperationId,
             Instant processedAt,
-            Instant createdAt) {
+            Instant createdAt,
+            boolean replayEligible) {
     }
 
     public record InboundEventPageResponse(

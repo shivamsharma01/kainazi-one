@@ -465,7 +465,9 @@ class MyntraMarketplaceFlowTest {
                         .header("Authorization", bearer(seller)))
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].eventType").value("MYNTRA_CALLBACK_RAW"))
-                .andExpect(jsonPath("$.items[0].processingStatus").value("RECEIVED"));
+                .andExpect(jsonPath("$.items[0].processingStatus").value("IGNORED"))
+                .andExpect(jsonPath("$.items[0].replayEligible").value(false))
+                .andExpect(jsonPath("$.items[0].processingError", containsString("verified callback schema")));
         mockMvc.perform(get("/api/marketplace/myntra/callbacks/" + eventId + "/raw").header("Authorization", bearer(seller)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(rawCallback));

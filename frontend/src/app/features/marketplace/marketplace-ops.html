@@ -106,7 +106,7 @@
                 <td>{{ event.externalEventId || '—' }}</td>
                 <td><app-status-badge [value]="event.processingStatus" /></td>
                 <td>
-                  @if (event.processingStatus === 'FAILED' || event.processingStatus === 'RECEIVED') {
+                  @if (event.replayEligible) {
                     <button type="button" class="secondary" (click)="replay(event.id)">Replay</button>
                   }
                 </td>

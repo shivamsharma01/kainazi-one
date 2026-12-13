@@ -18,6 +18,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,9 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Authenticated</b> — caller/connection ownership verified before persistence (JWT or callback auth).</li>
  *   <li><b>Persisted</b> — durable row exists; survives failed processing.</li>
  *   <li><b>Processed</b> — supported handler completed ({@link InboundEventStatus#SUCCEEDED}).</li>
- *   <li><b>Unsupported</b> — authenticated and persisted but no verified mapping ({@link InboundEventStatus#IGNORED}).</li>
- *   <li><b>Failed</b> — processing threw; event retained for replay ({@link InboundEventStatus#FAILED}).</li>
+ *   <li><b>Unsupported</b> — authenticated and persisted but no verified mapping ({@link InboundEventStatus#IGNORED}).
+ *       Replay is refused (not a transient failure).</li>
+ *   <li><b>Failed</b> — processing threw; event retained for explicit replay ({@link InboundEventStatus#FAILED}).</li>
  * </ul>
+ * Stale {@code PROCESSING} rows (15 minutes) can be recovered by an explicit replay. There is no scheduler.
  */
 @Service
 public class MarketplaceInboundEventService {
@@ -110,12 +113,14 @@ public class MarketplaceInboundEventService {
     /** Event types ending with this suffix are durable raw captures with no defined processing/mapping. */
     public static final String RAW_EVENT_SUFFIX = "_RAW";
 
+    public static final String RAW_UNSUPPORTED_REASON =
+            "No verified callback schema; captured for investigation; no order, cancellation, shipment or return mutation";
+
     /**
-     * Durable raw capture for marketplaces whose callback schema is not (yet) a verified contract.
-     * Works without a {@link TenantContext} (tenant comes from the already-authenticated connection),
-     * leaves the event in RECEIVED and never triggers order import.
+     * Durable raw capture for marketplaces whose callback schema is not a verified contract.
+     * Tenant comes from the already-authenticated connection. The row is persisted, then classified
+     * {@link InboundEventStatus#IGNORED} (unsupported). Never imports or mutates orders.
      */
-    @Transactional
     public MarketplaceInboundEvent captureRaw(ChannelConnection connection, String eventType, String rawBody) {
         if (eventType == null || !eventType.endsWith(RAW_EVENT_SUFFIX)) {
             throw new IllegalArgumentException("Raw capture event types must end with " + RAW_EVENT_SUFFIX);
@@ -131,7 +136,7 @@ public class MarketplaceInboundEventService {
                 return existing.get();
             }
         }
-        return events.save(new MarketplaceInboundEvent(
+        MarketplaceInboundEvent created = new MarketplaceInboundEvent(
                 UUID.randomUUID(),
                 connection.getTenantId(),
                 connection.getId(),
@@ -142,21 +147,28 @@ public class MarketplaceInboundEventService {
                 now,
                 payloadDigest,
                 truncatePayload(rawBody),
-                now));
+                now);
+        try {
+            MarketplaceInboundEvent saved = eventTx.saveNew(created);
+            eventTx.markIgnored(saved.getId(), connection.getTenantId(), RAW_UNSUPPORTED_REASON);
+            return events
+                    .findByIdAndTenantId(saved.getId(), connection.getTenantId())
+                    .orElse(saved);
+        } catch (RuntimeException ex) {
+            if (!isDuplicateKey(ex) || externalEventId == null) {
+                throw ex;
+            }
+            return events
+                    .findByTenantIdAndChannelConnectionIdAndExternalEventId(
+                            connection.getTenantId(), connection.getId(), externalEventId)
+                    .orElseThrow(() -> ex);
+        }
     }
 
     public MarketplaceDtos.InboundEventResponse replay(UUID eventId) {
         MarketplaceInboundEvent event = require(eventId);
-        if (event.getEventType().endsWith(RAW_EVENT_SUFFIX)) {
-            throw new ApiException(409, "Raw captured events have no processing mapping and cannot be replayed");
-        }
-        if (event.getProcessingStatus() != InboundEventStatus.FAILED
-                && event.getProcessingStatus() != InboundEventStatus.RECEIVED
-                && event.getProcessingStatus() != InboundEventStatus.IGNORED) {
-            throw new ApiException(409, "Only failed, received, or ignored events can be replayed");
-        }
         ChannelConnection connection = channels.requireActiveOwnedEntity(event.getChannelConnectionId());
-        eventTx.markProcessing(event.getId());
+        eventTx.claimForProcessing(event.getId(), TenantContext.tenantId());
         return processExisting(connection, event.getId());
     }
 
@@ -169,14 +181,11 @@ public class MarketplaceInboundEventService {
             if (existing.isPresent()) {
                 MarketplaceInboundEvent dup = existing.get();
                 if (dup.getProcessingStatus() == InboundEventStatus.SUCCEEDED
-                        || dup.getProcessingStatus() == InboundEventStatus.DUPLICATE) {
+                        || dup.getProcessingStatus() == InboundEventStatus.DUPLICATE
+                        || dup.getProcessingStatus() == InboundEventStatus.IGNORED) {
                     return toResponse(dup);
                 }
-                if (dup.getProcessingStatus() == InboundEventStatus.PROCESSING) {
-                    throw new ApiException(409, "Event is already processing");
-                }
-                // FAILED / RECEIVED / IGNORED: reuse row for replay-style processing
-                eventTx.markProcessing(dup.getId());
+                eventTx.claimForProcessing(dup.getId(), TenantContext.tenantId());
                 return processExisting(connection, dup.getId());
             }
         }
@@ -193,7 +202,7 @@ public class MarketplaceInboundEventService {
                 digest(envelope.sanitizedPayload()),
                 truncatePayload(envelope.sanitizedPayload()),
                 now));
-        eventTx.markProcessing(event.getId());
+        eventTx.claimForProcessing(event.getId(), TenantContext.tenantId());
         return processExisting(connection, event.getId());
     }
 
@@ -292,6 +301,34 @@ public class MarketplaceInboundEventService {
                 event.getProcessingError(),
                 event.getSyncOperationId(),
                 event.getProcessedAt(),
-                event.getCreatedAt());
+                event.getCreatedAt(),
+                replayEligible(event, Instant.now()));
+    }
+
+    static boolean replayEligible(MarketplaceInboundEvent event, Instant now) {
+        if (event.getEventType() != null && event.getEventType().endsWith(RAW_EVENT_SUFFIX)) {
+            return false;
+        }
+        return switch (event.getProcessingStatus()) {
+            case FAILED, RECEIVED -> true;
+            case PROCESSING -> MarketplaceInboundEventTx.isStaleProcessing(event, now);
+            default -> false;
+        };
+    }
+
+    private static boolean isDuplicateKey(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof DataIntegrityViolationException) {
+                return true;
+            }
+            String message = t.getMessage();
+            if (message != null
+                    && (message.contains("uk_mkt_event_external")
+                            || message.contains("Duplicate entry")
+                            || message.contains("UNIQUE"))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
