@@ -1,5 +1,6 @@
 package com.kainazi.one.marketplace.myntra.tagloops;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -67,9 +68,14 @@ public final class TagLoopDtos {
             Instant completedAt) {
     }
 
+    /**
+     * Assign Tag Loop values. {@code rowOverrides} is optional (null or empty = sequence only).
+     * When present, each entry is cascaded-validated; max length matches
+     * {@code myntra_tag_loop_rows.assigned_tag_loop} VARCHAR(120).
+     */
     public record AssignRequest(
             @NotBlank @Size(max = 120) String startTagLoop,
-            List<RowAssignment> rowOverrides) {
+            List<@NotNull @Valid RowAssignment> rowOverrides) {
     }
 
     public record RowAssignment(@NotNull UUID rowId, @NotBlank @Size(max = 120) String tagLoop) {

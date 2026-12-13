@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`) and Assignment T (picklist/batch/activity fixes in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`), Assignment T (committed `790aa22`), and Assignment U (Tag Loop `rowOverrides` validation in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -12,16 +12,16 @@ Reconciled after Assignments A–R (committed `2806ecc` / prior `755b9ca`) and A
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **11** |
+| Rows still OPEN | **10** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment S docs committed at `2806ecc`. Assignment T implementation + tests are in the **working tree** pending review (not committed). |
+| Evidence location | Assignment T committed at `790aa22`. Assignment U implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**48** rows (distinct **48**): prior closures plus Assignment T **F-38**, **F-47**, **P3-4** (outstanding picklist qty, batch complete guards, picklist activity persistence).
+**49** rows (distinct **49**): prior closures plus Assignment T **F-38**, **F-47**, **P3-4** and Assignment U **F-15** (Tag Loop `rowOverrides` cascading validation + fail-closed assign).
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
@@ -33,12 +33,12 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 
 ### 5. Still open (`OPEN`)
 
-**11** rows (distinct **11**):
+**10** rows (distinct **10**):
 
 | Source | IDs |
 |---|---|
 | Opus | P2-5, P3-1, P3-2, P3-5 |
-| Fable | F-15, F-48, F-50, F-51, F-54 |
+| Fable | F-48, F-50, F-51, F-54 |
 | Astra | A-15, A-23 |
 
 ### 6. Owner / product decisions
@@ -55,8 +55,7 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 
 1. **No seller walkthrough sign-off** (all UX and seller-day claims remain automated/MOCK).
 2. **P2-11** — must explicitly accept single-replica + local file storage for the pilot topology.
-3. **F-15** — Tag Loop row overrides not Cascading-validated (bad workbook risk).
-4. *(Assignment T closed F-38 / P3-4 / F-47 in code + tests — still need seller packing-station walkthrough.)*
+3. *(Assignment T closed F-38 / P3-4 / F-47; Assignment U closed F-15 in code + tests — still need seller packing-station / Tag Loop walkthrough.)*
 
 ### 9. Production launch blockers
 
@@ -79,8 +78,8 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment T) | HEAD **`2806ecc`** (Assignment S docs) + uncommitted Assignment T code/tests. Prior app baseline `755b9ca` (R). |
-| Commits after Q/R baseline | `2806ecc` (Assignment S audit reconciliation docs only). |
+| Verification target (Assignment U) | HEAD **`790aa22`** (Assignment T) + uncommitted Assignment U code/tests. Prior docs baseline `2806ecc` (S); app baseline before T was `755b9ca` (R). |
+| Commits after Q/R baseline | `2806ecc` (Assignment S docs); `790aa22` (Assignment T picklist/batch/activity). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
 | What "verified" means | An automated test at HEAD asserts the behaviour (see suite results below). It does **not** mean a seller accepted it, a browser run, or production Myntra/courier proof. |
@@ -120,11 +119,11 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Opus / engineering (P0-1..P3-9d) | 30 | 12 | 2 | 7 | 4 | 0 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 36 | 10 | 6 | 5 | 1 | 0 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 37 | 10 | 6 | 4 | 1 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 0 | 11 | 12 | 2 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
-| **Total rows** | **123** | **48** | **25** | **33** | **11** | **1** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **48** | **23** | **25** | **11** | **1** | **5** | **0** |
+| **Total rows** | **123** | **49** | **25** | **33** | **10** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **49** | **23** | **25** | **10** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
@@ -141,9 +140,9 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 | Band | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED |
 |---|---:|---:|---:|---:|---:|---:|
 | P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
-| P2 (F-11..F-40) | 30 | 19 | 5 | 4 | 1 | 1 |
+| P2 (F-11..F-40) | 30 | 20 | 5 | 4 | 0 | 1 |
 | P3 (F-41..F-58) | 18 | 9 | 3 | 2 | 4 | 0 |
-| **Total** | **58** | **36** | **10** | **6** | **5** | **1** |
+| **Total** | **58** | **37** | **10** | **6** | **4** | **1** |
 
 ### 2.4 Astra by priority
 
@@ -253,7 +252,7 @@ Same path conventions. "Not run by reviewer" means the evidence is a committed s
 | Fable | F-12 | Re-importing a corrected source file into the same job fails | P2 | Tag Loops | FIXED_AND_VERIFIED | `rows.deleteAllForJob` (`@Modifying`, flush/clear) | Re-import test in Tag Loop flow tests | None |
 | Fable | F-13 | After re-assigning, the old workbook is still offered for download | P2 | Tag Loops | FIXED_AND_VERIFIED | `clearGeneratedArtifacts` in `TagLoopJob` | Test expects 404 after reassign | None |
 | Fable | F-14 | In the UI, changing the starting Tag Loop after the first assignment has no effect | P2 | Tag Loops | FIXED_AND_VERIFIED | `tag-loop-workflow.ts` `applyJob` keeps only `sellerEdited` rows as overrides | `tag-loop-workflow.spec.ts` "keeps seller edits sticky when changing start value" | JSDOM spec only; no browser check |
-| Fable | F-15 | Row overrides are not validated | P2 | Tag Loops | OPEN | `AssignRequest` is `@Valid` but `rowOverrides` lacks cascading `@Valid` on the list type argument, so `RowAssignment` constraints are not enforced; unknown row ids not rejected | None | Whitespace / null / over-length overrides and unknown row ids remain weakly validated |
+| Fable | F-15 | Row overrides are not validated | P2 | Tag Loops | FIXED_AND_VERIFIED | Assignment U: `List<@NotNull @Valid RowAssignment>` cascading bean validation (`@NotNull` rowId, `@NotBlank`/`@Size(max=120)` tagLoop); `TagLoopWorkflowService.validatedRowOverrides` rejects unknown/ineligible/duplicate/blank/oversized before any row mutation or `clearGeneratedArtifacts`; `ApiException` → 400 `BAD_REQUEST` (not 401) | `TagLoopAssignValidationFlowTest` (valid override, blank/null/malformed/unknown/ineligible/duplicate/oversized → 400, workbook intact, unauth 401, seller-edit sticky) | Frontend Tag Loop UI not changed; seller Tag Loop walkthrough still human |
 | Fable | F-16 | Uploads above 1 MB are rejected although the feature allows 5 MB | P2 | Tag Loops | FIXED_NOT_FULLY_VERIFIED | `application.yml` multipart 5 MB; handler returns 413 for `MaxUploadSizeExceededException` | Frontend spec covers 413 | No backend test uploads a file between 1 MB and 5 MB |
 | Fable | F-17 | The MOCK marketplace adapter shares seeded orders across tenants | P2 | Security | FIXED_AND_VERIFIED | `MockMarketplaceAdapter` keyed tenant:connection:order, bounded, disabled by default (`kainazi.marketplace.mock.enabled=false`) | `MockMarketplaceAdapterTest` | MOCK must be explicitly enabled; tests enable it |
 | Fable | F-18 | Refresh-token rotation is not atomic and reuse does not revoke the session family | P2 | Security | FIXED_AND_VERIFIED | `claimActiveForRotation`; token family (V14); family revoked on reuse after grace | `RefreshTokenConcurrencyFlowTest` | Family revoke only after a configurable grace period |
@@ -413,8 +412,7 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 |---|---|
 | Seller acceptance absent | No moderated walkthrough sign-off |
 | P2-11 | Pilot must run single-replica + local files, or redesign |
-| F-15 | Tag Loop overrides can accept invalid row data |
-| Seller packing-station acceptance | F-38/F-47/P3-4 fixed in code; still need moderated print/complete walkthrough |
+| Seller packing-station / Tag Loop acceptance | F-38/F-47/P3-4/F-15 fixed in code; still need moderated print/complete and Tag Loop walkthrough |
 
 ### 9.2 Production-launch blockers
 
@@ -453,5 +451,8 @@ See `docs/seller-workflow-validation.md` for the automated seller-day scenario a
 | `cd frontend && npx ng build --configuration=production` | **SUCCESS** → `frontend/dist/kainazi-one` |
 | `cd backend && ./mvnw test package` (Assignment S) | **268** tests, 0 failures; BUILD SUCCESS (Flyway V19). |
 | `cd backend && ./mvnw test package` (Assignment T) | **Tests run: 272, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes new `BatchPicklistCompletionFlowTest` (4 methods). |
+| `cd backend && ./mvnw test package` (Assignment U) | **Tests run: 273, Failures: 0, Errors: 0, Skipped: 0**; **BUILD SUCCESS**; jar rebuilt. Includes new `TagLoopAssignValidationFlowTest`. |
+| `cd frontend && npx ng test --watch=false` (Assignment U) | **53** test files, **215** tests passed |
+| `cd frontend && npx ng build --configuration=production` (Assignment U) | **SUCCESS** → `frontend/dist/kainazi-one` |
 
 Environment: JDK 21, Docker/Testcontainers MySQL 8.4 required for backend integration tests. No production DB operations were run.

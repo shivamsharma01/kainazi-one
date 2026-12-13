@@ -308,13 +308,9 @@ public class TagLoopWorkflowService {
         if (eligible.isEmpty()) {
             throw new ApiException(400, "No eligible rows to assign");
         }
+        // Validate overrides before any row mutation or generated-artifact clear (F-15).
+        Map<UUID, String> overrides = validatedRowOverrides(request.rowOverrides(), jobRows, eligible);
         List<ProposedAssignment> proposed = sequences.propose(request.startTagLoop(), eligible.size());
-        Map<UUID, String> overrides = new HashMap<>();
-        if (request.rowOverrides() != null) {
-            for (RowAssignment override : request.rowOverrides()) {
-                overrides.put(override.rowId(), override.tagLoop().trim());
-            }
-        }
         Set<String> usedInJob = new HashSet<>();
         List<String> assignedValues = new ArrayList<>();
         for (int i = 0; i < eligible.size(); i++) {
@@ -622,6 +618,58 @@ public class TagLoopWorkflowService {
         }
         rows.saveAll(jobRows);
         job.applyReconcileCounts(eligible, rejected, warnings, now);
+    }
+
+    /**
+     * Validates request overrides before assignment mutates rows or clears generated artifacts (F-15).
+     * Bean Validation already enforces non-null entries, non-blank tagLoop, and max length 120; this
+     * rejects unknown/ineligible row ids and duplicate row ids in the payload.
+     */
+    private Map<UUID, String> validatedRowOverrides(
+            List<RowAssignment> rowOverrides, List<TagLoopRow> jobRows, List<TagLoopRow> eligible) {
+        if (rowOverrides == null || rowOverrides.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, TagLoopRow> byId = new HashMap<>();
+        for (TagLoopRow row : jobRows) {
+            byId.put(row.getId(), row);
+        }
+        Set<UUID> eligibleIds = new HashSet<>();
+        for (TagLoopRow row : eligible) {
+            eligibleIds.add(row.getId());
+        }
+        Set<UUID> seen = new HashSet<>();
+        Map<UUID, String> overrides = new LinkedHashMap<>();
+        for (RowAssignment override : rowOverrides) {
+            if (override == null) {
+                throw new ApiException(400, "rowOverrides entries must not be null");
+            }
+            if (override.rowId() == null) {
+                throw new ApiException(400, "rowOverrides.rowId is required");
+            }
+            if (!seen.add(override.rowId())) {
+                throw new ApiException(400, "Duplicate rowOverrides.rowId: " + override.rowId());
+            }
+            TagLoopRow row = byId.get(override.rowId());
+            if (row == null) {
+                throw new ApiException(400, "Unknown rowOverrides.rowId: " + override.rowId());
+            }
+            if (!eligibleIds.contains(row.getId())) {
+                throw new ApiException(400, "Row is not eligible for Tag Loop assignment: " + override.rowId());
+            }
+            if (override.tagLoop() == null) {
+                throw new ApiException(400, "rowOverrides.tagLoop is required");
+            }
+            String value = override.tagLoop().trim();
+            if (value.isEmpty()) {
+                throw new ApiException(400, "rowOverrides.tagLoop must not be blank");
+            }
+            if (value.length() > 120) {
+                throw new ApiException(400, "rowOverrides.tagLoop must be at most 120 characters");
+            }
+            overrides.put(override.rowId(), value);
+        }
+        return overrides;
     }
 
     private ChannelConnection requireMyntra(UUID connectionId) {
