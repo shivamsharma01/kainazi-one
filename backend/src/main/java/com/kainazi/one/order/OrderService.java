@@ -507,9 +507,9 @@ public class OrderService {
                         opsHooks.recordActivity(orderId, "WAREHOUSE_ASSIGNED", Map.of("warehouseId", request.warehouseId().toString()));
                     }
                     case ADD_TO_BATCH -> {
+                        // enroll records ORDER_ADDED_TO_BATCH once (idempotent key); do not double-write here.
                         opsHooks.addToBatch(orderId, request.batchId());
                         updated = self.get(orderId);
-                        opsHooks.recordActivity(orderId, "ORDER_ADDED_TO_BATCH", Map.of("batchId", request.batchId().toString()));
                     }
                     case EXPORT -> {
                         updated = self.get(orderId);
@@ -723,14 +723,10 @@ public class OrderService {
     }
 
     private String nextInternalNumber(UUID tenantId) {
-        for (int attempt = 0; attempt < 5; attempt++) {
-            String candidate = "ORD-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
-                    + "-" + Integer.toString((int) (Math.random() * 0xFFFF), 36).toUpperCase();
-            if (!orders.existsByTenantIdAndInternalOrderNumber(tenantId, candidate)) {
-                return candidate;
-            }
-        }
-        throw new ApiException(500, "Could not allocate an order number");
+        return com.kainazi.one.web.ReferenceNumbers.allocate(
+                "ORD",
+                0xFFFF,
+                candidate -> orders.existsByTenantIdAndInternalOrderNumber(tenantId, candidate));
     }
 
     private OrderDtos.OrderSummaryResponse toSummary(
@@ -896,32 +892,19 @@ public class OrderService {
     }
 
     private void requirePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
-        }
+        com.kainazi.one.web.PageRequests.requirePage(page, size);
     }
 
     private String requireText(String value, String message) {
-        if (value == null || value.trim().isEmpty()) {
-            throw new ApiException(400, message);
-        }
-        return value.trim();
+        return com.kainazi.one.web.TextInputs.requireText(value, message);
     }
 
     private String normalizeQuery(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 
     private String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 
     private boolean notBlank(String value) {

@@ -593,14 +593,8 @@ public class ReturnService {
     }
 
     private String nextNumber(UUID tenantId) {
-        for (int attempt = 0; attempt < 5; attempt++) {
-            String candidate = "RET-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
-                    + "-" + Integer.toString((int) (Math.random() * 0xFFF), 36).toUpperCase();
-            if (!returns.existsByTenantIdAndReturnNumber(tenantId, candidate)) {
-                return candidate;
-            }
-        }
-        throw new ApiException(500, "Could not allocate a return number");
+        return com.kainazi.one.web.ReferenceNumbers.allocate(
+                "RET", 0xFFF, candidate -> returns.existsByTenantIdAndReturnNumber(tenantId, candidate));
     }
 
     private ReturnDtos.ReturnSummaryResponse toSummary(SalesReturn salesReturn, List<ReturnItem> returnItems) {
@@ -674,27 +668,18 @@ public class ReturnService {
     }
 
     private void requirePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ApiException(400, "page must be >= 0 and size between 1 and 100");
-        }
+        com.kainazi.one.web.PageRequests.requirePage(page, size);
     }
 
     private String normalize(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 
     private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 
     private String requireText(String value, String message) {
-        String normalized = blankToNull(value);
-        if (normalized == null) {
-            throw new ApiException(400, message);
-        }
-        return normalized;
+        return com.kainazi.one.web.TextInputs.requireText(value, message);
     }
 }

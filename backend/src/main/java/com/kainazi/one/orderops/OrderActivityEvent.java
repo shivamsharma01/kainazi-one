@@ -23,18 +23,29 @@ public class OrderActivityEvent {
     private UUID actorUserId;
     @Column(name = "metadata_json", length = 2000)
     private String metadataJson;
+    @Column(name = "idempotency_key", nullable = false, length = 160)
+    private String idempotencyKey;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected OrderActivityEvent() {}
 
-    public OrderActivityEvent(UUID id, UUID tenantId, UUID orderId, String eventType, UUID actorUserId, String metadataJson, Instant createdAt) {
+    public OrderActivityEvent(
+            UUID id,
+            UUID tenantId,
+            UUID orderId,
+            String eventType,
+            UUID actorUserId,
+            String metadataJson,
+            String idempotencyKey,
+            Instant createdAt) {
         this.id = id;
         this.tenantId = tenantId;
         this.orderId = orderId;
         this.eventType = eventType;
         this.actorUserId = actorUserId;
         this.metadataJson = metadataJson;
+        this.idempotencyKey = idempotencyKey;
         this.createdAt = createdAt;
     }
 
@@ -44,5 +55,6 @@ public class OrderActivityEvent {
     public String getEventType() { return eventType; }
     public UUID getActorUserId() { return actorUserId; }
     public String getMetadataJson() { return metadataJson; }
+    public String getIdempotencyKey() { return idempotencyKey; }
     public Instant getCreatedAt() { return createdAt; }
 }

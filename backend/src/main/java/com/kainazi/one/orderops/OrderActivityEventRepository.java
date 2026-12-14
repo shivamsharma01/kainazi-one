@@ -10,4 +10,6 @@ public interface OrderActivityEventRepository extends JpaRepository<OrderActivit
     List<OrderActivityEvent> findByTenantIdAndEventTypeOrderByCreatedAtAsc(UUID tenantId, String eventType);
 
     long countByTenantIdAndEventType(UUID tenantId, String eventType);
+
+    boolean existsByTenantIdAndIdempotencyKey(UUID tenantId, String idempotencyKey);
 }

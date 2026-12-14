@@ -33,12 +33,12 @@ class FlywayMigrationFlowTest {
     @Test
     void appliesAllMigrationsOnFreshDatabase() {
         assertThat(flyway.info().current()).isNotNull();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("20");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("21");
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer migrationCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
-        assertThat(migrationCount).isEqualTo(20);
+        assertThat(migrationCount).isEqualTo(21);
 
         Integer orderItemsIndex = jdbc.queryForObject(
                 """

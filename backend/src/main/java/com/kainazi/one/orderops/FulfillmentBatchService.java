@@ -66,7 +66,11 @@ public class FulfillmentBatchService {
         FulfillmentBatch batch = new FulfillmentBatch(
                 UUID.randomUUID(), tenantId, number, warehouse.id(), TenantContext.userId(), now);
         batches.save(batch);
-        activity.record(null, "BATCH_CREATED", Map.of("batchId", batch.getId().toString(), "batchNumber", number));
+        activity.record(
+                null,
+                "BATCH_CREATED",
+                Map.of("batchId", batch.getId().toString(), "batchNumber", number),
+                "BATCH_CREATED:" + batch.getId());
         return toResponse(batch, warehouse.name(), 0);
     }
 
@@ -116,7 +120,7 @@ public class FulfillmentBatchService {
 
     @Transactional
     public OrderOpsDtos.BatchDetailResponse addOrders(UUID batchId, List<UUID> orderIds) {
-        FulfillmentBatch batch = require(batchId);
+        FulfillmentBatch batch = requireForUpdate(batchId);
         if (batch.getStatus() != BatchStatus.OPEN) {
             throw new ApiException(409, "Orders can only be added to OPEN batches");
         }
@@ -132,7 +136,7 @@ public class FulfillmentBatchService {
 
     @Transactional
     public void enroll(UUID batchId, UUID orderId) {
-        FulfillmentBatch batch = require(batchId);
+        FulfillmentBatch batch = requireForUpdate(batchId);
         enroll(batch, orderId, Instant.now());
     }
 
@@ -153,18 +157,22 @@ public class FulfillmentBatchService {
                 throw new ApiException(409, "Order warehouse does not match batch warehouse");
             }
         }
-        if (!members.findActiveMemberships(TenantContext.tenantId(), orderId).isEmpty()) {
-            throw new ApiException(409, "Order is already in an active batch");
-        }
+        // Same-batch retry is a no-op (must precede the "already in an active batch" check).
         if (members.findByTenantIdAndBatchIdAndOrderId(batch.getTenantId(), batch.getId(), orderId).isPresent()) {
             return;
         }
-        members.save(new FulfillmentBatchOrder(
-                UUID.randomUUID(), batch.getTenantId(), batch.getId(), orderId, now));
+        if (!members.findActiveMemberships(TenantContext.tenantId(), orderId).isEmpty()) {
+            throw new ApiException(409, "Order is already in an active batch");
+        }
+        FulfillmentBatchOrder membership = new FulfillmentBatchOrder(
+                UUID.randomUUID(), batch.getTenantId(), batch.getId(), orderId, now);
+        members.saveAndFlush(membership);
+        // Keyed by membership id so a later remove+re-add still records a new event.
         activity.record(
                 orderId,
                 "ORDER_ADDED_TO_BATCH",
-                Map.of("batchId", batch.getId().toString(), "batchNumber", batch.getBatchNumber()));
+                Map.of("batchId", batch.getId().toString(), "batchNumber", batch.getBatchNumber()),
+                "ORDER_ADDED_TO_BATCH:" + membership.getId());
     }
 
     @Transactional
@@ -180,11 +188,13 @@ public class FulfillmentBatchService {
         if (membership.isEmpty()) {
             throw new ApiException(404, "Order is not in this batch");
         }
+        UUID membershipId = membership.get().getId();
         members.deleteByTenantIdAndBatchIdAndOrderId(batch.getTenantId(), batchId, orderId);
         activity.record(
                 orderId,
                 "ORDER_REMOVED_FROM_BATCH",
-                Map.of("batchId", batchId.toString()));
+                Map.of("batchId", batchId.toString()),
+                "ORDER_REMOVED_FROM_BATCH:" + membershipId);
         return get(batchId);
     }
 
@@ -443,14 +453,8 @@ public class FulfillmentBatchService {
     }
 
     private String nextBatchNumber(UUID tenantId) {
-        for (int i = 0; i < 5; i++) {
-            String candidate = "BAT-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
-                    + "-" + Integer.toString((int) (Math.random() * 0xFFF), 36).toUpperCase();
-            if (!batches.existsByTenantIdAndBatchNumber(tenantId, candidate)) {
-                return candidate;
-            }
-        }
-        throw new ApiException(500, "Could not allocate a batch number");
+        return com.kainazi.one.web.ReferenceNumbers.allocate(
+                "BAT", 0xFFF, candidate -> batches.existsByTenantIdAndBatchNumber(tenantId, candidate));
     }
 
     private String warehouseName(UUID warehouseId) {

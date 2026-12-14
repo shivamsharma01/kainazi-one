@@ -804,20 +804,16 @@ public class FulfillmentService {
     }
 
     private String nextNumber(UUID tenantId, String prefix) {
-        for (int attempt = 0; attempt < 5; attempt++) {
-            String candidate = prefix + "-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
-                    + "-" + Integer.toString((int) (Math.random() * 0xFFF), 36).toUpperCase();
-            if (prefix.equals("FF") && !fulfillments.existsByTenantIdAndFulfillmentNumber(tenantId, candidate)) {
-                return candidate;
+        return com.kainazi.one.web.ReferenceNumbers.allocate(prefix, 0xFFF, candidate -> {
+            if ("FF".equals(prefix)) {
+                return fulfillments.existsByTenantIdAndFulfillmentNumber(tenantId, candidate);
             }
-            if (prefix.equals("SHP") && !shipments.existsByTenantIdAndShipmentReference(tenantId, candidate)) {
-                return candidate;
+            if ("SHP".equals(prefix)) {
+                return shipments.existsByTenantIdAndShipmentReference(tenantId, candidate);
             }
-            if (prefix.equals("PKG")) {
-                return candidate;
-            }
-        }
-        throw new ApiException(500, "Could not allocate a reference number");
+            // PKG references are truncated and not globally unique-checked here.
+            return false;
+        });
     }
 
     /** Safe for VARCHAR(40); never calls substring past the generated length (F-02). */
@@ -994,24 +990,14 @@ public class FulfillmentService {
     }
 
     private void requirePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ApiException(400, "Page must be 0 or greater and size must be between 1 and 100");
-        }
+        com.kainazi.one.web.PageRequests.requirePage(page, size);
     }
 
     private String normalize(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 
     private String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return com.kainazi.one.web.TextInputs.blankToNull(value);
     }
 }

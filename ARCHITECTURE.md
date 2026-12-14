@@ -92,7 +92,7 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V20__inventory_reservation_ref_index.sql` (twenty migrations). `FlywayMigrationFlowTest` asserts current version **20** on a fresh Testcontainers MySQL 8.4 database. V20 adds `idx_inventory_reservations_tenant_ref_status` for release/list-by-reference lookups.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V21__order_activity_idempotency.sql` (twenty-one migrations). `FlywayMigrationFlowTest` asserts current version **21** on a fresh Testcontainers MySQL 8.4 database. V20 adds `idx_inventory_reservations_tenant_ref_status`. V21 clears `order_activity_events` and adds required `idempotency_key` (unique per tenant).
 
 | Table | Contents |
 | --- | --- |
@@ -638,7 +638,8 @@ Documented in [docs/operations.md](docs/operations.md). In short:
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity, short-pick release, fulfillment cancel, and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, role authorization, concurrency/lock-order verification, and order operations on Testcontainers MySQL through **V20**.
+- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity, short-pick release, fulfillment cancel, and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, role authorization, concurrency/lock-order verification, timeline integrity, and order operations on Testcontainers MySQL through **V21**.
+- Shared request helpers live in `com.kainazi.one.web` (`PageRequests`, `TextInputs`, `ReferenceNumbers`, `PageSorts`). Reference numbers keep the `PREFIX-<time36>-<rand36>` format with `SecureRandom` and DB uniqueness as the final guard.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.
