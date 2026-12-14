@@ -1,6 +1,6 @@
 package com.kainazi.one.inventory;
 
-import com.kainazi.one.order.SalesOrderRepository;
+import com.kainazi.one.order.OrderService;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
 import com.kainazi.one.tenancy.TenantContext;
@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,12 +27,14 @@ public class InventoryService {
     /** Inventory quantities are integer units only; inclusive upper bound for a single mutation. */
     public static final int MAX_QUANTITY = 1_000_000_000;
 
+    public record StockSnapshot(int onHand, int reserved) {}
+
     private final InventoryBalanceRepository balances;
     private final InventoryMovementRepository movements;
     private final InventoryReservationRepository reservations;
     private final ProductService products;
     private final WarehouseService warehouses;
-    private final SalesOrderRepository orders;
+    private final OrderService orders;
     private final InventoryBalanceInitializer balanceInitializer;
 
     public InventoryService(
@@ -40,7 +43,7 @@ public class InventoryService {
             InventoryReservationRepository reservations,
             ProductService products,
             WarehouseService warehouses,
-            SalesOrderRepository orders,
+            @Lazy OrderService orders,
             InventoryBalanceInitializer balanceInitializer) {
         this.balances = balances;
         this.movements = movements;
@@ -49,6 +52,14 @@ public class InventoryService {
         this.warehouses = warehouses;
         this.orders = orders;
         this.balanceInitializer = balanceInitializer;
+    }
+
+    @Transactional(readOnly = true)
+    public StockSnapshot snapshot(UUID skuId, UUID warehouseId) {
+        return balances
+                .findByTenantIdAndSkuIdAndWarehouseId(TenantContext.tenantId(), skuId, warehouseId)
+                .map(balance -> new StockSnapshot(balance.getOnHandQuantity(), balance.getReservedQuantity()))
+                .orElse(new StockSnapshot(0, 0));
     }
 
     @Transactional(readOnly = true)
@@ -528,7 +539,7 @@ public class InventoryService {
     private void assertManualReleaseAllowed(UUID tenantId, String referenceId) {
         try {
             UUID maybeOrderId = UUID.fromString(referenceId);
-            if (orders.existsByIdAndTenantId(maybeOrderId, tenantId)) {
+            if (orders.exists(maybeOrderId)) {
                 throw new ApiException(
                         409, "Order-owned reservations must be released through order cancellation");
             }

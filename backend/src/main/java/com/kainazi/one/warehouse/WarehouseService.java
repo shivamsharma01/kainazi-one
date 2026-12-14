@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
@@ -71,6 +72,12 @@ public class WarehouseService {
     public WarehouseDtos.WarehouseResponse get(UUID id) {
         Warehouse warehouse = requireWarehouse(id);
         return toWarehouse(warehouse, mappings.countByWarehouseIdAndTenantId(warehouse.getId(), warehouse.getTenantId()));
+    }
+
+    /** Best-effort name lookup for list enrichment; missing warehouses are omitted rather than failing the list. */
+    @Transactional(readOnly = true)
+    public Optional<String> findName(UUID id) {
+        return warehouses.findByIdAndTenantId(id, TenantContext.tenantId()).map(Warehouse::getName);
     }
 
     @Transactional(readOnly = true)

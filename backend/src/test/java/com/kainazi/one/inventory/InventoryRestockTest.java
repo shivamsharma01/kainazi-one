@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.kainazi.one.order.SalesOrderRepository;
+import com.kainazi.one.order.OrderService;
 import com.kainazi.one.product.CatalogStatus;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
@@ -45,7 +45,7 @@ class InventoryRestockTest {
     private WarehouseService warehouses;
 
     @Mock
-    private SalesOrderRepository orders;
+    private OrderService orders;
 
     @Mock
     private InventoryBalanceInitializer balanceInitializer;

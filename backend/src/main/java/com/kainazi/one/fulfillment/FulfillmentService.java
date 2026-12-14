@@ -19,6 +19,7 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +44,7 @@ public class FulfillmentService {
             PackageItemRepository packageItems,
             ShipmentRepository shipments,
             FulfillmentStatusHistoryRepository history,
-            OrderService orders,
+            @Lazy OrderService orders,
             InventoryService inventory) {
         this.fulfillments = fulfillments;
         this.items = items;
@@ -524,7 +525,7 @@ public class FulfillmentService {
 
         Shipment shipment;
         try {
-            shipment = shipments.save(new Shipment(
+            shipment = shipments.saveAndFlush(new Shipment(
                     UUID.randomUUID(),
                     TenantContext.tenantId(),
                     fulfillment.getId(),
@@ -907,6 +908,43 @@ public class FulfillmentService {
                 shipment.getDispatchedAt(),
                 shipment.getCreatedAt(),
                 shipment.getUpdatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public Shipment requireShipment(UUID shipmentId) {
+        return shipments
+                .findByIdAndTenantId(shipmentId, TenantContext.tenantId())
+                .orElseThrow(() -> new ApiException(404, "Shipment not found"));
+    }
+
+    @Transactional
+    public Shipment saveShipment(Shipment shipment) {
+        return shipments.save(shipment);
+    }
+
+    @Transactional(readOnly = true)
+    public long countByStatuses(java.util.Collection<FulfillmentStatus> statuses) {
+        return fulfillments.countByTenantIdAndStatusIn(TenantContext.tenantId(), statuses);
+    }
+
+    @Transactional(readOnly = true)
+    public long countShipmentsByBookingStatuses(java.util.Collection<String> bookingStatuses) {
+        return shipments.countByTenantIdAndBookingStatusIn(TenantContext.tenantId(), bookingStatuses);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasNonCancelledForOrder(UUID orderId) {
+        return fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(TenantContext.tenantId(), orderId).stream()
+                .anyMatch(f -> f.getStatus() != FulfillmentStatus.CANCELLED);
+    }
+
+    @Transactional(readOnly = true)
+    public String latestFulfillmentStatus(UUID orderId) {
+        List<Fulfillment> orderFulfillments =
+                fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(TenantContext.tenantId(), orderId);
+        return orderFulfillments.isEmpty()
+                ? null
+                : orderFulfillments.get(orderFulfillments.size() - 1).getStatus().name();
     }
 
     private void requirePage(int page, int size) {

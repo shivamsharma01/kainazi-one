@@ -1,5 +1,6 @@
 package com.kainazi.one.shipping;
 
+import com.kainazi.one.crypto.CredentialCipher;
 import com.kainazi.one.shipping.provider.CourierProviderRegistry;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;

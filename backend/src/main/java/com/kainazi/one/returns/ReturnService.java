@@ -58,6 +58,11 @@ public class ReturnService {
     }
 
     @Transactional(readOnly = true)
+    public long countByStatuses(java.util.Collection<ReturnStatus> statuses) {
+        return returns.countByTenantIdAndStatusIn(TenantContext.tenantId(), statuses);
+    }
+
+    @Transactional(readOnly = true)
     public ReturnDtos.ReturnPageResponse list(
             String q,
             ReturnType returnType,

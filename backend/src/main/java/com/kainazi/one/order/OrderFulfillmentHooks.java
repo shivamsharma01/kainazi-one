@@ -15,6 +15,10 @@ public interface OrderFulfillmentHooks {
         return false;
     }
 
+    default boolean hasNonCancelledFulfillment(UUID orderId) {
+        return false;
+    }
+
     /** Cancels all non-terminal fulfillments for the order. Dispatched fulfillments are left intact. */
     default void cancelOpenForOrder(UUID orderId, String reason) {
     }

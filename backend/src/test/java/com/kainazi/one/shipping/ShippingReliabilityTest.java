@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.kainazi.one.shipping.provider.MockCourierProvider;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,12 @@ class ShippingReliabilityTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MockCourierProvider mockCourierProvider;
+
+    @Autowired
+    private ShippingProviderRequestRepository providerRequests;
 
     @Test
     void bookingFailurePersistsAndRebookCancelLabelMonotonicity() throws Exception {
@@ -192,6 +199,73 @@ class ShippingReliabilityTest {
                                 """.formatted(okConfigId, suffix)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.bookingStatus").value("BOOKED"));
+    }
+
+    @Test
+    void cancelLabelAndTrackingFailuresPersistOutsideDatabaseTransaction() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Ship Fail " + suffix, "owner-sfail-" + suffix + "@ship.test");
+
+        MvcResult failOps = mockMvc.perform(post("/api/courier-configurations")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "providerCode":"MOCK",
+                                  "displayName":"Fail Ops Mock",
+                                  "environment":"TEST",
+                                  "credentialsJson":"{\\"apiKey\\":\\"z\\",\\"failCancel\\":true,\\"failLabel\\":true,\\"failTrack\\":true}"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String failOpsId = JsonPath.read(failOps.getResponse().getContentAsString(), "$.id");
+
+        DispatchedShipment dispatched =
+                dispatchOrder(seller.token(), "Myntra Fail " + suffix, "FAIL-SKU-" + suffix, "DEL-FAIL-" + suffix, 1);
+
+        mockMvc.perform(post("/api/shipments/" + dispatched.shipmentId() + "/book")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"courierConfigId":"%s","idempotencyKey":"book-%s"}
+                                """.formatted(failOpsId, suffix)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingStatus").value("BOOKED"));
+        org.assertj.core.api.Assertions.assertThat(mockCourierProvider.lastCallHeldDatabaseTransaction()).isFalse();
+
+        mockMvc.perform(post("/api/shipments/" + dispatched.shipmentId() + "/cancel-booking")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isBadGateway());
+        org.assertj.core.api.Assertions.assertThat(mockCourierProvider.lastCallHeldDatabaseTransaction()).isFalse();
+
+        mockMvc.perform(get("/api/shipments/" + dispatched.shipmentId() + "/shipping")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.bookingStatus").value("BOOKED"))
+                .andExpect(jsonPath("$.bookingError").value("Mock courier refused cancellation"));
+
+        java.util.List<ShippingProviderRequest> cancelRows = providerRequests.findByTenantIdAndShipmentIdOrderByCreatedAtDesc(
+                UUID.fromString(seller.tenantId()), UUID.fromString(dispatched.shipmentId()));
+        org.assertj.core.api.Assertions.assertThat(cancelRows)
+                .anyMatch(row -> row.getOperation() == ShippingOperation.CANCEL && !row.isSuccess());
+
+        mockMvc.perform(post("/api/shipments/" + dispatched.shipmentId() + "/labels")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isBadGateway());
+        org.assertj.core.api.Assertions.assertThat(mockCourierProvider.lastCallHeldDatabaseTransaction()).isFalse();
+        mockMvc.perform(get("/api/shipments/" + dispatched.shipmentId() + "/labels")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(post("/api/shipments/" + dispatched.shipmentId() + "/tracking/sync")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isBadGateway());
+        org.assertj.core.api.Assertions.assertThat(mockCourierProvider.lastCallHeldDatabaseTransaction()).isFalse();
+
+        mockMvc.perform(get("/api/shipments/" + dispatched.shipmentId() + "/shipping")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.bookingStatus").value("BOOKED"))
+                .andExpect(jsonPath("$.bookingError").value("Mock courier tracking unavailable"));
     }
 
     private DispatchedShipment dispatchOrder(

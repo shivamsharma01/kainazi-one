@@ -32,6 +32,13 @@ public class OrderFulfillmentHooksImpl implements OrderFulfillmentHooks {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean hasNonCancelledFulfillment(UUID orderId) {
+        return fulfillments.findByTenantIdAndOrderIdOrderByCreatedAtAsc(TenantContext.tenantId(), orderId).stream()
+                .anyMatch(f -> f.getStatus() != FulfillmentStatus.CANCELLED);
+    }
+
+    @Override
     @Transactional
     public void cancelOpenForOrder(UUID orderId, String reason) {
         UUID tenantId = TenantContext.tenantId();

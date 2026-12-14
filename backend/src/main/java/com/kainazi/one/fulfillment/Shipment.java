@@ -201,6 +201,12 @@ public class Shipment {
         this.updatedAt = at;
     }
 
+    /** Records a provider error without changing booking status (cancel/label/track failures). */
+    public void recordProviderError(String error, Instant at) {
+        this.bookingError = error;
+        this.updatedAt = at;
+    }
+
     public void cancelBooking(Instant at) {
         this.bookingStatus = "CANCELLED";
         this.status = "CANCELLED";

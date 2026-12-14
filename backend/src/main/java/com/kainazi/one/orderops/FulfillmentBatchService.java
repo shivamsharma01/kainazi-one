@@ -3,11 +3,8 @@ package com.kainazi.one.orderops;
 import com.kainazi.one.fulfillment.FulfillmentService;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderItem;
-import com.kainazi.one.order.OrderItemRepository;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.order.OrderStatus;
-import com.kainazi.one.order.SalesOrder;
-import com.kainazi.one.order.SalesOrderRepository;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseDtos;
 import com.kainazi.one.warehouse.WarehouseService;
@@ -40,8 +37,6 @@ public class FulfillmentBatchService {
 
     private final FulfillmentBatchRepository batches;
     private final FulfillmentBatchOrderRepository members;
-    private final SalesOrderRepository orders;
-    private final OrderItemRepository items;
     private final OrderService orderService;
     private final FulfillmentService fulfillment;
     private final WarehouseService warehouses;
@@ -50,16 +45,12 @@ public class FulfillmentBatchService {
     public FulfillmentBatchService(
             FulfillmentBatchRepository batches,
             FulfillmentBatchOrderRepository members,
-            SalesOrderRepository orders,
-            OrderItemRepository items,
             @Lazy OrderService orderService,
             @Lazy FulfillmentService fulfillment,
             WarehouseService warehouses,
             OrderActivityService activity) {
         this.batches = batches;
         this.members = members;
-        this.orders = orders;
-        this.items = items;
         this.orderService = orderService;
         this.fulfillment = fulfillment;
         this.warehouses = warehouses;
@@ -104,17 +95,15 @@ public class FulfillmentBatchService {
         List<OrderOpsDtos.BatchMemberResponse> orderRows = new ArrayList<>();
         for (FulfillmentBatchOrder member :
                 members.findByTenantIdAndBatchIdOrderByAddedAtAsc(batch.getTenantId(), batch.getId())) {
-            SalesOrder order = orders
-                    .findByIdAndTenantId(member.getOrderId(), batch.getTenantId())
-                    .orElse(null);
+            OrderDtos.OrderResponse order = orderService.find(member.getOrderId()).orElse(null);
             if (order == null) {
                 continue;
             }
             orderRows.add(new OrderOpsDtos.BatchMemberResponse(
-                    order.getId(),
-                    order.getInternalOrderNumber(),
-                    order.getExternalOrderId(),
-                    order.getStatus().name(),
+                    order.id(),
+                    order.internalOrderNumber(),
+                    order.externalOrderId(),
+                    order.status().name(),
                     member.getAddedAt()));
         }
         return new OrderOpsDtos.BatchDetailResponse(
@@ -155,8 +144,7 @@ public class FulfillmentBatchService {
         if (order.status() == OrderStatus.CANCELLED) {
             throw new ApiException(409, "Cancelled orders cannot join a batch");
         }
-        List<OrderItem> lines =
-                items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+        List<OrderItem> lines = orderService.itemsForOrder(orderId);
         if (lines.isEmpty()) {
             throw new ApiException(409, "Order has no lines");
         }
@@ -286,14 +274,11 @@ public class FulfillmentBatchService {
         Map<UUID, Agg> aggregates = new LinkedHashMap<>();
         for (FulfillmentBatchOrder member :
                 members.findByTenantIdAndBatchIdOrderByAddedAtAsc(batch.getTenantId(), batch.getId())) {
-            SalesOrder order = orders
-                    .findByIdAndTenantId(member.getOrderId(), batch.getTenantId())
-                    .orElse(null);
-            if (order == null || !PICKLIST_ELIGIBLE.contains(order.getStatus())) {
+            OrderDtos.OrderResponse order = orderService.find(member.getOrderId()).orElse(null);
+            if (order == null || !PICKLIST_ELIGIBLE.contains(order.status())) {
                 continue;
             }
-            for (OrderItem line :
-                    items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(order.getId(), batch.getTenantId())) {
+            for (OrderItem line : orderService.itemsForOrder(order.id())) {
                 if (!line.getWarehouseId().equals(batch.getWarehouseId())) {
                     continue;
                 }
@@ -306,7 +291,7 @@ public class FulfillmentBatchService {
                         line.getSkuId(),
                         id -> new Agg(line.getSkuId(), line.getSellerSkuCode(), line.getProductName()));
                 agg.qty += outstanding;
-                agg.orderRefs.add(order.getInternalOrderNumber());
+                agg.orderRefs.add(order.internalOrderNumber());
             }
         }
         List<OrderOpsDtos.PicklistLine> lines = aggregates.values().stream()
@@ -387,8 +372,7 @@ public class FulfillmentBatchService {
             if (order.status() == OrderStatus.CANCELLED) {
                 return Optional.of("Cancelled orders cannot join a batch");
             }
-            List<OrderItem> lines =
-                    items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+            List<OrderItem> lines = orderService.itemsForOrder(orderId);
             for (OrderItem line : lines) {
                 if (!line.getWarehouseId().equals(batch.getWarehouseId())) {
                     return Optional.of("Order warehouse does not match batch warehouse");
@@ -432,12 +416,11 @@ public class FulfillmentBatchService {
     private int totalOutstandingPick(FulfillmentBatch batch, List<UUID> memberOrderIds) {
         int total = 0;
         for (UUID orderId : memberOrderIds) {
-            SalesOrder order = orders.findByIdAndTenantId(orderId, batch.getTenantId()).orElse(null);
-            if (order == null || !PICKLIST_ELIGIBLE.contains(order.getStatus())) {
+            OrderDtos.OrderResponse order = orderService.find(orderId).orElse(null);
+            if (order == null || !PICKLIST_ELIGIBLE.contains(order.status())) {
                 continue;
             }
-            for (OrderItem line :
-                    items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, batch.getTenantId())) {
+            for (OrderItem line : orderService.itemsForOrder(orderId)) {
                 if (!line.getWarehouseId().equals(batch.getWarehouseId())) {
                     continue;
                 }

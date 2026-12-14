@@ -5,6 +5,7 @@ import com.kainazi.one.web.ApiException;
 import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -105,6 +106,44 @@ public class ChannelConnectionService {
     @Transactional
     public ChannelConnection save(ChannelConnection connection) {
         return connections.save(connection);
+    }
+
+    /** Unscoped lookup for public callback authentication (tenant comes from the row). */
+    @Transactional(readOnly = true)
+    public Optional<ChannelConnection> findById(UUID id) {
+        return connections.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ChannelConnection> findByTenantAndId(UUID tenantId, UUID id) {
+        return connections.findByIdAndTenantId(id, tenantId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChannelConnection> listWithCredentials() {
+        return connections.findAllWithCredentials();
+    }
+
+    @Transactional
+    public void markSync(UUID tenantId, UUID connectionId, ChannelSyncHealth health) {
+        connections.findByIdAndTenantId(connectionId, tenantId).ifPresent(connection -> {
+            connection.markSync(health, Instant.now());
+            connections.save(connection);
+        });
+    }
+
+    @Transactional
+    public void markAuth(
+            UUID tenantId, UUID connectionId, boolean success, Instant tokenExpiresAt, String integrationVersion) {
+        connections.findByIdAndTenantId(connectionId, tenantId).ifPresent(connection -> {
+            Instant now = Instant.now();
+            if (success) {
+                connection.markAuthSuccess(tokenExpiresAt, integrationVersion, now);
+            } else {
+                connection.markAuthHealth(ChannelAuthStatus.INVALID, now);
+            }
+            connections.save(connection);
+        });
     }
 
     private ChannelConnection requireOwned(UUID id) {

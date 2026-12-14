@@ -80,6 +80,11 @@ class OrderFlowTest {
         String orderId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
         String orderNumber = JsonPath.read(created.getResponse().getContentAsString(), "$.internalOrderNumber");
 
+        mockMvc.perform(get("/api/orders")
+                        .header("Authorization", "Bearer " + sellerA.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].warehouseName").value("Delhi"));
+
         mockMvc.perform(get("/api/inventory/balances?skuId=" + skuA)
                         .header("Authorization", "Bearer " + sellerA.token()))
                 .andExpect(status().isOk())
@@ -230,6 +235,48 @@ class OrderFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(orderJson(channelB, skuB, warehouseB, 1, "10.00")))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void duplicateExternalOrderIdConflictsWithoutPartialInsert() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Orders Dup " + suffix, "owner-dup-" + suffix + "@orders.test");
+        String channel = createChannel(seller.token(), "Myntra Dup");
+        String product = createProduct(seller.token(), "Dup Tee");
+        String sku = createSku(seller.token(), product, "DUP-SKU-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "Dup WH", "DUP-" + suffix);
+        receiveStock(seller.token(), sku, warehouse, 5);
+
+        String body = """
+                {
+                  "channelConnectionId":"%s",
+                  "externalOrderId":"EXT-%s",
+                  "customerName":"Buyer",
+                  "shippingAddress":{
+                    "line1":"1 Road","city":"Delhi","state":"Delhi","postalCode":"110001","country":"India"
+                  },
+                  "currency":"INR",
+                  "items":[{"skuId":"%s","warehouseId":"%s","quantity":1,"unitPrice":10,"discount":0,"tax":0}]
+                }
+                """.formatted(channel, suffix, sku, warehouse);
+
+        mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("An order with that external id already exists for this channel"));
+
+        mockMvc.perform(get("/api/orders")
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)));
     }
 
     private String orderJson(String channelId, String skuId, String warehouseId, int qty, String price) {

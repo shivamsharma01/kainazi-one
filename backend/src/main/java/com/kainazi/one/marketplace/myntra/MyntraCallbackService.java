@@ -1,12 +1,12 @@
 package com.kainazi.one.marketplace.myntra;
 
 import com.kainazi.one.channel.ChannelConnection;
-import com.kainazi.one.channel.ChannelConnectionRepository;
+import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelConnectionStatus;
 import com.kainazi.one.channel.ChannelType;
 import com.kainazi.one.marketplace.MarketplaceInboundEvent;
 import com.kainazi.one.marketplace.MarketplaceInboundEventService;
-import com.kainazi.one.shipping.CredentialCipher;
+import com.kainazi.one.crypto.CredentialCipher;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +27,7 @@ public class MyntraCallbackService {
 
     private static final String UNAUTHORIZED = "Callback authentication failed";
 
-    private final ChannelConnectionRepository connections;
+    private final ChannelConnectionService connections;
     private final CredentialCipher cipher;
     private final ObjectMapper mapper;
     private final MarketplaceInboundEventService inboundEvents;
@@ -35,7 +35,7 @@ public class MyntraCallbackService {
     private final MyntraProperties properties;
 
     public MyntraCallbackService(
-            ChannelConnectionRepository connections,
+            ChannelConnectionService connections,
             CredentialCipher cipher,
             ObjectMapper mapper,
             MarketplaceInboundEventService inboundEvents,

@@ -18,10 +18,22 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 public class MockCourierProvider implements CourierProvider {
+
+    private final AtomicBoolean lastCallHeldDatabaseTransaction = new AtomicBoolean();
+
+    public boolean lastCallHeldDatabaseTransaction() {
+        return lastCallHeldDatabaseTransaction.get();
+    }
+
+    private void noteExternalCall() {
+        lastCallHeldDatabaseTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+    }
 
     @Override
     public CourierProviderCode code() {
@@ -41,6 +53,7 @@ public class MockCourierProvider implements CourierProvider {
 
     @Override
     public CourierBookingResult book(CourierBookingCommand command) {
+        noteExternalCall();
         if (command.credentialsJson() != null && command.credentialsJson().contains("\"failBook\":true")) {
             return new CourierBookingResult(false, null, null, null, "Mock courier refused booking");
         }
@@ -50,11 +63,18 @@ public class MockCourierProvider implements CourierProvider {
 
     @Override
     public void cancel(CourierCancelCommand command) {
-        // Always succeeds for foundation tests.
+        noteExternalCall();
+        if (command.credentialsJson() != null && command.credentialsJson().contains("\"failCancel\":true")) {
+            throw new IllegalStateException("Mock courier refused cancellation");
+        }
     }
 
     @Override
     public CourierLabelResult generateLabel(CourierLabelCommand command) {
+        noteExternalCall();
+        if (command.credentialsJson() != null && command.credentialsJson().contains("\"failLabel\":true")) {
+            return new CourierLabelResult(false, null, null, "Mock courier refused label");
+        }
         String tracking = command.trackingNumber() == null ? "MOCK" : command.trackingNumber();
         String body = "%PDF-1.4\n% MOCK LABEL — not a real courier document\n% AWB " + tracking + "\ntrailer\n%%EOF\n";
         return new CourierLabelResult(
@@ -63,6 +83,10 @@ public class MockCourierProvider implements CourierProvider {
 
     @Override
     public List<CourierTrackingUpdate> fetchTracking(CourierTrackCommand command) {
+        noteExternalCall();
+        if (command.credentialsJson() != null && command.credentialsJson().contains("\"failTrack\":true")) {
+            throw new IllegalStateException("Mock courier tracking unavailable");
+        }
         Instant now = Instant.now();
         return List.of(
                 new CourierTrackingUpdate(

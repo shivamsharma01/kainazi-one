@@ -51,15 +51,19 @@ Base package: `com.kainazi.one`.
 | `tenancy` | Tenant id taken from the access token and held for the request. |
 | `web` | Error body and exception handling. |
 | `channel` | Tenant-owned marketplace channel connections (seller accounts). Encrypted credential fields live on the connection; adapters live in `marketplace`. |
-| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`; Tag Loops workbook automation in `marketplace.myntra.tagloops`. **Known boundary violations:** direct use of inventory/channel repositories and shipping `CredentialCipher` / `LabelStorage` (Opus P2-5). |
-| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, consolidated picklists, exceptions, activity timeline. Intended to call owning services; **known boundary violations** still exist (direct use of `order` / `fulfillment` repositories — Opus P2-5). |
+| `crypto` | Shared secret encryption (`CredentialCipher`). Used by shipping courier configs and marketplace channel credentials. |
+| `storage` | Shared byte storage (`LabelStorage` / local files). Used for shipping labels and Myntra documents. |
+| `marketplace` | Provider-independent marketplace adapters, sync operations, inbound events, and order ingestion into `OrderService`. Myntra PPMP V4 lives in `marketplace.myntra`; Tag Loops workbook automation in `marketplace.myntra.tagloops`. Cross-module reads go through `InventoryService` and `ChannelConnectionService`. |
+| `orderops` | Seller order operations: enriched listing hooks, fulfillment batches, consolidated picklists, exceptions, activity timeline. Calls `OrderService`, `FulfillmentService`, `ReturnService`, and `MarketplaceSyncService` rather than their repositories. |
 | `product` | Tenant-owned products, SKUs, and channel SKU mappings. Mappings store external identifiers only and do not publish or synchronize marketplace listings. |
 | `warehouse` | Tenant-owned warehouses and channel warehouse mappings. Mappings store external location identifiers only and do not verify marketplace warehouses. |
 | `inventory` | Tenant-scoped stock balances by SKU and warehouse, immutable movement history, and reservation APIs used by orders. Does not synchronize marketplace inventory. |
 | `order` | Tenant-scoped sales orders, line items with catalog snapshots, status history, lifecycle transitions, and bulk actions. Reserves and releases inventory through `InventoryService`. |
 | `fulfillment` | Pick, pack, and dispatch workflows for confirmed orders. Consumes reservations and deducts on-hand stock through `InventoryService.consumeReservation`. |
 | `returns` | Customer returns and RTO: receiving, inspection, disposition, and restock through `InventoryService.restock`. |
-| `shipping` | Courier provider abstraction, tenant courier configs, shipment booking/labels/tracking on the existing `shipments` table. **Known boundary violation:** uses `fulfillment.ShipmentRepository` directly (Opus P2-5). Providers today: MANUAL and MOCK only. |
+| `shipping` | Courier provider abstraction, tenant courier configs, shipment booking/labels/tracking on the existing `shipments` table. Shipment rows are loaded and saved through `FulfillmentService`. Cancel, label, and tracking provider I/O run outside the database transaction (`ShippingBookingTx`). Providers today: MANUAL and MOCK only. |
+
+Repository ownership is enforced by `ModuleBoundaryArchTest` (ArchUnit): business modules may not depend on another module's `*Repository` types. Shared `crypto` / `storage` and identity/security filters are permitted.
 
 Entities are the persistence model. There is no second domain model beside them.
 

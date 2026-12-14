@@ -9,6 +9,7 @@ import com.kainazi.one.channel.ChannelConnectionRepository;
 import com.kainazi.one.channel.ChannelConnectionStatus;
 import com.kainazi.one.channel.ChannelSyncHealth;
 import com.kainazi.one.channel.ChannelType;
+import com.kainazi.one.crypto.CredentialCipher;
 import com.kainazi.one.identity.AccountStatus;
 import com.kainazi.one.identity.Tenant;
 import com.kainazi.one.identity.TenantRepository;

@@ -1,4 +1,4 @@
-package com.kainazi.one.shipping.storage;
+package com.kainazi.one.storage;
 
 import java.util.UUID;
 

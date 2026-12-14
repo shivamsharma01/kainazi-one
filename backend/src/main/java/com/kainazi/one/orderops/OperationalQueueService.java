@@ -1,19 +1,16 @@
 package com.kainazi.one.orderops;
 
-import com.kainazi.one.fulfillment.FulfillmentRepository;
+import com.kainazi.one.fulfillment.FulfillmentService;
 import com.kainazi.one.fulfillment.FulfillmentStatus;
-import com.kainazi.one.fulfillment.ShipmentRepository;
-import com.kainazi.one.marketplace.MarketplaceSyncOperationRepository;
+import com.kainazi.one.marketplace.MarketplaceSyncService;
 import com.kainazi.one.marketplace.SyncStatus;
+import com.kainazi.one.order.OrderService;
 import com.kainazi.one.order.OrderStatus;
-import com.kainazi.one.order.SalesOrderRepository;
+import com.kainazi.one.returns.ReturnService;
 import com.kainazi.one.returns.ReturnStatus;
-import com.kainazi.one.returns.SalesReturnRepository;
-import com.kainazi.one.tenancy.TenantContext;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,23 +20,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OperationalQueueService {
 
-    private final SalesOrderRepository orders;
-    private final FulfillmentRepository fulfillments;
-    private final ShipmentRepository shipments;
+    private final OrderService orders;
+    private final FulfillmentService fulfillments;
     private final OrderExceptionRepository exceptions;
-    private final SalesReturnRepository returns;
-    private final MarketplaceSyncOperationRepository syncOps;
+    private final ReturnService returns;
+    private final MarketplaceSyncService syncOps;
 
     public OperationalQueueService(
-            SalesOrderRepository orders,
-            FulfillmentRepository fulfillments,
-            ShipmentRepository shipments,
+            OrderService orders,
+            FulfillmentService fulfillments,
             OrderExceptionRepository exceptions,
-            SalesReturnRepository returns,
-            MarketplaceSyncOperationRepository syncOps) {
+            ReturnService returns,
+            MarketplaceSyncService syncOps) {
         this.orders = orders;
         this.fulfillments = fulfillments;
-        this.shipments = shipments;
         this.exceptions = exceptions;
         this.returns = returns;
         this.syncOps = syncOps;
@@ -47,11 +41,9 @@ public class OperationalQueueService {
 
     @Transactional(readOnly = true)
     public OrderOpsDtos.WorkQueuesResponse queues() {
-        UUID tenantId = TenantContext.tenantId();
         List<OrderOpsDtos.WorkQueueItem> items = new ArrayList<>();
 
-        long awaitingProcessing = orders.countByTenantIdAndStatusIn(
-                tenantId, EnumSet.of(OrderStatus.NEW, OrderStatus.CONFIRMED));
+        long awaitingProcessing = orders.countByStatuses(EnumSet.of(OrderStatus.NEW, OrderStatus.CONFIRMED));
         items.add(queue(
                 "orders_awaiting_processing",
                 "Orders awaiting processing",
@@ -59,7 +51,7 @@ public class OperationalQueueService {
                 "/orders?status=NEW",
                 "Confirm or move eligible orders into processing"));
 
-        long onHold = orders.countByTenantIdAndStatus(tenantId, OrderStatus.ON_HOLD);
+        long onHold = orders.countByStatus(OrderStatus.ON_HOLD);
         items.add(queue(
                 "orders_on_hold",
                 "Orders on hold",
@@ -67,13 +59,11 @@ public class OperationalQueueService {
                 "/orders?status=ON_HOLD",
                 "Review hold reason and release when ready"));
 
-        long picking = fulfillments.countByTenantIdAndStatusIn(
-                tenantId,
-                EnumSet.of(
-                        FulfillmentStatus.CREATED,
-                        FulfillmentStatus.PICKING,
-                        FulfillmentStatus.PICKED,
-                        FulfillmentStatus.PACKING));
+        long picking = fulfillments.countByStatuses(EnumSet.of(
+                FulfillmentStatus.CREATED,
+                FulfillmentStatus.PICKING,
+                FulfillmentStatus.PICKED,
+                FulfillmentStatus.PACKING));
         items.add(queue(
                 "fulfillments_in_progress",
                 "Picking / packing in progress",
@@ -81,8 +71,7 @@ public class OperationalQueueService {
                 "/fulfillment",
                 "Continue pick, pack, or complete short picks"));
 
-        long readyDispatch = fulfillments.countByTenantIdAndStatusIn(
-                tenantId, EnumSet.of(FulfillmentStatus.PACKED));
+        long readyDispatch = fulfillments.countByStatuses(EnumSet.of(FulfillmentStatus.PACKED));
         items.add(queue(
                 "fulfillments_ready_dispatch",
                 "Ready for dispatch",
@@ -90,8 +79,7 @@ public class OperationalQueueService {
                 "/fulfillment?status=PACKED",
                 "Dispatch packed packages"));
 
-        long booking = shipments.countByTenantIdAndBookingStatusIn(
-                tenantId, List.of("NOT_BOOKED", "FAILED", "PENDING"));
+        long booking = fulfillments.countShipmentsByBookingStatuses(List.of("NOT_BOOKED", "FAILED", "PENDING"));
         items.add(queue(
                 "shipments_awaiting_booking",
                 "Shipments awaiting booking",
@@ -99,7 +87,8 @@ public class OperationalQueueService {
                 "/shipping",
                 "Book courier or enter manual AWB"));
 
-        long openExceptions = exceptions.countByTenantIdAndStatus(tenantId, ExceptionStatus.OPEN);
+        long openExceptions = exceptions.countByTenantIdAndStatus(
+                com.kainazi.one.tenancy.TenantContext.tenantId(), ExceptionStatus.OPEN);
         items.add(queue(
                 "open_exceptions",
                 "Open operational exceptions",
@@ -107,14 +96,12 @@ public class OperationalQueueService {
                 "/order-ops/exceptions?status=OPEN",
                 "Investigate and resolve"));
 
-        long returnsOpen = returns.countByTenantIdAndStatusIn(
-                tenantId,
-                EnumSet.of(
-                        ReturnStatus.REQUESTED,
-                        ReturnStatus.APPROVED,
-                        ReturnStatus.IN_TRANSIT,
-                        ReturnStatus.RECEIVED,
-                        ReturnStatus.INSPECTING));
+        long returnsOpen = returns.countByStatuses(EnumSet.of(
+                ReturnStatus.REQUESTED,
+                ReturnStatus.APPROVED,
+                ReturnStatus.IN_TRANSIT,
+                ReturnStatus.RECEIVED,
+                ReturnStatus.INSPECTING));
         items.add(queue(
                 "returns_awaiting",
                 "Returns awaiting inspection or completion",
@@ -122,8 +109,7 @@ public class OperationalQueueService {
                 "/returns",
                 "Receive, inspect, or complete return"));
 
-        long syncFailed = syncOps.countByTenantIdAndStatusIn(
-                tenantId, EnumSet.of(SyncStatus.FAILED, SyncStatus.RETRY_SCHEDULED));
+        long syncFailed = syncOps.countByStatuses(EnumSet.of(SyncStatus.FAILED, SyncStatus.RETRY_SCHEDULED));
         items.add(queue(
                 "marketplace_ops_attention",
                 "Marketplace operations needing attention",

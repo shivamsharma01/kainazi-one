@@ -3,7 +3,6 @@ package com.kainazi.one.shipping;
 import com.kainazi.one.fulfillment.FulfillmentDtos;
 import com.kainazi.one.fulfillment.FulfillmentService;
 import com.kainazi.one.fulfillment.Shipment;
-import com.kainazi.one.fulfillment.ShipmentRepository;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.shipping.provider.CourierCommands.CourierBookingCommand;
@@ -17,7 +16,7 @@ import com.kainazi.one.shipping.provider.CourierCommands.CourierWebhookPayload;
 import com.kainazi.one.shipping.provider.CourierProvider;
 import com.kainazi.one.shipping.provider.CourierProviderRegistry;
 import com.kainazi.one.shipping.provider.MockCourierProvider;
-import com.kainazi.one.shipping.storage.LabelStorage;
+import com.kainazi.one.storage.LabelStorage;
 import com.kainazi.one.orderops.OrderExceptionService;
 import com.kainazi.one.orderops.OrderExceptionType;
 import com.kainazi.one.tenancy.TenantContext;
@@ -37,7 +36,6 @@ public class ShippingService {
 
     private static final int MAX_LABEL_BYTES = 5 * 1024 * 1024;
 
-    private final ShipmentRepository shipments;
     private final FulfillmentService fulfillments;
     private final OrderService orders;
     private final CourierConfigService courierConfigs;
@@ -51,7 +49,6 @@ public class ShippingService {
     private final OrderExceptionService exceptions;
 
     public ShippingService(
-            ShipmentRepository shipments,
             FulfillmentService fulfillments,
             OrderService orders,
             CourierConfigService courierConfigs,
@@ -63,7 +60,6 @@ public class ShippingService {
             LabelStorage labelStorage,
             ShippingBookingTx bookingTx,
             @Lazy OrderExceptionService exceptions) {
-        this.shipments = shipments;
         this.fulfillments = fulfillments;
         this.orders = orders;
         this.courierConfigs = courierConfigs;
@@ -202,7 +198,7 @@ public class ShippingService {
                 now)));
 
         shipment.applyManualBooking(request.trackingNumber().trim(), blankToNull(request.carrierName()), now);
-        shipments.save(shipment);
+        fulfillments.saveShipment(shipment);
         audit.markSuccess("manual:" + request.trackingNumber().trim(), now);
         providerRequests.save(audit);
         recordTracking(
@@ -218,7 +214,6 @@ public class ShippingService {
         return toDetail(shipment);
     }
 
-    @Transactional
     public ShippingDtos.ShipmentShippingResponse cancelBooking(UUID shipmentId) {
         Shipment shipment = requireShipment(shipmentId);
         if ("DELIVERED".equalsIgnoreCase(shipment.getStatus())) {
@@ -227,36 +222,45 @@ public class ShippingService {
         if (!"BOOKED".equals(shipment.getBookingStatus()) && !"FAILED".equals(shipment.getBookingStatus())) {
             throw new ApiException(409, "Shipment booking cannot be cancelled in status " + shipment.getBookingStatus());
         }
-        if (shipment.getProviderCode() != null) {
+        String idempotencyKey = shipmentScopedKey(shipmentId, "cancel", "cancel");
+        Optional<ShippingProviderRequest> existing = providerRequests.findByTenantIdAndOperationAndIdempotencyKey(
+                TenantContext.tenantId(), ShippingOperation.CANCEL, idempotencyKey);
+        if (existing.isPresent() && existing.get().isSuccess()) {
+            return toDetail(requireShipment(shipmentId));
+        }
+        ShippingProviderRequest audit = existing.orElseGet(() -> bookingTx.saveRequest(new ShippingProviderRequest(
+                UUID.randomUUID(),
+                TenantContext.tenantId(),
+                shipmentId,
+                shipment.getCourierConfigId(),
+                shipment.getProviderCode() == null ? "NONE" : shipment.getProviderCode(),
+                ShippingOperation.CANCEL,
+                idempotencyKey,
+                "cancel",
+                Instant.now())));
+
+        if ("BOOKED".equals(shipment.getBookingStatus()) && shipment.getProviderCode() != null) {
             CourierProviderCode code = CourierProviderCode.valueOf(shipment.getProviderCode());
             CourierProvider provider = providers.require(code);
             if (provider.supports(CourierCapability.CANCEL) && shipment.getCourierConfigId() != null) {
                 CourierConfiguration config = courierConfigs.requireActive(shipment.getCourierConfigId());
-                provider.cancel(new CourierCancelCommand(
-                        TenantContext.tenantId(),
-                        shipment.getId(),
-                        shipment.getProviderBookingReference(),
-                        shipment.getTrackingNumber(),
-                        courierConfigs.decryptCredentials(config)));
+                try {
+                    provider.cancel(new CourierCancelCommand(
+                            TenantContext.tenantId(),
+                            shipment.getId(),
+                            shipment.getProviderBookingReference(),
+                            shipment.getTrackingNumber(),
+                            courierConfigs.decryptCredentials(config)));
+                } catch (RuntimeException ex) {
+                    String err = safeError(ex.getMessage());
+                    bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
+                    throw new ApiException(502, "Courier cancellation failed");
+                }
             }
         }
-        Instant now = Instant.now();
-        shipment.cancelBooking(now);
-        shipments.save(shipment);
-        recordTracking(
-                shipment,
-                "cancel-" + shipment.getId() + "-" + now.toEpochMilli(),
-                "CANCELLED",
-                TrackingStatus.CANCELLED,
-                "Booking cancelled",
-                null,
-                now,
-                TrackingEventSource.API,
-                TenantContext.userId());
-        return toDetail(shipment);
+        return toDetail(bookingTx.persistCancelSuccess(shipmentId, audit.getId()));
     }
 
-    @Transactional
     public ShippingDtos.LabelResponse generateLabel(UUID shipmentId) {
         Shipment shipment = requireShipment(shipmentId);
         if (!"BOOKED".equals(shipment.getBookingStatus())) {
@@ -276,44 +280,61 @@ public class ShippingService {
             throw new ApiException(400, "Provider does not support label generation");
         }
         String credentials = null;
-        if (shipment.getCourierConfigId() != null) {
-            credentials = courierConfigs.decryptCredentials(courierConfigs.requireActive(shipment.getCourierConfigId()));
+        UUID configId = shipment.getCourierConfigId();
+        if (configId != null) {
+            credentials = courierConfigs.decryptCredentials(courierConfigs.requireActive(configId));
         }
-        CourierLabelResult result = provider.generateLabel(new CourierLabelCommand(
+        String idempotencyKey = shipmentScopedKey(
+                shipmentId, "label-v" + shipment.getBookingVersion(), "label");
+        Optional<ShippingProviderRequest> existing = providerRequests.findByTenantIdAndOperationAndIdempotencyKey(
+                TenantContext.tenantId(), ShippingOperation.LABEL, idempotencyKey);
+        if (existing.isPresent() && existing.get().isSuccess()) {
+            Optional<ShipmentLabel> replay = labels.findFirstByTenantIdAndShipmentIdAndBookingVersionOrderByCreatedAtDesc(
+                    TenantContext.tenantId(), shipmentId, shipment.getBookingVersion());
+            if (replay.isPresent()) {
+                return toLabel(replay.get());
+            }
+        }
+        ShippingProviderRequest audit = existing.orElseGet(() -> bookingTx.saveRequest(new ShippingProviderRequest(
+                UUID.randomUUID(),
                 TenantContext.tenantId(),
-                shipment.getId(),
-                shipment.getProviderBookingReference(),
-                shipment.getTrackingNumber(),
-                credentials));
+                shipmentId,
+                configId,
+                shipment.getProviderCode(),
+                ShippingOperation.LABEL,
+                idempotencyKey,
+                "label",
+                Instant.now())));
+
+        CourierLabelResult result;
+        try {
+            result = provider.generateLabel(new CourierLabelCommand(
+                    TenantContext.tenantId(),
+                    shipment.getId(),
+                    shipment.getProviderBookingReference(),
+                    shipment.getTrackingNumber(),
+                    credentials));
+        } catch (RuntimeException ex) {
+            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), safeError(ex.getMessage()));
+            throw new ApiException(502, "Label generation failed");
+        }
         if (!result.success() || result.pdfBytes() == null) {
+            String err = safeError(result.errorMessage() == null ? "Label generation failed" : result.errorMessage());
+            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
             throw new ApiException(502, result.errorMessage() == null ? "Label generation failed" : result.errorMessage());
         }
         validatePdf(result.pdfBytes());
-        Instant now = Instant.now();
         String storageKey = UUID.randomUUID().toString().replace("-", "") + ".pdf";
         labelStorage.store(TenantContext.tenantId(), storageKey, result.pdfBytes());
-        ShipmentLabel label = labels.save(new ShipmentLabel(
-                UUID.randomUUID(),
-                TenantContext.tenantId(),
+        ShipmentLabel label = bookingTx.persistLabel(
                 shipment.getId(),
+                audit.getId(),
                 "application/pdf",
                 result.fileName() == null ? storageKey : result.fileName(),
                 storageKey,
                 result.pdfBytes().length,
                 shipment.getProviderCode(),
-                shipment.getBookingVersion(),
-                TenantContext.userId(),
-                now));
-        recordTracking(
-                shipment,
-                "label-" + label.getId(),
-                "LABEL_CREATED",
-                TrackingStatus.LABEL_CREATED,
-                "Shipping label created",
-                null,
-                now,
-                TrackingEventSource.API,
-                TenantContext.userId());
+                shipment.getBookingVersion());
         return toLabel(label);
     }
 
@@ -361,7 +382,6 @@ public class ShippingService {
         return toTracking(event);
     }
 
-    @Transactional
     public List<ShippingDtos.TrackingEventResponse> syncTracking(UUID shipmentId) {
         Shipment shipment = requireShipment(shipmentId);
         if (shipment.getProviderCode() == null) {
@@ -373,18 +393,34 @@ public class ShippingService {
             throw new ApiException(400, "Provider does not support tracking sync");
         }
         String credentials = null;
-        if (shipment.getCourierConfigId() != null) {
-            credentials = courierConfigs.decryptCredentials(courierConfigs.requireActive(shipment.getCourierConfigId()));
+        UUID configId = shipment.getCourierConfigId();
+        if (configId != null) {
+            credentials = courierConfigs.decryptCredentials(courierConfigs.requireActive(configId));
         }
-        List<CourierTrackingUpdate> updates = provider.fetchTracking(new CourierTrackCommand(
+        String idempotencyKey = shipmentScopedKey(shipmentId, "track-" + Instant.now().toEpochMilli(), "track");
+        ShippingProviderRequest audit = bookingTx.saveRequest(new ShippingProviderRequest(
+                UUID.randomUUID(),
                 TenantContext.tenantId(),
-                shipment.getId(),
-                shipment.getProviderBookingReference(),
-                shipment.getTrackingNumber(),
-                credentials));
-        for (CourierTrackingUpdate update : updates) {
-            upsertTracking(shipment, update, TrackingEventSource.API);
+                shipmentId,
+                configId,
+                shipment.getProviderCode(),
+                ShippingOperation.TRACK,
+                idempotencyKey,
+                "track",
+                Instant.now()));
+        List<CourierTrackingUpdate> updates;
+        try {
+            updates = provider.fetchTracking(new CourierTrackCommand(
+                    TenantContext.tenantId(),
+                    shipment.getId(),
+                    shipment.getProviderBookingReference(),
+                    shipment.getTrackingNumber(),
+                    credentials));
+        } catch (RuntimeException ex) {
+            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), safeError(ex.getMessage()));
+            throw new ApiException(502, "Tracking sync failed");
         }
+        bookingTx.persistTrackingUpdates(shipmentId, audit.getId(), updates, TrackingEventSource.API);
         return listTracking(shipmentId);
     }
 
@@ -411,16 +447,19 @@ public class ShippingService {
             }
         }
         try {
-            recordTracking(
-                    shipment,
+            trackingEvents.saveAndFlush(new ShipmentTrackingEvent(
+                    UUID.randomUUID(),
+                    TenantContext.tenantId(),
+                    shipment.getId(),
                     update.providerEventId(),
                     update.providerStatus(),
                     status,
                     update.description(),
                     update.location(),
                     update.eventAt() == null ? Instant.now() : update.eventAt(),
+                    Instant.now(),
                     source,
-                    null);
+                    null));
         } catch (DataIntegrityViolationException ignored) {
             return;
         }
@@ -478,7 +517,7 @@ public class ShippingService {
             return;
         }
         shipment.applyLogisticsStatus(mapped, at);
-        shipments.save(shipment);
+        fulfillments.saveShipment(shipment);
     }
 
     private void requireBookable(Shipment shipment) {
@@ -500,9 +539,7 @@ public class ShippingService {
     }
 
     private Shipment requireShipment(UUID id) {
-        return shipments
-                .findByIdAndTenantId(id, TenantContext.tenantId())
-                .orElseThrow(() -> new ApiException(404, "Shipment not found"));
+        return fulfillments.requireShipment(id);
     }
 
     private void validatePdf(byte[] bytes) {

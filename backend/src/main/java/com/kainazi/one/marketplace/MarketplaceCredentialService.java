@@ -8,7 +8,7 @@ import com.kainazi.one.channel.ChannelDtos;
 import com.kainazi.one.marketplace.adapter.MarketplaceAdapter;
 import com.kainazi.one.marketplace.adapter.MarketplaceAdapterRegistry;
 import com.kainazi.one.marketplace.adapter.MarketplaceModels.AuthResult;
-import com.kainazi.one.shipping.CredentialCipher;
+import com.kainazi.one.crypto.CredentialCipher;
 import com.kainazi.one.web.ApiException;
 import java.time.Instant;
 import org.springframework.stereotype.Service;

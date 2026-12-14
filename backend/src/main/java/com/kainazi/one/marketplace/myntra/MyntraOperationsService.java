@@ -6,8 +6,7 @@ import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelDtos;
 import com.kainazi.one.channel.ChannelSyncHealth;
 import com.kainazi.one.channel.ChannelType;
-import com.kainazi.one.inventory.InventoryBalance;
-import com.kainazi.one.inventory.InventoryBalanceRepository;
+import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.marketplace.MarketplaceCredentialService;
 import com.kainazi.one.marketplace.MarketplaceDtos;
 import com.kainazi.one.marketplace.MarketplaceSyncOperation;
@@ -35,7 +34,7 @@ import com.kainazi.one.marketplace.myntra.MyntraDtos.WarehouseSkusRequest;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.product.ProductService;
-import com.kainazi.one.shipping.storage.LabelStorage;
+import com.kainazi.one.storage.LabelStorage;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
@@ -80,7 +79,7 @@ public class MyntraOperationsService {
     private final OrderService orders;
     private final ProductService products;
     private final WarehouseService warehouses;
-    private final InventoryBalanceRepository balances;
+    private final InventoryService inventory;
     private final MyntraOrderLinkRepository links;
     private final MyntraPacketRefRepository packets;
     private final MyntraDocumentRepository documents;
@@ -97,7 +96,7 @@ public class MyntraOperationsService {
             OrderService orders,
             ProductService products,
             WarehouseService warehouses,
-            InventoryBalanceRepository balances,
+            InventoryService inventory,
             MyntraOrderLinkRepository links,
             MyntraPacketRefRepository packets,
             MyntraDocumentRepository documents,
@@ -112,7 +111,7 @@ public class MyntraOperationsService {
         this.orders = orders;
         this.products = products;
         this.warehouses = warehouses;
-        this.balances = balances;
+        this.inventory = inventory;
         this.links = links;
         this.packets = packets;
         this.documents = documents;
@@ -305,10 +304,8 @@ public class MyntraOperationsService {
                 // Derive from internal stock through the channel SKU/warehouse mappings.
                 UUID skuId = products.resolveSkuIdByExternal(ctx.connection().getId(), item.sku());
                 UUID warehouseId = warehouses.resolveWarehouseIdByExternal(ctx.connection().getId(), item.storeCode());
-                Optional<InventoryBalance> balance = balances.findByTenantIdAndSkuIdAndWarehouseId(tenantId, skuId, warehouseId);
-                quantity = ctx.creds().inventoryAvailableMode().compute(
-                        balance.map(InventoryBalance::getOnHandQuantity).orElse(0),
-                        balance.map(InventoryBalance::getReservedQuantity).orElse(0));
+                InventoryService.StockSnapshot stock = inventory.snapshot(skuId, warehouseId);
+                quantity = ctx.creds().inventoryAvailableMode().compute(stock.onHand(), stock.reserved());
             } else if (quantity < 0) {
                 throw MyntraException.invalid("quantity must be zero or greater for SKU " + item.sku());
             }

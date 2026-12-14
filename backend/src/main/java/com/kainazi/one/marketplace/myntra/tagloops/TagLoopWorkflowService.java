@@ -18,7 +18,7 @@ import com.kainazi.one.marketplace.myntra.tagloops.TagLoopSequenceService.Propos
 import com.kainazi.one.marketplace.myntra.tagloops.TagLoopWorkbookIO.ParsedSource;
 import com.kainazi.one.marketplace.myntra.tagloops.TagLoopWorkbookIO.ParsedTemplate;
 import com.kainazi.one.marketplace.myntra.tagloops.TagLoopWorkbookIO.SourceRow;
-import com.kainazi.one.shipping.storage.LabelStorage;
+import com.kainazi.one.storage.LabelStorage;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.security.MessageDigest;

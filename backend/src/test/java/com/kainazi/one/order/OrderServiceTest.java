@@ -94,7 +94,7 @@ class OrderServiceTest {
         when(warehouses.requireActiveWarehouse(warehouseId)).thenReturn(warehouse());
         when(products.getProduct(productId)).thenReturn(product());
         when(orders.existsByTenantIdAndInternalOrderNumber(eq(tenantId), any())).thenReturn(false);
-        when(orders.save(any(SalesOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orders.saveAndFlush(any(SalesOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(items.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(history.save(any(OrderStatusHistory.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(any(), eq(tenantId)))
@@ -119,7 +119,7 @@ class OrderServiceTest {
         when(warehouses.requireActiveWarehouse(warehouseId)).thenReturn(warehouse());
         when(products.getProduct(productId)).thenReturn(product());
         when(orders.existsByTenantIdAndInternalOrderNumber(eq(tenantId), any())).thenReturn(false);
-        when(orders.save(any(SalesOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orders.saveAndFlush(any(SalesOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(items.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(history.save(any(OrderStatusHistory.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(any(), eq(tenantId)))

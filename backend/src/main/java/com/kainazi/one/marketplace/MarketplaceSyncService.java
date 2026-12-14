@@ -55,6 +55,11 @@ public class MarketplaceSyncService {
     }
 
     @Transactional(readOnly = true)
+    public long countByStatuses(java.util.Collection<SyncStatus> statuses) {
+        return operations.countByTenantIdAndStatusIn(TenantContext.tenantId(), statuses);
+    }
+
+    @Transactional(readOnly = true)
     public MarketplaceDtos.SyncOperationResponse get(UUID id) {
         return toResponse(require(id));
     }

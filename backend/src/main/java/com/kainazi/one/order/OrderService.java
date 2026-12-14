@@ -283,7 +283,7 @@ public class OrderService {
                 now);
 
         try {
-            orders.save(order);
+            orders.saveAndFlush(order);
             items.saveAll(createdItems);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             throw new ApiException(409, "An order with that external id already exists for this channel");
@@ -500,7 +500,7 @@ public class OrderService {
                     case MOVE_TO_PROCESSING -> updated = self.markProcessing(orderId, request.reason());
                     case CANCEL -> updated = self.cancel(orderId, new OrderDtos.CancelRequest(request.reason().trim()));
                     case ASSIGN_WAREHOUSE -> {
-                        opsHooks.assignWarehouse(orderId, request.warehouseId());
+                        self.assignWarehouse(orderId, request.warehouseId());
                         updated = self.get(orderId);
                         opsHooks.recordActivity(orderId, "WAREHOUSE_ASSIGNED", Map.of("warehouseId", request.warehouseId().toString()));
                     }
@@ -529,7 +529,7 @@ public class OrderService {
                 OrderStatus status = null;
                 try {
                     status = self.get(orderId).status();
-                } catch (RuntimeException ignored) {
+                } catch (ApiException ignored) {
                 }
                 results.add(new OrderDtos.BulkActionItemResult(orderId, false, false, ex.getMessage(), status, null));
             } catch (RuntimeException ex) {
@@ -604,6 +604,68 @@ public class OrderService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public boolean exists(UUID id) {
+        return orders.existsByIdAndTenantId(id, TenantContext.tenantId());
+    }
+
+    @Transactional(readOnly = true)
+    public long countByStatus(OrderStatus status) {
+        return orders.countByTenantIdAndStatus(TenantContext.tenantId(), status);
+    }
+
+    @Transactional(readOnly = true)
+    public long countByStatuses(java.util.Collection<OrderStatus> statuses) {
+        return orders.countByTenantIdAndStatusIn(TenantContext.tenantId(), statuses);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<OrderDtos.OrderResponse> find(UUID id) {
+        return orders.findByIdAndTenantId(id, TenantContext.tenantId()).map(this::toDetail);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderItem> itemsForOrder(UUID orderId) {
+        requireOrder(orderId);
+        return items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderItem> itemsForOrderOrEmpty(UUID orderId) {
+        if (orders.findByIdAndTenantId(orderId, TenantContext.tenantId()).isEmpty()) {
+            return List.of();
+        }
+        return items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+    }
+
+    @Transactional(readOnly = true)
+    public void assertWarehouseAssignable(UUID orderId, UUID warehouseId) {
+        SalesOrder order = requireOrder(orderId);
+        if (order.getStatus() != OrderStatus.NEW && order.getStatus() != OrderStatus.ON_HOLD) {
+            throw new ApiException(409, "Warehouse can only be assigned for NEW or ON_HOLD orders");
+        }
+        if (!inventory.listActiveReservationsForReference(orderId.toString()).isEmpty()) {
+            throw new ApiException(409, "Cannot reassign warehouse while stock is reserved for this order");
+        }
+        if (fulfillmentHooks.hasNonCancelledFulfillment(orderId)) {
+            throw new ApiException(409, "Cannot reassign warehouse while fulfillment work exists for this order");
+        }
+        warehouses.requireActiveWarehouse(warehouseId);
+    }
+
+    @Transactional
+    public void assignWarehouse(UUID orderId, UUID warehouseId) {
+        assertWarehouseAssignable(orderId, warehouseId);
+        SalesOrder order = requireOrderForUpdate(orderId);
+        List<OrderItem> lines = items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+        for (OrderItem line : lines) {
+            line.assignWarehouse(warehouseId);
+        }
+        items.saveAll(lines);
+        order.assignSlaDeadline(order.getSlaDeadline(), Instant.now());
+        orders.save(order);
+    }
+
     private SalesOrder requireOrder(UUID id) {
         return orders.findByIdAndTenantId(id, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Order not found"));
@@ -652,11 +714,7 @@ public class OrderService {
                 : (orderItems.isEmpty() ? null : orderItems.get(0).getWarehouseId());
         String warehouseName = extras == null ? null : extras.warehouseName();
         if (warehouseName == null && warehouseId != null) {
-            try {
-                warehouseName = warehouses.get(warehouseId).name();
-            } catch (RuntimeException ignored) {
-                warehouseName = null;
-            }
+            warehouseName = warehouses.findName(warehouseId).orElse(null);
         }
         return new OrderDtos.OrderSummaryResponse(
                 order.getId(),

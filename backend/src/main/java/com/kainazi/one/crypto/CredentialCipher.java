@@ -1,4 +1,4 @@
-package com.kainazi.one.shipping;
+package com.kainazi.one.crypto;
 
 import com.kainazi.one.web.ApiException;
 import java.nio.ByteBuffer;
@@ -91,7 +91,7 @@ public class CredentialCipher {
     }
 
     /** Produces unversioned ciphertext with the active key (legacy compatibility / tests). */
-    String encryptLegacyUnversioned(String plaintext) {
+    public String encryptLegacyUnversioned(String plaintext) {
         if (plaintext == null || plaintext.isBlank()) {
             return null;
         }

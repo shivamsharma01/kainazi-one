@@ -1,9 +1,9 @@
 package com.kainazi.one.marketplace.myntra;
 
 import com.kainazi.one.channel.ChannelConnection;
-import com.kainazi.one.channel.ChannelConnectionRepository;
+import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelType;
-import com.kainazi.one.shipping.CredentialCipher;
+import com.kainazi.one.crypto.CredentialCipher;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -22,13 +22,13 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class JpaMyntraCredentialStore implements MyntraCredentialStore {
 
-    private final ChannelConnectionRepository connections;
+    private final ChannelConnectionService connections;
     private final CredentialCipher cipher;
     private final ObjectMapper mapper;
     private final TransactionTemplate tx;
 
     public JpaMyntraCredentialStore(
-            ChannelConnectionRepository connections,
+            ChannelConnectionService connections,
             CredentialCipher cipher,
             ObjectMapper mapper,
             PlatformTransactionManager transactionManager) {
@@ -42,7 +42,7 @@ public class JpaMyntraCredentialStore implements MyntraCredentialStore {
     @Override
     public MyntraCredentials load(UUID tenantId, UUID connectionId) {
         return tx.execute(status -> connections
-                .findByIdAndTenantId(connectionId, tenantId)
+                .findByTenantAndId(tenantId, connectionId)
                 .filter(c -> c.getChannelType() == ChannelType.MYNTRA && c.isCredentialsConfigured())
                 .map(c -> MyntraCredentials.parse(mapper, cipher.decrypt(c.getCredentialsCiphertext()))
                         .withContext(c.getId(), c.getTenantId()))
@@ -54,7 +54,7 @@ public class JpaMyntraCredentialStore implements MyntraCredentialStore {
             UUID tenantId, UUID connectionId, String accessToken, String refreshToken, Instant expiresAt) {
         tx.executeWithoutResult(status -> {
             ChannelConnection connection = connections
-                    .findByIdAndTenantId(connectionId, tenantId)
+                    .findByTenantAndId(tenantId, connectionId)
                     .filter(c -> c.getChannelType() == ChannelType.MYNTRA)
                     .orElseThrow(() -> new MyntraException(
                             404, MyntraException.CONNECTION_CONTEXT_MISSING, "Myntra connection not found"));

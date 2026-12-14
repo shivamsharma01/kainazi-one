@@ -1,4 +1,4 @@
-package com.kainazi.one.shipping;
+package com.kainazi.one.crypto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

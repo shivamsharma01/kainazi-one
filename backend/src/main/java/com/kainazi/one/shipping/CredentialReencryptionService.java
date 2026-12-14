@@ -1,7 +1,8 @@
 package com.kainazi.one.shipping;
 
 import com.kainazi.one.channel.ChannelConnection;
-import com.kainazi.one.channel.ChannelConnectionRepository;
+import com.kainazi.one.channel.ChannelConnectionService;
+import com.kainazi.one.crypto.CredentialCipher;
 import com.kainazi.one.web.ApiException;
 import java.time.Instant;
 import java.util.List;
@@ -20,12 +21,12 @@ public class CredentialReencryptionService {
     private static final Logger log = LoggerFactory.getLogger(CredentialReencryptionService.class);
 
     private final CredentialCipher cipher;
-    private final ChannelConnectionRepository channels;
+    private final ChannelConnectionService channels;
     private final CourierConfigurationRepository couriers;
 
     public CredentialReencryptionService(
             CredentialCipher cipher,
-            ChannelConnectionRepository channels,
+            ChannelConnectionService channels,
             CourierConfigurationRepository couriers) {
         this.cipher = cipher;
         this.channels = channels;
@@ -42,7 +43,7 @@ public class CredentialReencryptionService {
         int courierFailed = 0;
 
         Instant now = Instant.now();
-        List<ChannelConnection> channelRows = channels.findAllWithCredentials();
+        List<ChannelConnection> channelRows = channels.listWithCredentials();
         for (ChannelConnection connection : channelRows) {
             channelExamined++;
             try {
@@ -125,7 +126,7 @@ public class CredentialReencryptionService {
     @Transactional(readOnly = true)
     public PendingCounts countPendingReencryption() {
         int channelPending = 0;
-        for (ChannelConnection connection : channels.findAllWithCredentials()) {
+        for (ChannelConnection connection : channels.listWithCredentials()) {
             if (stillNeedsReencryption(connection.getCredentialsCiphertext())) {
                 channelPending++;
             }

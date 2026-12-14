@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–W (W committed `1f96fc4`) and Assignment X (Myntra callback/inbound lifecycle in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled after Assignments A–X (X committed) and Assignment Y (module boundaries / shipping TX / persistence exception handling in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
 
 ### 1. Overall audit closure
 
@@ -12,16 +12,16 @@ Reconciled after Assignments A–W (W committed `1f96fc4`) and Assignment X (Myn
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **7** |
+| Rows still OPEN | **4** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment W committed at `1f96fc4`. Assignment X implementation + tests are in the **working tree** pending review (not committed). |
+| Evidence location | Assignment X committed. Assignment Y implementation + tests are in the **working tree** pending review (not committed). |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**53** rows (distinct **53**): prior closures plus Assignment V **F-50**, **F-51**, **P3-8** and Assignment W **F-54** (packet monotonicity, eventTime-free idempotency, `FAILED_RETRYABLE` API label).
+**57** rows (distinct **57**): prior closures plus Assignment Y **P2-5**, **P2-1**, **P3-1**, **P3-5** (architecture enforcement, shipping I/O outside TX, flush-on-conflict, enrichment without swallowed rollback-only exceptions).
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
@@ -29,15 +29,15 @@ Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Mynt
 
 ### 4. Partially fixed (`PARTIALLY_FIXED`)
 
-**32** rows (distinct **24**): includes P2-1 (book path fixed; cancel/label/tracking still transactional), P2-2 / F-24 (release guarded; reserve not), F-21 (auth/dedupe only), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
+**31** rows (distinct **23**): includes P2-2 / F-24 (release guarded; reserve not), F-21 (callbacks captured but not applied as order actions — X), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
 
 ### 5. Still open (`OPEN`)
 
-**7** rows (distinct **7**):
+**4** rows (distinct **4**):
 
 | Source | IDs |
 |---|---|
-| Opus | P2-5, P3-1, P3-2, P3-5 |
+| Opus | P3-2 |
 | Fable | F-48 |
 | Astra | A-15, A-23 |
 
@@ -61,7 +61,7 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 
 1. **F-21** — Myntra callbacks authenticated/deduped but never applied as order/cancel/return actions.
 2. **F-36** — RTD / `cancelItems` / dispatch remain intentionally unlinked; not production-Myntra validated.
-3. **Real courier + labels** — providers remain MANUAL/MOCK; P2-1 residual transactional I/O on cancel/label/tracking becomes material with real providers.
+3. **Real courier + labels** — providers remain MANUAL/MOCK; TX boundaries for cancel/label/tracking are in code but unproven against live couriers.
 5. **Production / approved-sandbox Myntra** — no live partner validation (MOCK/Mockify/local test server only).
 6. **Multi-replica** — P2-11 must be redesign or formally waived before HA deploy.
 
@@ -76,7 +76,7 @@ Production or approved-sandbox Myntra; real courier + printers; physical tag-rol
 | Item | Value |
 |---|---|
 | Audited baseline commit | `a6d3fcb` ("Allow tracking a local videos directory") — the commit all three audits were written against |
-| Verification target (Assignment X) | HEAD **`1f96fc4`** (Assignment W) + uncommitted Assignment X code/tests. |
+| Verification target (Assignment Y) | Assignment X committed HEAD + uncommitted Assignment Y code/tests. |
 | Commits after Q/R baseline | `2806ecc` (S); `790aa22` (T); `8e92dd3` (U Tag Loop overrides). |
 | Source audits (unchanged) | `docs/kainazi-one-engineering-audit.md` (Opus), `docs/kainazi-one-qa-audit.md` (Fable), `docs/kainazi-one-ux-audit.md` (Astra) |
 | Method | Independent re-read of finding rows vs current code/tests after A–R; Assignment Q/R claims re-checked in implementation (not from completion narratives). Original audit files not modified. |
@@ -193,14 +193,14 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P0-1 | Secret configuration fails open: known JWT and encryption keys are shipped as defaults | P0 | security / config | FIXED_AND_VERIFIED | `application.yml` now `${KAINAZI_JWT_SECRET:}` / `${KAINAZI_SECRETS_KEY:}` (blank → startup failure); dev values moved to `application-local.yml`; `SecuritySecretsValidator` (`@PostConstruct`) rejects blank, under 32 bytes, known dev defaults, control characters; `ProductionSafetyValidator` (`@Profile("prod")`); `JwtService` and `CredentialCipher` keep length guards | `SecuritySecretsValidatorTest`, `ProductionSafetyValidatorTest`, `JwtServiceTest`, `CredentialCipherTest` | `application.yml` still defaults DB user/password to `kainazi` and `useSSL=false`; `prod` profile overrides and validates these |
 | Opus | P0-2 | Concurrent release or consume of the same reservation double-decrements `reserved_quantity` | P0 | inventory | FIXED_AND_VERIFIED | `InventoryService.releaseLocked` / `consumeReservation` lock balance then re-read reservation via `findActiveForUpdate` (`PESSIMISTIC_WRITE`), 409 if no longer ACTIVE; `releaseAllForReference` sorts by (sku, warehouse) | `InventoryConcurrencyFlowTest` (double release, double consume, release vs consume, crossed order; Testcontainers) | No reconciliation tool for already-corrupt production data (audit noted this) |
 | Opus | P1-1 | Aggregates are not versioned or locked, so state-machine checks race (orders, fulfillments, returns) | P1 | order / fulfillment / returns | FIXED_NOT_FULLY_VERIFIED | `SalesOrder` `@Version` (V15) + `requireOrderForUpdate` in confirm/cancel/hold/`requireFulfillableOrder`/`requireActiveForFulfillmentWork`/`markProcessing`/`syncFulfillmentProgress`; `SalesReturn` `@Version` (V17) + `findForUpdate`; `FulfillmentPackageRepository.findByIdAndTenantIdForUpdate`; V17 idempotency key on `inventory_movements`; `ApiExceptionHandler.handleLockConflict` → 409 | `OrderLifecycleConcurrencyFlowTest`, `FulfillmentLifecycleConcurrencyFlowTest`, `ReturnIntegrityTest.concurrentCompletionIsSafe` | No `@Version` on fulfillments/items/packages/shipments/return items. No concurrent test for two inspections of one return (protected by return row lock + DB idempotency key only) and none for concurrent pick/pack on a shared item (serialised only via the order-row lock in `requireOpenFulfillment`) |
-| Opus | P1-2 | `assignWarehouse` re-points lines of already-reserved orders, stranding stock and blocking dispatch | P1 | orderops / order | FIXED_AND_VERIFIED | `OrderOpsHooksImpl.assertWarehouseAssignable` allows only NEW/ON_HOLD, rejects if active reservations or non-cancelled fulfillment exist; `preview` uses same rule; order row locked | `OrderLifecycleConcurrencyFlowTest` (NEW reassign OK; CONFIRMED reassign rejected) | `orderops` still writes `OrderItem` via repositories (see P2-5). Audit's optional "release-then-reserve" path for confirmed orders not implemented (refused instead) |
+| Opus | P1-2 | `assignWarehouse` re-points lines of already-reserved orders, stranding stock and blocking dispatch | P1 | orderops / order | FIXED_AND_VERIFIED | `OrderService.assertWarehouseAssignable` / `assignWarehouse` allow only NEW/ON_HOLD, reject if active reservations or non-cancelled fulfillment exist; `preview` uses the assert path (no write); orderops calls `OrderService` | `OrderLifecycleConcurrencyFlowTest` (NEW reassign OK; CONFIRMED reassign rejected) | Audit's optional "release-then-reserve" path for confirmed orders not implemented (refused instead) |
 | Opus | P1-3 | Fulfillments can never be cancelled, and order cancellation does not cascade | P1 | fulfillment / order | FIXED_AND_VERIFIED | Order-cancel cascade retained; Assignment Q adds `FulfillmentService.cancel` + `POST /api/fulfillments/{id}/cancel` (idempotent; 409 after any dispatched qty); releases undispicked reservation only; does not cancel the sales order | `FulfillmentCancelFlowTest`; cancel-vs-dispatch race in `FulfillmentLifecycleConcurrencyFlowTest` | Order stays `PROCESSING` / `PARTIALLY_FULFILLED` rather than reverting to `CONFIRMED` (no reverse transition) |
 | Opus | P1-4 | Sync operations stuck in `PROCESSING` block their idempotency key permanently | P1 | marketplace | FIXED_AND_VERIFIED | V16 `processing_lease_expires_at` / `processing_owner`; `MarketplaceSyncTx.beginCommitted` (REQUIRES_NEW) fails an expired lease with `LEASE_EXPIRED` and lets the key claim a new attempt; live lease → 409; `expireAbandonedLease` | `MarketplaceReliabilityTest.abandonedLeaseRecoveryAndExclusiveOwnership` | `RETRY_SCHEDULED` status name still exists with no scheduler / `next_retry_at`; retry is explicit and an expired lease never auto-replays the external call (by design) |
-| Opus | P2-1 | External I/O inside DB transactions, with failure bookkeeping rolled back | P2 | shipping / marketplace | PARTIALLY_FIXED | `ShippingService.book` no longer `@Transactional`; `ShippingBookingTx` (REQUIRES_NEW) commits pending/failure/success; `MarketplaceSyncTx` and `MarketplaceInboundEventTx` REQUIRES_NEW; `pushInventory` and `importOrder` non-transactional | `ShippingReliabilityTest`, `MarketplaceReliabilityTest` | `ShippingService.cancelBooking`, `generateLabel`, `syncTracking` are still `@Transactional` and call the provider inside the transaction; cancel has no failure audit. Latent today because providers are MANUAL and MOCK only |
+| Opus | P2-1 | External I/O inside DB transactions, with failure bookkeeping rolled back | P2 | shipping / marketplace | FIXED_AND_VERIFIED | `ShippingService.book` / `cancelBooking` / `generateLabel` / `syncTracking` call providers outside the DB transaction; `ShippingBookingTx` REQUIRES_NEW commits pending/success/failure (including cancel/label/track audits and `bookingError`); marketplace sync/inbound TX unchanged | `ShippingReliabilityTest` (booking failure, cancel/label/track failure persists BOOKED + error, MockCourierProvider asserts no active TX); `MarketplaceReliabilityTest` | Providers remain MANUAL/MOCK. A cancel that succeeds at the courier then races with delivery can 409 on persist while the courier already cancelled. File label store is outside the DB TX; orphan files possible if metadata persist fails |
 | Opus | P2-2 | Order reservations can be released or created through the generic inventory endpoints | P2 | inventory | PARTIALLY_FIXED | `InventoryService.release` → `assertManualReleaseAllowed` returns 409 when the reference UUID is an existing order in the tenant | `InventoryConcurrencyFlowTest` (generic release of an order reservation is 409, stock stays reserved) | `reserve()` has **no** equivalent guard (a member can pre-reserve under an order id so confirm fails "already reserved"); no `MANUAL:` prefix; endpoints have no role check |
 | Opus | P2-3 | First-receipt race in `lockOrCreateBalance` cannot recover | P2 | inventory | FIXED_AND_VERIFIED | `InventoryBalanceInitializer.ensureExists` (REQUIRES_NEW, `insertIgnoreBalance`), then `findForUpdate` | `InventoryConcurrencyFlowTest` (4 concurrent first receipts; on-hand 12) | None |
 | Opus | P2-4 | Lock ordering can deadlock multi-line operations | P2 | order / inventory | FIXED_NOT_FULLY_VERIFIED | `OrderService.aggregateItemsSorted` (sku, warehouse); `confirm` takes order lock first; `FulfillmentService.dispatch` sorts before consuming; `InventoryLockKeys`; `handleLockConflict` → 409 | `InventoryConcurrencyFlowTest` crossed `reserve` (accepts 200 or 409 only) | No test runs two orders with opposite line order through `confirm`; crossed test calls `reserve` directly and does not prove deadlock-freedom; 409 text says "inventory record" for every lock conflict |
-| Opus | P2-5 | Module boundaries are documented but bypassed | P2 | architecture | OPEN | `orderops` imports order/fulfillment repositories (`OrderOpsHooksImpl`, `FulfillmentBatchService`, `OperationalQueueService`); `shipping` uses `fulfillment.ShipmentRepository`; `marketplace` uses `InventoryBalanceRepository`, `ChannelConnectionRepository`, `shipping.CredentialCipher`, `shipping.storage.LabelStorage`; no ArchUnit in `pom.xml` | None | Audit's smallest fix (route writes via owning services, move crypto/storage to shared packages, ArchUnit guard) not started |
+| Opus | P2-5 | Module boundaries are documented but bypassed | P2 | architecture | FIXED_AND_VERIFIED | Cross-module repository writes/reads routed through owning services (`OrderService`, `FulfillmentService`, `InventoryService`, `ChannelConnectionService`, `ReturnService`, `MarketplaceSyncService`). `CredentialCipher` → `crypto`; `LabelStorage` → `storage`. ArchUnit `ModuleBoundaryArchTest` forbids foreign `*Repository` use | `ModuleBoundaryArchTest` (production passes; fixture `IllegalOrderRepositoryBypass` fails the rule) | Entities such as `Shipment` may still be referenced across modules as types. `security` may use `identity` repositories. Enrichment N+1 remains (P2-9) |
 | Opus | P2-6 | Authorization is coarse and lives only in controllers | P2 | security | FIXED_AND_VERIFIED | Product matrix adopted: OWNER-only admin (channels, credentials, couriers, users, tenant); MEMBER daily ops. Enforced via existing `@PreAuthorize("hasRole('OWNER')")` on admin controllers; documented in `docs/authorization-matrix.md` (linked from `ARCHITECTURE.md`) | `RoleAuthorizationFlowTest`; `SellerWorkflowValidationTest.ownerOnlyOperationsRejectMember…`; `AccountLifecycleFlowTest` | Write-off / warehouse deactivate remain MEMBER-allowed operational ops (explicit callouts in matrix) |
 | Opus | P2-7 | Session and authentication hardening | P2 | identity | PARTIALLY_FIXED | Assignment P/P1: `AccountStatus.INACTIVE`; OWNER-only deactivate member/tenant (`@PreAuthorize`); login+refresh+JWT filter enforce ACTIVE; refresh revoked on offboard; MEMBER deactivate attempts forbidden | `AccountLifecycleFlowTest` (incl. MEMBER forbidden); `RefreshCookiesTest`; `RefreshTokenConcurrencyFlowTest`; `LoginThrottleFlowTest` | Throttle remains per-email only (no per-IP), in-memory; `/register` not throttled. OWNER/MEMBER product matrix decided in Q (F-56/P2-6) |
 | Opus | P2-8 | Credential encryption design limits rotation | P2 | shipping / crypto | FIXED_AND_VERIFIED | Assignment P/P1: versioned ciphertext `v1:<keyId>:<base64(iv‖ct)>`; active + previous key decrypt; legacy readable; opt-in re-encrypt; **explicit `remaining` pending count** (`migrationComplete` = failed=0 and remaining=0); runbook documents high-entropy key contract + SHA-256 extract (not password KDF) | `CredentialCipherTest`; `CredentialReencryptionFlowTest` (incl. remaining-count verification) | AAD not added; algorithm stays AES-GCM implied by `v1`; SHA-256 extract retained for compatibility with ≥32-byte env secrets |
@@ -208,11 +208,11 @@ Paths below are under `backend/src/main/java/com/kainazi/one/` and tests under `
 | Opus | P2-10 | No application logging or correlation | P2 | web / observability | PARTIALLY_FIXED | `ApiExceptionHandler.handleUnexpected` logs 5xx with request id and path; `RequestIdFilter` sets/echoes `X-Request-Id`; `docs/operations.md` observability baseline | `ErrorContractFlowTest` (request id in error bodies) | No MDC (tenant/user); no logging at provider calls or sync completion; `OrderService.bulkAction` returns "Unexpected error" without logging; the only `Logger` is in `ApiExceptionHandler` |
 | Opus | P2-11 | Single-instance assumptions | P2 | ops | DEFERRED | `docs/operations.md` "Single-instance assumptions" lists `LoginAttemptGuard`, `MyntraRateLimiter`, `MyntraTokenManager`, local file storage; sync leases, Tag Loop and inventory locks are DB-based | None | Meets the audit's "document the constraint" option; run one replica. Token renewal is a JVM lock; rate limits per node; labels and workbooks on local volume (`LocalFileLabelStorage`) |
 | Opus | P2-12 | The exception mapping hides real causes | P2 | web | PARTIALLY_FIXED | `ApiExceptionHandler.handleLockConflict` maps optimistic/pessimistic lock failures to 409 | `ErrorContractFlowTest` (general contract) | Every `DataIntegrityViolationException` is still "A record with those details already exists" (no duplicate / CHECK / FK split); `UnexpectedRollbackException` not mapped (500); no test of the lock-to-409 handler mapping itself |
-| Opus | P3-1 | Every new entity insert runs `merge`, and some `try/catch` blocks around `save` are dead code | P3 | persistence | OPEN | No `Persistable`/`isNew`; `OrderService.createInternal` still catches `DataIntegrityViolationException` around `save`/`saveAll` without flush; `FulfillmentService.dispatch` same around `shipments.save` | None | Hygiene only; dispatch is protected by the package lock and `existsByPackageId` |
+| Opus | P3-1 | Every new entity insert runs `merge`, and some `try/catch` blocks around `save` are dead code | P3 | persistence | FIXED_AND_VERIFIED | Correctness: `createInternal` and `dispatch` use `saveAndFlush` so unique-constraint failures surface inside the existing `DataIntegrityViolationException` handlers (409). Duplicate tracking events use `saveAndFlush` similarly | `OrderFlowTest.duplicateExternalOrderIdConflictsWithoutPartialInsert`; `FulfillmentFlowTest` duplicate dispatch 409 | Performance: no `Persistable` base class; other inserts may still SELECT-before-INSERT. Not claimed eliminated globally |
 | Opus | P3-2 | DRY: copy-pasted helpers and number generators | P3 | multiple | OPEN | `Math.random()` still used in `OrderService`, `FulfillmentService`, `FulfillmentBatchService`, `ReturnService`; the `FulfillmentService` `substring(0, Math.min(40, 20))` crash was fixed under F-02 (`truncatePackageReference`), but the `Math.random()` use remains | None | Duplicated helpers remain; order-number collisions surface as a misleading 409 |
 | Opus | P3-3 | The tag-loop "processing lock" does not exclude concurrent requests | P3 | marketplace / tagloops | FIXED_AND_VERIFIED | `TagLoopJobRepository.findByIdAndTenantIdAndChannelConnectionIdForUpdate` (`PESSIMISTIC_WRITE`); `requireJobForUpdate` on every mutating path | `TagLoopLifecycleIntegrityFlowTest` (concurrent complete → exactly one success; concurrent value claim → one assignment) | `processingLockToken` fields are vestigial; DB row lock is the real mechanism |
 | Opus | P3-4 | `picklistHtml` likely drops its activity event | P3 | orderops | FIXED_AND_VERIFIED | Assignment T: `picklistHtml` is writable `@Transactional`; both JSON and HTML paths call private `buildPicklist` + `recordPicklistGenerated` (no self-invocation / read-only join). Each genuine generation inserts one `PICKLIST_GENERATED` | `BatchPicklistCompletionFlowTest.picklistHtmlAndJsonPersistPicklistGeneratedExactlyOncePerCall` (3 generations → +3 events) | Related outstanding qty fixed under F-38 |
-| Opus | P3-5 | Exceptions swallowed inside transactional methods | P3 | order / orderops | OPEN | `OrderOpsHooksImpl.enrichSummaries` catches `RuntimeException` around `warehouses.get`; `OrderService.toSummary` has `catch (RuntimeException ignored)` | None | Latent rollback-only risk remains |
+| Opus | P3-5 | Exceptions swallowed inside transactional methods | P3 | order / orderops | FIXED_AND_VERIFIED | List enrichment uses `WarehouseService.findName` (empty optional if missing). No `catch (RuntimeException)` around warehouse lookup. Missing names are omitted; unexpected persistence errors fail the list rather than marking rollback-only and returning success | `OrderFlowTest` (successful `warehouseName` on list). Missing-warehouse is optional omission by design | Intentionally best-effort: warehouse **name** only. `OrderActivityService.record` still ignores missing `TenantContext.userId()` for system actors. Bulk action still maps unexpected `RuntimeException` to "Unexpected error" per item (P2-10) |
 | Opus | P3-6 | Schema and migration hygiene | P3 | db | DEFERRED | Redundant `idx_skus_tenant_code` (V3) and misnamed `idx_returns_warehouse_created` (V8) unchanged; V14–V19 are single-purpose | `FlywayMigrationFlowTest` (asserts version **19**) | Subjective per the audit; no cleanup migration |
 | Opus | P3-7 | FKs are not tenant-composite | P3 | db | DEFERRED | No composite `(tenant_id, id)` FKs in V1–V19 | None | Defence in depth only; tenant scoping is at service level |
 | Opus | P3-8 | Deactivation and archiving rules are inconsistent | P3 | inventory / warehouse | FIXED_AND_VERIFIED | Assignment V: `WarehouseService.updateStatus` rejects `INACTIVE` when open fulfillment work or on-hand/reserved balances remain (`409`); restock/write-off keep `allowArchivedSku=true` but still require an active warehouse (intentional — corrective stock ops need a live location). Documented in `ARCHITECTURE.md` | `EligibilityLifecycleFlowTest`; `ReturnIntegrityTest` (archived SKU restock/write-off); `WarehouseServiceTest` | Inactive-warehouse restock remains refused by design |
@@ -368,9 +368,7 @@ IDs are assigned here (see section 1). Paths are relative to `frontend/src/app/`
 
 | Band | IDs | Blocking character |
 |---|---|---|
-| Opus P2 OPEN | P2-5 | Non-blocking architecture debt for pilot; matters for long-term modularity |
-| Opus P3 OPEN | P3-1, P3-2, P3-5 | Hygiene / swallowed exceptions |
-| Fable P2 OPEN | F-15 | Tag Loop override validation |
+| Opus P3 OPEN | P3-2 | DRY / `Math.random()` number generators |
 | Fable P3 OPEN | F-48 | Timeline dupes |
 | Astra OPEN | A-15, A-23 (Medium) | Non-blocking UX debt; **no Astra High remains OPEN** |
 
@@ -418,11 +416,11 @@ At `b3d15d7` F-02/F-03/F-04/F-06/F-10 were still open vs Assignment A–M claims
 |---|---|
 | F-21 | Callbacks never become domain actions |
 | F-36 + real Myntra | Incomplete order linking; no production/sandbox partner proof |
-| Real courier | MANUAL/MOCK only; P2-1 residual transactional I/O |
+| Real courier | MANUAL/MOCK only; TX split is coded but not live-courier proven |
 | P2-11 (HA) | Multi-replica unsafe for throttle/token/local storage |
 ### 9.3 Deferred technical debt (not launch-critical by themselves)
 
-P2-5 (module boundaries), P3-1, P3-2, P3-5, P3-6, P3-7, P3-9a, P3-9b, A-15, A-23, F-48.
+P3-2, P3-6, P3-7, P3-9a, P3-9b, A-15, A-23, F-48.
 
 ---
 

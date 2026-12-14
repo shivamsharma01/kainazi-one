@@ -7,7 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.kainazi.one.order.SalesOrderRepository;
+import com.kainazi.one.order.OrderService;
 import com.kainazi.one.product.CatalogStatus;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
@@ -46,7 +46,7 @@ class InventoryServiceTest {
     private WarehouseService warehouses;
 
     @Mock
-    private SalesOrderRepository orders;
+    private OrderService orders;
 
     @Mock
     private InventoryBalanceInitializer balanceInitializer;
@@ -221,7 +221,7 @@ class InventoryServiceTest {
         when(products.getSku(skuId)).thenReturn(sku());
         when(warehouses.get(warehouseId)).thenReturn(warehouse());
         UUID orderId = UUID.randomUUID();
-        when(orders.existsByIdAndTenantId(orderId, tenantId)).thenReturn(true);
+        when(orders.exists(orderId)).thenReturn(true);
 
         ApiException ex = assertThrows(
                 ApiException.class,
