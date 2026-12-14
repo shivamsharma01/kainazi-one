@@ -63,11 +63,11 @@ Production and base config enable graceful shutdown (`server.shutdown=graceful` 
 
 ## Database migrations
 
-- Flyway migrations live in `backend/src/main/resources/db/migration/` (`V1`…`V18` as of this assignment).
+- Flyway migrations live in `backend/src/main/resources/db/migration/` (`V1`…`V21` as of Assignment AC/AD).
 - `spring.jpa.hibernate.ddl-auto=validate` — schema changes ship only as new Flyway scripts. **Do not edit applied migrations.**
 - Fresh databases: start the API against empty MySQL 8.4; Flyway applies all versions.
 - Existing databases: deploy a new API build; Flyway applies pending versions on startup. Failed migrations abort startup.
-- Automated coverage: integration tests (Testcontainers MySQL 8.4) and `FlywayMigrationFlowTest` assert a clean install reaches version **18**.
+- Automated coverage: integration tests (Testcontainers MySQL 8.4), Assignment AC fresh-DB evidence through **V21**, and `FlywayMigrationFlowTest` (assert current head version in that test).
 
 ### Migration procedure
 

@@ -2,7 +2,7 @@
 
 Seller operations application: Spring Boot modular monolith + Angular SPA + MySQL 8.4.
 
-**Current milestone:** Assignments A–AB complete; Assignment AC stability verification at HEAD `ad973a0`. Automated backend/frontend suites and Flyway **V21** fresh-DB evidence: [docs/stability-verification.md](docs/stability-verification.md). **Seller acceptance and production Myntra/courier proof remain pending**. Finding statuses: [docs/audit-closure-register.md](docs/audit-closure-register.md).
+**Current milestone:** Formal stability gate **PASS_WITH_DOCUMENTED_LIMITATIONS** (Assignment AD) on application revision `ad973a0` (AC evidence). Decision: [docs/stability-gate-decision.md](docs/stability-gate-decision.md). Suites + Flyway **V21**: [docs/stability-verification.md](docs/stability-verification.md). **Seller acceptance and production Myntra/courier proof remain pending**. Finding statuses: [docs/audit-closure-register.md](docs/audit-closure-register.md).
 
 ## Docs
 
@@ -10,6 +10,7 @@ Seller operations application: Spring Boot modular monolith + Angular SPA + MySQ
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V21**), auth, module APIs, known limits |
 | [docs/stability-verification.md](docs/stability-verification.md) | Assignment AC reproducible stability evidence |
+| [docs/stability-gate-decision.md](docs/stability-gate-decision.md) | Assignment AD formal stability gate decision |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |

@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-Reconciled after Assignments A–X (X committed) and Assignment Y (module boundaries / shipping TX / persistence exception handling in the working tree). Counts are derived from the finding rows in §§4–6, not estimated.
+Reconciled for Assignment AD (2026-12-14). Counts are derived from the finding rows in §§4–6 (parsed), not from older narrative estimates. Stability classifications live in [docs/stability-gate-decision.md](stability-gate-decision.md); this register keeps the original audit status vocabulary.
 
 ### 1. Overall audit closure
 
@@ -12,34 +12,29 @@ Reconciled after Assignments A–X (X committed) and Assignment Y (module bounda
 | Distinct findings (excl. A-26..A-35 mapping rows) | **113** |
 | Unresolved Opus P0 | **0** |
 | Unresolved Opus/Fable P1 OPEN | **0** |
-| Rows still OPEN | **4** |
+| Rows still OPEN | **0** |
 | Rows PRODUCT_DECISION_REQUIRED | **1** (F-22) |
 | Rows DEFERRED | **5** |
-| Evidence location | Assignment X committed. Assignment Y implementation + tests are in the **working tree** pending review (not committed). |
+| Application revision (AC evidence) | `ad973a0` |
+| Stability gate | `PASS_WITH_DOCUMENTED_LIMITATIONS` — see [stability-gate-decision.md](stability-gate-decision.md) |
 
 Automated suites green ≠ seller acceptance. MOCK / Mockify ≠ production Myntra. JSDOM ≠ browser verification.
 
 ### 2. Fixed and verified (`FIXED_AND_VERIFIED`)
 
-**57** rows (distinct **57**): prior closures plus Assignment Y **P2-5**, **P2-1**, **P3-1**, **P3-5** (architecture enforcement, shipping I/O outside TX, flush-on-conflict, enrichment without swallowed rollback-only exceptions).
+**72** rows (distinct **72** among non-mapping rows in the FAV set): includes Z/AA/AB closures (e.g. P3-2, F-48, A-15, A-16, A-23–A-25, A-05, A-06) plus earlier verified work. Prior summary “OPEN” IDs P3-2 / F-48 / A-15 / A-23 are **FAV** in the finding tables.
 
 ### 3. Fixed but not fully verified (`FIXED_NOT_FULLY_VERIFIED`)
 
-**23** rows (distinct **21**): thin or non-browser coverage — notably F-10 Excel edge cases; F-39 / A-07 / A-32 print & document download (JSDOM + HTTP only); A-10 / A-12 / A-13 UX polish; and most other Astra High rows that have code+Vitest but no real-device run. (P1-1 / F-07 concurrency closed in Assignment Z.)
+**23** rows (distinct **21** excl. overlapping top-ten maps): thin or non-browser coverage — F-10 Excel edges; F-39 / A-07 / A-32 print & documents; A-01–A-04, A-09–A-10, A-12–A-13, A-19–A-20, A-22 and related maps. Not stability blockers per AD.
 
 ### 4. Partially fixed (`PARTIALLY_FIXED`)
 
-**31** rows (distinct **23**): includes P2-2 / F-24 (release guarded; reserve not), F-21 (callbacks captured but not applied as order actions — X), F-36 (accept/reject linked; RTD/cancelItems/dispatch not), F-57 (lock fixed; EXCLUDED/FAILED unused), A-08 / A-29 searchability, queue paging, stale-list gaps, and Astra top-ten mapping rows that still inherit open sub-parts.
+**22** rows (distinct **14** excl. A-27..A-35 maps that inherit sub-parts): P2-2 / F-24 (release guarded; reserve not), P2-7 throttle limits, F-21/F-34/F-35/F-36 marketplace gaps, F-52/F-57, A-08/A-11/A-14/A-17/A-18/A-21 and top-ten partials.
 
 ### 5. Still open (`OPEN`)
 
-**4** rows (distinct **4**):
-
-| Source | IDs |
-|---|---|
-| Opus | P3-2 |
-| Fable | F-48 |
-| Astra | A-15, A-23 |
+**0** rows. (Earlier summary listed P3-2, F-48, A-15, A-23 as OPEN; those rows are FIXED_AND_VERIFIED after AA/AB.)
 
 ### 6. Owner / product decisions
 
@@ -64,6 +59,8 @@ Not P0 security defects. Operational / process blockers for a moderated pilot:
 3. **Real courier + labels** — providers remain MANUAL/MOCK; TX boundaries for cancel/label/tracking are in code but unproven against live couriers.
 5. **Production / approved-sandbox Myntra** — no live partner validation (MOCK/Mockify/local test server only).
 6. **Multi-replica** — P2-11 must be redesign or formally waived before HA deploy.
+
+These block **production launch**, not the AD application-stability gate.
 
 ### 10. Real-world validation still required
 
@@ -116,31 +113,31 @@ Rows counted: **123** (Opus 30, Fable 58, Astra 35). Astra's 10 top-ten rows are
 
 | Source | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED | NOT_APPLICABLE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opus / engineering (P0-1..P3-9d) | 30 | 13 | 2 | 6 | 4 | 0 | 5 | 0 |
-| Fable / QA (F-01..F-58) | 58 | 40 | 10 | 6 | 1 | 1 | 0 | 0 |
+| Opus / engineering (P0-1..P3-9d) | 30 | 23 | 0 | 2 | 0 | 0 | 5 | 0 |
+| Fable / QA (F-01..F-58) | 58 | 42 | 9 | 6 | 0 | 1 | 0 | 0 |
 | Astra / UX A-01..A-25 | 25 | 7 | 12 | 6 | 0 | 0 | 0 | 0 |
 | Astra / UX top-10 mapping A-26..A-35 | 10 | 0 | 2 | 8 | 0 | 0 | 0 | 0 |
-| **Total rows** | **123** | **60** | **26** | **26** | **5** | **1** | **5** | **0** |
-| **Total distinct (excl. A-26..A-35)** | **113** | **60** | **24** | **18** | **5** | **1** | **5** | **0** |
+| **Total rows** | **123** | **72** | **23** | **22** | **0** | **1** | **5** | **0** |
+| **Total distinct (excl. A-26..A-35)** | **113** | **72** | **21** | **14** | **0** | **1** | **5** | **0** |
 
 ### 2.2 Opus by severity
 
 | Severity | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED | DEFERRED |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | P0 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
-| P1 | 4 | 3 | 1 | 0 | 0 | 0 | 0 |
-| P2 | 12 | 3 | 1 | 6 | 1 | 0 | 1 |
-| P3 (incl. P3-9a..d) | 12 | 5 | 0 | 0 | 3 | 0 | 4 |
-| **Total** | **30** | **13** | **2** | **6** | **4** | **0** | **5** |
+| P1 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| P2 | 12 | 9 | 0 | 2 | 0 | 0 | 1 |
+| P3 (incl. P3-9a..d) | 12 | 8 | 0 | 0 | 0 | 0 | 4 |
+| **Total** | **30** | **23** | **0** | **2** | **0** | **0** | **5** |
 
 ### 2.3 Fable by severity band
 
 | Band | Rows | FIXED_AND_VERIFIED | FIXED_NOT_FULLY_VERIFIED | PARTIALLY_FIXED | OPEN | PRODUCT_DECISION_REQUIRED |
 |---|---:|---:|---:|---:|---:|---:|
-| P1 (F-01..F-10) | 10 | 8 | 2 | 0 | 0 | 0 |
+| P1 (F-01..F-10) | 10 | 9 | 1 | 0 | 0 | 0 |
 | P2 (F-11..F-40) | 30 | 20 | 5 | 4 | 0 | 1 |
-| P3 (F-41..F-58) | 18 | 12 | 3 | 2 | 1 | 0 |
-| **Total** | **58** | **40** | **10** | **6** | **1** | **1** |
+| P3 (F-41..F-58) | 18 | 13 | 3 | 2 | 0 | 0 |
+| **Total** | **58** | **42** | **9** | **6** | **0** | **1** |
 
 ### 2.4 Astra by priority
 

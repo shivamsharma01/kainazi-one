@@ -73,21 +73,24 @@ Remaining operational readiness gaps:
 
 ## Next milestone – Product quality & production readiness
 
-**Status:** Current focus (foundations Phases 1–6 complete; Assignments A–N hardening and audit closure landed)
+**Status:** Application stability gate **passed with documented limitations** (Assignment AD, 2026-12-14). Foundations Phases 1–6 complete; hardening A–AC landed; formal decision: [docs/stability-gate-decision.md](stability-gate-decision.md). AC evidence on revision `ad973a0`: [docs/stability-verification.md](stability-verification.md).
 
-Prioritize seller-facing product quality and readiness—not new marketplace adapters—until the shipped foundation is trustworthy in real operations.
+Prioritize seller-facing production readiness and remaining non-blocking gaps—not new marketplace adapters—until pilot and partner validation close the external dependencies.
 
-Already in progress / completed under this milestone (not “unstarted”):
+Already completed under this milestone:
 
-- Operational UI correctness, search/queues, accessibility/responsive hardening (Assignments J–L)
+- Operational UI correctness, search/queues, accessibility/responsive hardening (Assignments J–L, AB)
 - Production deploy safety, health probes, backup restore verification (Assignment M)
-- Audit closure register, seller-day automated validation, targeted lifecycle fixes (Assignment N) — see [docs/audit-closure-register.md](audit-closure-register.md) and [docs/seller-workflow-validation.md](seller-workflow-validation.md)
+- Audit closure register, seller-day automated validation, lifecycle/concurrency hardening (N–Z, AA)
+- Automated stability verification (AC) and formal stability gate (AD) — **PASS_WITH_DOCUMENTED_LIMITATIONS**
 
-Still open under this milestone:
+Still open under this milestone (non-blocking for application stability; blocking for production launch / HA where noted):
 
-- Remaining audit OPEN / PARTIALLY_FIXED / PRODUCT_DECISION items (especially F-04, P1-3, F-56 / P2-6, packing-station documents)
+- Remaining PARTIALLY_FIXED / FIXED_NOT_FULLY_VERIFIED / PRODUCT_DECISION items (see stability gate classifications; **0 OPEN** audit rows)
 - Real-seller walkthrough and sign-off (checklist blank until then)
 - Production / approved-sandbox Myntra and real courier validation
+- Optional integrity polish (e.g. inventory `reserve` guard for order UUIDs — P2-2 remainder)
+- Multi-replica redesign or formal single-instance waiver (P2-11)
 - Further UI/UX polish and observability beyond the current baseline
 
 A seller demonstrating an existing external workflow (for example portal Tag Loop upload) is research input, not a completed seller pilot. Do not treat the pilot as done until Kainazi One has been validated for those workflows end to end.
