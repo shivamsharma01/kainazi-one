@@ -12,6 +12,7 @@ Seller operations application: Spring Boot modular monolith + Angular SPA + MySQ
 | [docs/stability-verification.md](docs/stability-verification.md) | Assignment AC reproducible stability evidence |
 | [docs/stability-gate-decision.md](docs/stability-gate-decision.md) | Assignment AD formal stability gate decision |
 | [docs/product-guide.md](docs/product-guide.md) | Product and workflow learning guide (Assignment AE) |
+| [docs/status-and-scenario-handbook.md](docs/status-and-scenario-handbook.md) | Status machines, inventory effects, and scenario recovery (Assignment AF) |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |
