@@ -13,6 +13,9 @@ Seller operations application: Spring Boot modular monolith + Angular SPA + MySQ
 | [docs/stability-gate-decision.md](docs/stability-gate-decision.md) | Assignment AD formal stability gate decision |
 | [docs/product-guide.md](docs/product-guide.md) | Product and workflow learning guide (Assignment AE) |
 | [docs/status-and-scenario-handbook.md](docs/status-and-scenario-handbook.md) | Status machines, inventory effects, and scenario recovery (Assignment AF) |
+| [docs/manual-test-plan.md](docs/manual-test-plan.md) | Manual test plan for Assignment AH (Assignment AG) |
+| [docs/manual-test-data.md](docs/manual-test-data.md) | Synthetic dataset for manual testing (Assignment AG) |
+| [docs/manual-test-execution-template.md](docs/manual-test-execution-template.md) | Manual run log and defect template (Assignment AG) |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |
