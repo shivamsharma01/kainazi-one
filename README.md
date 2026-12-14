@@ -2,13 +2,14 @@
 
 Seller operations application: Spring Boot modular monolith + Angular SPA + MySQL 8.4.
 
-**Current milestone:** audit reconciliation after Assignments A–R (HEAD `755b9ca`). Short-pick release, fulfillment cancel, OWNER/MEMBER matrix (Q), and seller UX polish for print/search/SLA/Myntra status (R) are in tree. Automated seller-day validation exists; **seller acceptance and production Myntra/courier proof remain pending**. See [docs/audit-closure-register.md](docs/audit-closure-register.md).
+**Current milestone:** Assignments A–AB complete; Assignment AC stability verification at HEAD `ad973a0`. Automated backend/frontend suites and Flyway **V21** fresh-DB evidence: [docs/stability-verification.md](docs/stability-verification.md). **Seller acceptance and production Myntra/courier proof remain pending**. Finding statuses: [docs/audit-closure-register.md](docs/audit-closure-register.md).
 
 ## Docs
 
 | Path | What |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V19**), auth, module APIs, known limits |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V21**), auth, module APIs, known limits |
+| [docs/stability-verification.md](docs/stability-verification.md) | Assignment AC reproducible stability evidence |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |
@@ -58,7 +59,7 @@ Liveness/readiness: `/actuator/health/liveness`, `/actuator/health/readiness`. O
 ## Tests
 
 ```bash
-cd backend && ./mvnw test          # unit + Testcontainers MySQL through Flyway V19
+cd backend && ./mvnw test          # unit + Testcontainers MySQL through Flyway V21
 cd frontend && npm test            # Vitest via Angular CLI (JSDOM; not a real browser)
 ```
 
