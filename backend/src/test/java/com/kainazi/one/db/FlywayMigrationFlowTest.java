@@ -33,12 +33,12 @@ class FlywayMigrationFlowTest {
     @Test
     void appliesAllMigrationsOnFreshDatabase() {
         assertThat(flyway.info().current()).isNotNull();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("19");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("20");
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer migrationCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
-        assertThat(migrationCount).isEqualTo(19);
+        assertThat(migrationCount).isEqualTo(20);
 
         Integer orderItemsIndex = jdbc.queryForObject(
                 """
@@ -49,5 +49,15 @@ class FlywayMigrationFlowTest {
                 """,
                 Integer.class);
         assertThat(orderItemsIndex).isEqualTo(1);
+
+        Integer reservationRefIndex = jdbc.queryForObject(
+                """
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'inventory_reservations'
+                  AND index_name = 'idx_inventory_reservations_tenant_ref_status'
+                """,
+                Integer.class);
+        assertThat(reservationRefIndex).isEqualTo(1);
     }
 }

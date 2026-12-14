@@ -7,6 +7,7 @@ import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,19 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Optional<String> findName(UUID id) {
         return warehouses.findByIdAndTenantId(id, TenantContext.tenantId()).map(Warehouse::getName);
+    }
+
+    /** Batch name lookup for list enrichment (one query). Missing IDs are omitted. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> findNames(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = new HashMap<>();
+        for (Warehouse warehouse : warehouses.findByTenantIdAndIdIn(TenantContext.tenantId(), ids)) {
+            names.put(warehouse.getId(), warehouse.getName());
+        }
+        return names;
     }
 
     @Transactional(readOnly = true)

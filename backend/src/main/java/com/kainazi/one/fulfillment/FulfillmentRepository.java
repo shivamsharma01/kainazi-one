@@ -20,6 +20,15 @@ public interface FulfillmentRepository extends JpaRepository<Fulfillment, UUID> 
 
     List<Fulfillment> findByTenantIdAndOrderIdOrderByCreatedAtAsc(UUID tenantId, UUID orderId);
 
+    @Query(
+            """
+            select f from Fulfillment f
+            where f.tenantId = :tenantId and f.orderId in :orderIds
+            order by f.orderId asc, f.createdAt asc
+            """)
+    List<Fulfillment> findByTenantIdAndOrderIdInOrderByOrderIdAscCreatedAtAsc(
+            @Param("tenantId") UUID tenantId, @Param("orderIds") Collection<UUID> orderIds);
+
     long countByTenantIdAndStatusIn(UUID tenantId, Collection<FulfillmentStatus> statuses);
 
     @Query(

@@ -1,6 +1,7 @@
 package com.kainazi.one.fulfillment;
 
 import com.kainazi.one.inventory.InventoryDtos;
+import com.kainazi.one.inventory.InventoryLockKeys;
 import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.order.OrderDtos;
 import com.kainazi.one.order.OrderService;
@@ -16,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -35,6 +38,7 @@ public class FulfillmentService {
     private final FulfillmentStatusHistoryRepository history;
     private final OrderService orders;
     private final InventoryService inventory;
+    private final EntityManager entityManager;
 
     public FulfillmentService(
             FulfillmentRepository fulfillments,
@@ -45,7 +49,8 @@ public class FulfillmentService {
             ShipmentRepository shipments,
             FulfillmentStatusHistoryRepository history,
             @Lazy OrderService orders,
-            InventoryService inventory) {
+            InventoryService inventory,
+            EntityManager entityManager) {
         this.fulfillments = fulfillments;
         this.items = items;
         this.pickTasks = pickTasks;
@@ -53,6 +58,7 @@ public class FulfillmentService {
         this.packageItems = packageItems;
         this.shipments = shipments;
         this.history = history;
+        this.entityManager = entityManager;
         this.orders = orders;
         this.inventory = inventory;
     }
@@ -68,11 +74,23 @@ public class FulfillmentService {
                 orderId,
                 warehouseId,
                 PageRequest.of(page, size, PageSorts.desc("createdAt")));
+        List<Fulfillment> pageRows = result.getContent();
+        List<UUID> fulfillmentIds = pageRows.stream().map(Fulfillment::getId).toList();
+        Map<UUID, String> orderNumbers = orders.internalNumbersForOrders(
+                pageRows.stream().map(Fulfillment::getOrderId).distinct().toList());
+        Map<UUID, List<FulfillmentItem>> itemsByFulfillment = new HashMap<>();
+        if (!fulfillmentIds.isEmpty()) {
+            for (FulfillmentItem item :
+                    items.findByTenantIdAndFulfillmentIdIn(TenantContext.tenantId(), fulfillmentIds)) {
+                itemsByFulfillment.computeIfAbsent(item.getFulfillmentId(), ignored -> new ArrayList<>()).add(item);
+            }
+        }
         List<FulfillmentDtos.FulfillmentSummaryResponse> summaries = new ArrayList<>();
-        for (Fulfillment fulfillment : result.getContent()) {
-            List<FulfillmentItem> fulfillmentItems =
-                    items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillment.getId(), fulfillment.getTenantId());
-            summaries.add(toSummary(fulfillment, fulfillmentItems));
+        for (Fulfillment fulfillment : pageRows) {
+            summaries.add(toSummary(
+                    fulfillment,
+                    itemsByFulfillment.getOrDefault(fulfillment.getId(), List.of()),
+                    orderNumbers.get(fulfillment.getOrderId())));
         }
         return new FulfillmentDtos.FulfillmentPageResponse(
                 summaries, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -238,8 +256,14 @@ public class FulfillmentService {
         PickTask task = pickTasks
                 .findByIdAndTenantId(pickTaskId, TenantContext.tenantId())
                 .orElseThrow(() -> new ApiException(404, "Pick task not found"));
+        // Lock order first, then refresh+lock the already-loaded pick task. Hibernate will
+        // otherwise keep the pre-lock IN_PROGRESS snapshot even after a FOR UPDATE SELECT.
         Fulfillment fulfillment = requireOpenFulfillment(task.getFulfillmentId());
+        entityManager.refresh(task, LockModeType.PESSIMISTIC_WRITE);
         Instant now = Instant.now();
+        if (task.getStatus() == PickTaskStatus.COMPLETED || task.getStatus() == PickTaskStatus.SHORT) {
+            throw new ApiException(409, "Pick task is already completed");
+        }
         try {
             task.complete(now);
         } catch (IllegalArgumentException ex) {
@@ -292,6 +316,8 @@ public class FulfillmentService {
         if (fulfillment.getStatus() == FulfillmentStatus.DISPATCHED) {
             throw new ApiException(409, "Dispatched fulfillments cannot be cancelled");
         }
+        // Order lock before inventory releases — same direction as confirm/dispatch (P2-4).
+        orders.requireActiveForFulfillmentWork(fulfillment.getOrderId());
         UUID tenantId = TenantContext.tenantId();
         List<FulfillmentItem> fulfillmentItems =
                 items.findByFulfillmentIdAndTenantIdOrderByCreatedAtAsc(fulfillmentId, tenantId);
@@ -302,8 +328,9 @@ public class FulfillmentService {
         Instant now = Instant.now();
         String orderRef = orders.reservationReference(fulfillment.getOrderId());
         List<FulfillmentItem> releaseOrder = fulfillmentItems.stream()
-                .sorted(java.util.Comparator.comparing(FulfillmentItem::getSkuId)
-                        .thenComparing(FulfillmentItem::getWarehouseId))
+                .sorted(java.util.Comparator.comparing(
+                        (FulfillmentItem item) -> InventoryLockKeys.of(item.getSkuId(), item.getWarehouseId()),
+                        InventoryLockKeys.ORDER))
                 .toList();
         for (FulfillmentItem item : releaseOrder) {
             int toRelease = item.undispickedRequested();
@@ -499,11 +526,12 @@ public class FulfillmentService {
 
         // Deterministic inventory lock order: (skuId, warehouseId).
         List<Map.Entry<String, Integer>> lockOrdered = aggregates.entrySet().stream()
-                .sorted(java.util.Comparator.comparing((Map.Entry<String, Integer> e) -> {
+                .sorted(java.util.Comparator.comparing(
+                        (Map.Entry<String, Integer> e) -> {
                             FulfillmentItem sample = itemByKey.get(e.getKey());
-                            return sample.getSkuId();
-                        })
-                        .thenComparing(e -> itemByKey.get(e.getKey()).getWarehouseId()))
+                            return InventoryLockKeys.of(sample.getSkuId(), sample.getWarehouseId());
+                        },
+                        InventoryLockKeys.ORDER))
                 .toList();
         for (Map.Entry<String, Integer> entry : lockOrdered) {
             FulfillmentItem sample = itemByKey.get(entry.getKey());
@@ -800,8 +828,12 @@ public class FulfillmentService {
         return candidate.length() <= 40 ? candidate : candidate.substring(0, 40);
     }
 
-    private FulfillmentDtos.FulfillmentSummaryResponse toSummary(Fulfillment fulfillment, List<FulfillmentItem> itemList) {
-        OrderDtos.OrderResponse order = orders.get(fulfillment.getOrderId());
+    private FulfillmentDtos.FulfillmentSummaryResponse toSummary(
+            Fulfillment fulfillment, List<FulfillmentItem> itemList, String internalOrderNumber) {
+        String orderNumber = internalOrderNumber;
+        if (orderNumber == null) {
+            orderNumber = orders.get(fulfillment.getOrderId()).internalOrderNumber();
+        }
         int requested = itemList.stream().mapToInt(FulfillmentItem::getRequestedQuantity).sum();
         int picked = itemList.stream().mapToInt(FulfillmentItem::getPickedQuantity).sum();
         int packed = itemList.stream().mapToInt(FulfillmentItem::getPackedQuantity).sum();
@@ -809,7 +841,7 @@ public class FulfillmentService {
         return new FulfillmentDtos.FulfillmentSummaryResponse(
                 fulfillment.getId(),
                 fulfillment.getOrderId(),
-                order.internalOrderNumber(),
+                orderNumber,
                 fulfillment.getFulfillmentNumber(),
                 fulfillment.getStatus(),
                 requested,
@@ -945,6 +977,20 @@ public class FulfillmentService {
         return orderFulfillments.isEmpty()
                 ? null
                 : orderFulfillments.get(orderFulfillments.size() - 1).getStatus().name();
+    }
+
+    /** Latest fulfillment status per order for list enrichment (one query). */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> latestFulfillmentStatuses(java.util.Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> latest = new HashMap<>();
+        for (Fulfillment fulfillment : fulfillments.findByTenantIdAndOrderIdInOrderByOrderIdAscCreatedAtAsc(
+                TenantContext.tenantId(), orderIds)) {
+            latest.put(fulfillment.getOrderId(), fulfillment.getStatus().name());
+        }
+        return latest;
     }
 
     private void requirePage(int page, int size) {

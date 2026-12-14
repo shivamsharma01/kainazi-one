@@ -22,6 +22,21 @@ public class ErrorContractTestSupport {
         throw new IllegalStateException("secret jdbc://internal-db should never leak");
     }
 
+    @GetMapping("/lock-conflict")
+    public void lockConflict() {
+        throw new org.springframework.orm.ObjectOptimisticLockingFailureException("SalesOrder", "x");
+    }
+
+    @GetMapping("/unexpected-rollback")
+    public void unexpectedRollback() {
+        throw new org.springframework.transaction.UnexpectedRollbackException("rolled back");
+    }
+
+    @GetMapping("/integrity-unknown")
+    public void integrityUnknown() {
+        throw new org.springframework.dao.DataIntegrityViolationException("obscure persistence failure");
+    }
+
     @PostMapping("/nested")
     public void nested(@Valid @RequestBody NestedRequest request) {
         // no-op

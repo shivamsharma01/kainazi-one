@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -19,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MarketplaceSyncService {
+
+    private static final Logger log = LoggerFactory.getLogger(MarketplaceSyncService.class);
 
     private final MarketplaceSyncOperationRepository operations;
     private final MarketplaceSyncAttemptRepository attempts;
@@ -124,6 +128,12 @@ public class MarketplaceSyncService {
             boolean retryable = isRetryable(ex);
             String code = ex instanceof ApiException api ? String.valueOf(api.getStatus()) : "ERROR";
             String message = sanitize(ex.getMessage());
+            log.warn(
+                    "Marketplace sync failed syncId={} type={} code={} retryable={}",
+                    operation.getId(),
+                    operation.getOperationType(),
+                    code,
+                    retryable);
             syncTx.markFailed(operation.getId(), operation.getAttemptCount(), code, message, retryable);
             operation.markFailed(code, message, retryable, java.time.Instant.now());
             exceptions.ensureOpenForSource(

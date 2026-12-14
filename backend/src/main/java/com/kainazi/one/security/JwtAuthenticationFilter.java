@@ -6,12 +6,14 @@ import com.kainazi.one.identity.TenantRepository;
 import com.kainazi.one.identity.UserAccount;
 import com.kainazi.one.identity.UserAccountRepository;
 import com.kainazi.one.tenancy.TenantContext;
+import com.kainazi.one.web.RequestIdFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -44,6 +46,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (isActivePrincipal(claims)) {
                         TenantContext.set(new TenantContext.TenantPrincipal(
                                 claims.userId(), claims.tenantId(), claims.role(), claims.email()));
+                        MDC.put(RequestIdFilter.MDC_TENANT_ID, claims.tenantId().toString());
+                        MDC.put(RequestIdFilter.MDC_USER_ID, claims.userId().toString());
                         var authentication = new UsernamePasswordAuthenticationToken(
                                 claims.userId().toString(),
                                 null,
@@ -59,6 +63,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();
+            MDC.remove(RequestIdFilter.MDC_TENANT_ID);
+            MDC.remove(RequestIdFilter.MDC_USER_ID);
         }
     }
 

@@ -1,5 +1,7 @@
 package com.kainazi.one.warehouse;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -11,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 public interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
 
     Optional<Warehouse> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<Warehouse> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
 
     boolean existsByTenantIdAndCode(UUID tenantId, String code);
 

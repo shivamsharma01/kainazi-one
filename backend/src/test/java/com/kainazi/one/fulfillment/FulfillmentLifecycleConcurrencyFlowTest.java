@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.kainazi.one.order.OrderDtos;
+import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.web.ApiException;
 import java.util.ArrayList;
@@ -48,6 +50,9 @@ class FulfillmentLifecycleConcurrencyFlowTest {
 
     @Autowired
     private FulfillmentService fulfillments;
+
+    @Autowired
+    private OrderService orderService;
 
     @Test
     void cancelOpenWorkBlocksFurtherFulfillmentAndDispatchIsSerialized() throws Exception {
@@ -301,6 +306,93 @@ class FulfillmentLifecycleConcurrencyFlowTest {
                 .andReturn();
         int onHand = JsonPath.read(balance.getResponse().getContentAsString(), "$.items[0].onHandQuantity");
         assertTrue(onHand == 10 || onHand == 8, "onHand was " + onHand);
+    }
+
+    @Test
+    void concurrentFulfillmentCancelAndOrderCancelShareOrderThenInventoryLockOrder() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF OrdCan " + suffix, "ff-ordcan-" + suffix + "@ff.test");
+        String channel = createChannel(seller.token(), "ChOC " + suffix);
+        String product = createProduct(seller.token(), "Tee");
+        String sku = createSku(seller.token(), product, "FFOC-SKU-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "WHOC", "FFOC-" + suffix);
+        receive(seller.token(), sku, warehouse, 10);
+
+        String orderId = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 2);
+        MvcResult ff = mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ffId = JsonPath.read(ff.getResponse().getContentAsString(), "$.id");
+        UUID orderUuid = UUID.fromString(orderId);
+        UUID fulfillmentUuid = UUID.fromString(ffId);
+
+        List<Integer> raced = runBarrier(
+                2,
+                List.of(
+                        () -> withTenant(
+                                seller,
+                                () -> fulfillments.cancel(
+                                        fulfillmentUuid, new FulfillmentDtos.CancelRequest("ff cancel"))),
+                        () -> withTenant(
+                                seller,
+                                () -> orderService.cancel(
+                                        orderUuid, new OrderDtos.CancelRequest("order cancel")))));
+        assertTrue(raced.stream().allMatch(s -> s == 200 || s == 409), "statuses=" + raced);
+        assertTrue(raced.stream().anyMatch(s -> s == 200));
+
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(10))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(0));
+        mockMvc.perform(get("/api/fulfillments/" + ffId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void concurrentPickCompleteSerializesOnOrderLock() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("FF Pick " + suffix, "ff-pick-" + suffix + "@ff.test");
+        String channel = createChannel(seller.token(), "ChP " + suffix);
+        String product = createProduct(seller.token(), "Tee");
+        String sku = createSku(seller.token(), product, "FFP-SKU-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "WHP", "FFP-" + suffix);
+        receive(seller.token(), sku, warehouse, 10);
+
+        String orderId = createAndConfirmOrder(seller.token(), channel, sku, warehouse, 3);
+        MvcResult ff = mockMvc.perform(post("/api/orders/" + orderId + "/fulfillments")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ffId = JsonPath.read(ff.getResponse().getContentAsString(), "$.id");
+        String pickId = JsonPath.read(ff.getResponse().getContentAsString(), "$.pickTasks[0].id");
+        UUID pickUuid = UUID.fromString(pickId);
+
+        mockMvc.perform(post("/api/pick-tasks/" + pickId + "/pick")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":3}"))
+                .andExpect(status().isOk());
+
+        List<Integer> completes = runBarrier(
+                2,
+                () -> withTenant(seller, () -> fulfillments.completePick(pickUuid)));
+        assertEquals(1, completes.stream().filter(s -> s == 200).count());
+        assertTrue(completes.stream().anyMatch(s -> s == 409));
+
+        mockMvc.perform(get("/api/fulfillments/" + ffId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pickTasks[0].pickedQuantity").value(3))
+                .andExpect(jsonPath("$.pickTasks[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$.items[0].pickedQuantity").value(3));
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(10))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(3));
     }
 
     private List<Integer> runBarrier(int threads, Runnable action) throws Exception {

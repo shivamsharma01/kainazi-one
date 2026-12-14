@@ -3,6 +3,7 @@ package com.kainazi.one.returns;
 import com.kainazi.one.fulfillment.FulfillmentDtos;
 import com.kainazi.one.fulfillment.FulfillmentService;
 import com.kainazi.one.inventory.InventoryDtos;
+import com.kainazi.one.inventory.InventoryLockKeys;
 import com.kainazi.one.inventory.InventoryMovementType;
 import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.order.OrderDtos;
@@ -13,6 +14,7 @@ import com.kainazi.one.web.ApiException;
 import com.kainazi.one.web.PageSorts;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -379,7 +381,24 @@ public class ReturnService {
         }
         Instant now = Instant.now();
         Map<UUID, ReturnItem> byId = indexItems(salesReturn.getId());
-        for (ReturnDtos.InspectItemRequest line : request.items()) {
+        // Process lines in (skuId, warehouseId) order so multi-line restocks cannot invert locks.
+        List<ReturnDtos.InspectItemRequest> orderedLines = request.items().stream()
+                .sorted(Comparator.comparing(
+                        (ReturnDtos.InspectItemRequest line) -> {
+                            ReturnItem item = byId.get(line.returnItemId());
+                            if (item == null) {
+                                return InventoryLockKeys.of(new UUID(0, 0), new UUID(0, 0));
+                            }
+                            UUID warehouseId = line.receivingWarehouseId() != null
+                                    ? line.receivingWarehouseId()
+                                    : item.getReceivingWarehouseId() != null
+                                            ? item.getReceivingWarehouseId()
+                                            : item.getWarehouseId();
+                            return InventoryLockKeys.of(item.getSkuId(), warehouseId);
+                        },
+                        InventoryLockKeys.ORDER))
+                .toList();
+        for (ReturnDtos.InspectItemRequest line : orderedLines) {
             ReturnItem item = byId.get(line.returnItemId());
             if (item == null) {
                 throw new ApiException(400, "Return item does not belong to this return");

@@ -3,6 +3,7 @@ package com.kainazi.one.order;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,8 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, UUID> {
     Optional<SalesOrder> findByIdAndTenantIdForUpdate(@Param("id") UUID id, @Param("tenantId") UUID tenantId);
 
     boolean existsByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<SalesOrder> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
 
     Optional<SalesOrder> findByTenantIdAndChannelConnectionIdAndExternalOrderId(
             UUID tenantId, UUID channelConnectionId, String externalOrderId);

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.kainazi.one.tenancy.TenantContext;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -453,6 +454,106 @@ class ReturnIntegrityTest {
         assertThat(conflict.get()).isEqualTo(1);
         mockMvc.perform(get("/api/returns/" + returnId).header("Authorization", "Bearer " + seller.token()))
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    void concurrentInspectionSerializesWithoutDoubleRestockPrep() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Ret Insp " + suffix, "owner-rinsp-" + suffix + "@ret.test");
+        String channel = createChannel(seller.token(), "Insp " + suffix);
+        String product = createProduct(seller.token(), "P");
+        String sku = createSku(seller.token(), product, "I-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "W", "WI-" + suffix);
+        receive(seller.token(), sku, warehouse, 10);
+        DispatchedOrder dispatched = dispatchOrder(seller.token(), channel, sku, warehouse, 2);
+
+        MvcResult created = mockMvc.perform(post("/api/orders/" + dispatched.orderId() + "/returns")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"reason":"insp","items":[{"orderItemId":"%s","quantity":2}]}
+                                """.formatted(dispatched.orderItemId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String returnId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        String returnItemId = JsonPath.read(created.getResponse().getContentAsString(), "$.items[0].id");
+        mockMvc.perform(post("/api/returns/" + returnId + "/approve")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/returns/" + returnId + "/mark-in-transit")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/returns/" + returnId + "/receive")
+                        .header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"receivingWarehouseId":"%s","items":[{"returnItemId":"%s","receivedQuantity":2}]}
+                                """.formatted(warehouse, returnItemId)))
+                .andExpect(status().isOk());
+
+        AtomicInteger success = new AtomicInteger();
+        AtomicInteger conflict = new AtomicInteger();
+        CountDownLatch ready = new CountDownLatch(2);
+        ReturnDtos.InspectRequest inspectRequest = new ReturnDtos.InspectRequest(List.of(new ReturnDtos.InspectItemRequest(
+                UUID.fromString(returnItemId),
+                2,
+                0,
+                ReturnDisposition.RESTOCK,
+                2,
+                null,
+                UUID.fromString(warehouse))));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> f1 = pool.submit(() -> inspectWorker(seller, returnId, inspectRequest, ready, success, conflict));
+            Future<?> f2 = pool.submit(() -> inspectWorker(seller, returnId, inspectRequest, ready, success, conflict));
+            f1.get();
+            f2.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(success.get()).isEqualTo(1);
+        assertThat(conflict.get()).isEqualTo(1);
+        mockMvc.perform(get("/api/returns/" + returnId).header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.status").value("INSPECTING"))
+                .andExpect(jsonPath("$.items[0].acceptedQuantity").value(2))
+                .andExpect(jsonPath("$.items[0].restockedQuantity").value(2))
+                .andExpect(jsonPath("$.inventoryMovements", hasSize(1)));
+        // Inspect with RESTOCK restocks immediately; concurrent loser must not double-restock.
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + sku + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(10));
+    }
+
+    private void inspectWorker(
+            Session seller,
+            String returnId,
+            ReturnDtos.InspectRequest request,
+            CountDownLatch ready,
+            AtomicInteger success,
+            AtomicInteger conflict) {
+        TenantContext.set(new TenantContext.TenantPrincipal(
+                UUID.fromString(seller.userId()),
+                UUID.fromString(seller.tenantId()),
+                "OWNER",
+                seller.email()));
+        try {
+            ready.countDown();
+            ready.await();
+            try {
+                returnService.inspect(UUID.fromString(returnId), request);
+                success.incrementAndGet();
+            } catch (Exception ex) {
+                conflict.incrementAndGet();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            TenantContext.clear();
+        }
     }
 
     private void completeWorker(

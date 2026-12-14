@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -31,6 +32,20 @@ public class ApiExceptionHandler {
         String code = ex.getCode() == null || ex.getCode().isBlank()
                 ? ApiErrorCodes.fromStatus(ex.getStatus())
                 : ex.getCode();
+        if (ex.getStatus() >= 500) {
+            log.error(
+                    "ApiException status={} code={} path={}",
+                    ex.getStatus(),
+                    code,
+                    request == null ? null : request.getRequestURI(),
+                    ex);
+        } else if (ex.getStatus() == 409) {
+            log.info(
+                    "Conflict status={} path={} message={}",
+                    ex.getStatus(),
+                    request == null ? null : request.getRequestURI(),
+                    safeMessage(ex.getMessage(), ex.getStatus()));
+        }
         return respond(ex.getStatus(), code, safeMessage(ex.getMessage(), ex.getStatus()), null, request);
     }
 
@@ -82,18 +97,51 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiError> handleConflict(DataIntegrityViolationException ex, HttpServletRequest request) {
-        return respond(409, ApiErrorCodes.CONFLICT, "A record with those details already exists", null, request);
+    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        IntegrityKind kind = classifyIntegrity(ex);
+        return switch (kind) {
+            case DUPLICATE -> respond(
+                    409, ApiErrorCodes.CONFLICT, "A record with those details already exists", null, request);
+            case FOREIGN_KEY -> respond(
+                    409, ApiErrorCodes.CONFLICT, "Referenced record is missing or cannot be changed", null, request);
+            case CHECK -> respond(
+                    409, ApiErrorCodes.CONFLICT, "The update violates a data constraint", null, request);
+            case UNKNOWN -> {
+                log.error(
+                        "Unexpected data integrity failure path={}",
+                        request == null ? null : request.getRequestURI(),
+                        ex);
+                yield respond(
+                        500,
+                        ApiErrorCodes.INTERNAL_ERROR,
+                        "A data integrity error occurred",
+                        null,
+                        request);
+            }
+        };
     }
 
     @ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
     public ResponseEntity<ApiError> handleLockConflict(RuntimeException ex, HttpServletRequest request) {
+        log.info(
+                "Lock conflict path={} type={}",
+                request == null ? null : request.getRequestURI(),
+                ex.getClass().getSimpleName());
         return respond(
                 409,
                 ApiErrorCodes.CONFLICT,
-                "The inventory record was updated concurrently; retry the operation",
+                "The record was updated concurrently; retry the operation",
                 null,
                 request);
+    }
+
+    @ExceptionHandler(UnexpectedRollbackException.class)
+    public ResponseEntity<ApiError> handleUnexpectedRollback(UnexpectedRollbackException ex, HttpServletRequest request) {
+        log.error(
+                "UnexpectedRollback path={}",
+                request == null ? null : request.getRequestURI(),
+                ex);
+        return respond(500, ApiErrorCodes.INTERNAL_ERROR, "An unexpected error occurred", null, request);
     }
 
     /**
@@ -154,5 +202,42 @@ public class ApiExceptionHandler {
             return "is invalid";
         }
         return message;
+    }
+
+    /** Classifies persistence integrity failures without exposing SQL or constraint names to clients. */
+    static IntegrityKind classifyIntegrity(DataIntegrityViolationException ex) {
+        String text = rootMessage(ex).toLowerCase();
+        if (text.contains("duplicate") || text.contains("unique")) {
+            return IntegrityKind.DUPLICATE;
+        }
+        if (text.contains("foreign key")
+                || text.contains("cannot add or update a child row")
+                || text.contains("a foreign key constraint fails")
+                || text.contains("cannot delete or update a parent row")) {
+            return IntegrityKind.FOREIGN_KEY;
+        }
+        if (text.contains("check constraint") || text.contains("check_")) {
+            return IntegrityKind.CHECK;
+        }
+        return IntegrityKind.UNKNOWN;
+    }
+
+    private static String rootMessage(Throwable ex) {
+        StringBuilder sb = new StringBuilder();
+        Throwable current = ex;
+        while (current != null) {
+            if (current.getMessage() != null) {
+                sb.append(' ').append(current.getMessage());
+            }
+            current = current.getCause();
+        }
+        return sb.toString();
+    }
+
+    enum IntegrityKind {
+        DUPLICATE,
+        FOREIGN_KEY,
+        CHECK,
+        UNKNOWN
     }
 }

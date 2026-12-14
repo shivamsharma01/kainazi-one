@@ -100,3 +100,9 @@ kainazi:
       - pretrtest-neo.myntapi.com
     # When true, hosts on the allowlist may resolve to loopback/private addresses (local/test only).
     allow-local-destinations: false
+
+logging:
+  pattern:
+    # Correlation fields from RequestIdFilter / JwtAuthenticationFilter MDC (cleared per request).
+    console: "%d{ISO8601} %-5level [%thread] requestId=%X{requestId} tenantId=%X{tenantId} userId=%X{userId} %logger{36} - %msg%n"
+

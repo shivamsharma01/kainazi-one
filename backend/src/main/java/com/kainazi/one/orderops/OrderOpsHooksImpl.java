@@ -1,16 +1,17 @@
 package com.kainazi.one.orderops;
 
 import com.kainazi.one.fulfillment.FulfillmentService;
-import com.kainazi.one.order.OrderItem;
 import com.kainazi.one.order.OrderOpsHooks;
 import com.kainazi.one.order.OrderService;
 import com.kainazi.one.tenancy.TenantContext;
 import com.kainazi.one.warehouse.WarehouseService;
 import com.kainazi.one.web.ApiException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -53,21 +54,24 @@ public class OrderOpsHooksImpl implements OrderOpsHooks {
             return Map.of();
         }
         UUID tenantId = TenantContext.tenantId();
-        Map<UUID, OrderListExtras> result = new HashMap<>();
         List<UUID> openExceptionOrders = exceptions.findOpenOrderIds(tenantId, orderIds);
         Map<UUID, FulfillmentBatchService.Membership> memberships = batches.activeMemberships(orderIds);
+        Map<UUID, UUID> warehouseByOrder = orders.firstWarehouseIdsForOrders(orderIds);
+        Set<UUID> warehouseIds = new HashSet<>(warehouseByOrder.values());
+        Map<UUID, String> warehouseNames = warehouses.findNames(warehouseIds);
+        Map<UUID, String> fulfillmentStatuses = fulfillments.latestFulfillmentStatuses(orderIds);
+
+        Map<UUID, OrderListExtras> result = new HashMap<>();
         for (UUID orderId : orderIds) {
-            List<OrderItem> lines = orders.itemsForOrderOrEmpty(orderId);
-            UUID warehouseId = lines.isEmpty() ? null : lines.get(0).getWarehouseId();
-            String warehouseName = warehouseId == null ? null : warehouses.findName(warehouseId).orElse(null);
-            String fulfillmentStatus = fulfillments.latestFulfillmentStatus(orderId);
+            UUID warehouseId = warehouseByOrder.get(orderId);
+            String warehouseName = warehouseId == null ? null : warehouseNames.get(warehouseId);
             FulfillmentBatchService.Membership membership = memberships.get(orderId);
             result.put(
                     orderId,
                     new OrderListExtras(
                             warehouseId,
                             warehouseName,
-                            fulfillmentStatus,
+                            fulfillmentStatuses.get(orderId),
                             openExceptionOrders.contains(orderId),
                             membership == null ? null : membership.batchId(),
                             membership == null ? null : membership.batchNumber()));

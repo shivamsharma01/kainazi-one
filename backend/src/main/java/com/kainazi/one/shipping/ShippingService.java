@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ShippingService {
 
+    private static final Logger log = LoggerFactory.getLogger(ShippingService.class);
     private static final int MAX_LABEL_BYTES = 5 * 1024 * 1024;
 
     private final FulfillmentService fulfillments;
@@ -138,6 +141,7 @@ public class ShippingService {
                     credentials));
         } catch (RuntimeException ex) {
             String err = safeError(ex.getMessage());
+            log.warn("Courier booking failed shipmentId={} error={}", shipmentId, err);
             bookingTx.markBookingFailure(shipmentId, audit.getId(), err);
             exceptions.ensureOpenForSource(
                     OrderExceptionType.FULFILLMENT_FAILED,
@@ -150,6 +154,7 @@ public class ShippingService {
 
         if (!result.success()) {
             String err = safeError(result.errorMessage());
+            log.warn("Courier booking refused shipmentId={} error={}", shipmentId, err);
             bookingTx.markBookingFailure(shipmentId, audit.getId(), err);
             exceptions.ensureOpenForSource(
                     OrderExceptionType.FULFILLMENT_FAILED,
@@ -253,6 +258,7 @@ public class ShippingService {
                             courierConfigs.decryptCredentials(config)));
                 } catch (RuntimeException ex) {
                     String err = safeError(ex.getMessage());
+                    log.warn("Courier cancellation failed shipmentId={} error={}", shipmentId, err);
                     bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
                     throw new ApiException(502, "Courier cancellation failed");
                 }
@@ -315,11 +321,14 @@ public class ShippingService {
                     shipment.getTrackingNumber(),
                     credentials));
         } catch (RuntimeException ex) {
-            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), safeError(ex.getMessage()));
+            String err = safeError(ex.getMessage());
+            log.warn("Label generation failed shipmentId={} error={}", shipmentId, err);
+            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
             throw new ApiException(502, "Label generation failed");
         }
         if (!result.success() || result.pdfBytes() == null) {
             String err = safeError(result.errorMessage() == null ? "Label generation failed" : result.errorMessage());
+            log.warn("Label generation refused shipmentId={} error={}", shipmentId, err);
             bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
             throw new ApiException(502, result.errorMessage() == null ? "Label generation failed" : result.errorMessage());
         }
@@ -417,7 +426,9 @@ public class ShippingService {
                     shipment.getTrackingNumber(),
                     credentials));
         } catch (RuntimeException ex) {
-            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), safeError(ex.getMessage()));
+            String err = safeError(ex.getMessage());
+            log.warn("Tracking sync failed shipmentId={} error={}", shipmentId, err);
+            bookingTx.markProviderOpFailure(shipmentId, audit.getId(), err);
             throw new ApiException(502, "Tracking sync failed");
         }
         bookingTx.persistTrackingUpdates(shipmentId, audit.getId(), updates, TrackingEventSource.API);

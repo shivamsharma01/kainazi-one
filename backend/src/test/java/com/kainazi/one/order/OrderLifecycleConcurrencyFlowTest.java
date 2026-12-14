@@ -145,6 +145,70 @@ class OrderLifecycleConcurrencyFlowTest {
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
     }
 
+    @Test
+    void concurrentMultiSkuConfirmsWithOppositeLineOrderStayConsistent() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Session seller = register("Life Multi " + suffix, "life-m-" + suffix + "@orders.test");
+        String channel = createChannel(seller.token(), "ChM " + suffix);
+        String product = createProduct(seller.token(), "Tee");
+        String skuA = createSku(seller.token(), product, "LM-A-" + suffix);
+        String skuB = createSku(seller.token(), product, "LM-B-" + suffix);
+        String warehouse = createWarehouse(seller.token(), "WHM", "LM-" + suffix);
+        receive(seller.token(), skuA, warehouse, 5);
+        receive(seller.token(), skuB, warehouse, 5);
+
+        UUID a = UUID.fromString(skuA);
+        UUID b = UUID.fromString(skuB);
+        String firstSku = a.compareTo(b) < 0 ? skuA : skuB;
+        String secondSku = a.compareTo(b) < 0 ? skuB : skuA;
+
+        String orderAsc = createTwoSkuOrder(seller.token(), channel, firstSku, secondSku, warehouse, 1);
+        String orderDesc = createTwoSkuOrder(seller.token(), channel, secondSku, firstSku, warehouse, 1);
+        UUID ascId = UUID.fromString(orderAsc);
+        UUID descId = UUID.fromString(orderDesc);
+
+        List<Integer> statuses = runBarrier(2, List.of(
+                () -> withTenant(seller, () -> orders.confirm(ascId, new OrderDtos.TransitionRequest(null))),
+                () -> withTenant(seller, () -> orders.confirm(descId, new OrderDtos.TransitionRequest(null)))));
+        assertTrue(statuses.stream().allMatch(s -> s == 200 || s == 409));
+        assertEquals(2, statuses.stream().filter(s -> s == 200).count());
+
+        assertEquals(OrderStatus.CONFIRMED, withTenantResult(seller, () -> orders.get(ascId)).status());
+        assertEquals(OrderStatus.CONFIRMED, withTenantResult(seller, () -> orders.get(descId)).status());
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + skuA + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(5))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(2));
+        mockMvc.perform(get("/api/inventory/balances?skuId=" + skuB + "&warehouseId=" + warehouse)
+                        .header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.items[0].onHandQuantity").value(5))
+                .andExpect(jsonPath("$.items[0].reservedQuantity").value(2));
+    }
+
+    private String createTwoSkuOrder(
+            String token, String channel, String sku1, String sku2, String warehouse, int qty) throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "channelConnectionId":"%s",
+                                  "customerName":"Buyer",
+                                  "shippingAddress":{
+                                    "line1":"1 Road","city":"Delhi","state":"DL","postalCode":"110001","country":"IN"
+                                  },
+                                  "currency":"INR",
+                                  "items":[
+                                    {"skuId":"%s","warehouseId":"%s","quantity":%d,"unitPrice":10,"discount":0,"tax":0},
+                                    {"skuId":"%s","warehouseId":"%s","quantity":%d,"unitPrice":10,"discount":0,"tax":0}
+                                  ]
+                                }
+                                """.formatted(channel, sku1, warehouse, qty, sku2, warehouse, qty)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+    }
+
     private List<Integer> runBarrier(int threads, Runnable action) throws Exception {
         List<Runnable> actions = new ArrayList<>();
         for (int i = 0; i < threads; i++) {

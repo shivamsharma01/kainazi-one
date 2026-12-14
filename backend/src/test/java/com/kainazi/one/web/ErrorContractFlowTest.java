@@ -154,6 +154,25 @@ class ErrorContractFlowTest {
                 .andExpect(jsonPath("$.error", not(containsString("jdbc"))))
                 .andExpect(jsonPath("$.error", not(containsString("IllegalStateException"))));
 
+        mockMvc.perform(get("/api/test/error-contract/lock-conflict").header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.error").value("The record was updated concurrently; retry the operation"))
+                .andExpect(jsonPath("$.error", not(containsString("SalesOrder"))));
+
+        mockMvc.perform(get("/api/test/error-contract/unexpected-rollback")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.error").value("An unexpected error occurred"));
+
+        mockMvc.perform(get("/api/test/error-contract/integrity-unknown")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.error").value("A data integrity error occurred"))
+                .andExpect(jsonPath("$.error", not(containsString("obscure"))));
+
         mockMvc.perform(post("/api/test/error-contract/nested")
                         .header("Authorization", "Bearer " + ownerToken)
                         .contentType(MediaType.APPLICATION_JSON)

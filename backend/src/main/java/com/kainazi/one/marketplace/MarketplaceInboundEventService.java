@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class MarketplaceInboundEventService {
+
+    private static final Logger log = LoggerFactory.getLogger(MarketplaceInboundEventService.class);
 
     private final ChannelConnectionService channels;
     private final MarketplaceAdapterRegistry adapters;
@@ -248,6 +252,11 @@ public class MarketplaceInboundEventService {
             eventTx.markIgnored(eventId, "Unsupported event type: " + event.getEventType());
             return toResponse(require(eventId));
         } catch (RuntimeException ex) {
+            log.warn(
+                    "Inbound event processing failed eventId={} type={} connectionId={}",
+                    eventId,
+                    event.getEventType(),
+                    connection.getId());
             eventTx.markFailed(eventId, ex.getMessage());
             exceptions.ensureOpenForSource(
                     OrderExceptionType.INVALID_PAYLOAD,

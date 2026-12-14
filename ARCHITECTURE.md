@@ -92,7 +92,7 @@ Standalone Angular application with routing and SCSS. No server-side rendering. 
 
 Shared database and shared schema. Tenant-owned rows carry `tenant_id`.
 
-Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V19__fulfillment_item_zero_short_pick.sql` (nineteen migrations). `FlywayMigrationFlowTest` asserts current version **19** on a fresh Testcontainers MySQL 8.4 database.
+Migrations: `backend/src/main/resources/db/migration/V1__identity.sql` through `V20__inventory_reservation_ref_index.sql` (twenty migrations). `FlywayMigrationFlowTest` asserts current version **20** on a fresh Testcontainers MySQL 8.4 database. V20 adds `idx_inventory_reservations_tenant_ref_status` for release/list-by-reference lookups.
 
 | Table | Contents |
 | --- | --- |
@@ -171,7 +171,7 @@ API failures return JSON (never stack traces or SQL):
 }
 ```
 
-`error` is the message (kept for existing clients). `code` is stable. `fieldErrors` and `requestId` are omitted when empty. Responses also set `X-Request-Id`.
+`error` is the message (kept for existing clients). `code` is stable. `fieldErrors` and `requestId` are omitted when empty. Responses also set `X-Request-Id`. `RequestIdFilter` puts `requestId` into MDC (plus `tenantId`/`userId` after JWT authentication) and clears MDC after each request so servlet threads cannot leak context. Console logging includes those MDC keys.
 
 | Situation | Status | Typical `code` |
 | --- | ---: | --- |
@@ -302,14 +302,15 @@ Inventory correctness under concurrent requests relies on pessimistic row locks,
 | --- | --- |
 | Balance updates | `SELECT … FOR UPDATE` on `inventory_balances` (tenant + SKU + warehouse) before mutating on-hand or reserved. Balances also carry `@Version` as a secondary guard. |
 | Reservation release / consume | Lock the **balance first**, then lock the matching **ACTIVE** reservation with `SELECT … FOR UPDATE`, re-read status under that lock, then transition. Only one concurrent request can successfully release or consume an ACTIVE reservation; losers get HTTP 409. |
-| Multi-item ops | Sort lock targets by `(skuId, warehouseId)` before acquiring balance locks. Applied in order confirmation aggregates, `releaseAllForReference`, and fulfillment dispatch consumption. |
+| Multi-item ops | Sort lock targets by `(skuId, warehouseId)` ascending via `InventoryLockKeys` before acquiring balance locks. Applied in order confirmation aggregates, `releaseAllForReference`, and fulfillment dispatch consumption. Cross-aggregate: lock the order (or return) row first, then inventory balances in key order. Do not hold locks across external HTTP. |
 | First-time balance | `INSERT IGNORE` of a zero-quantity row in a short `REQUIRES_NEW` transaction (`InventoryBalanceInitializer`), then `SELECT … FOR UPDATE` in the caller transaction. Avoids catch-and-retry after uniqueness failure (which would mark the JPA TX rollback-only) and avoids holding uniqueness/gap locks across the full stock movement. Tenant/SKU/warehouse uniqueness remains enforced. |
-| Deadlocks / lock wait | Safe rollback; `OptimisticLockingFailureException` / `PessimisticLockingFailureException` map to HTTP 409 (`CONFLICT`) so clients can retry. |
+| Deadlocks / lock wait | Safe rollback; `OptimisticLockingFailureException` / `PessimisticLockingFailureException` map to HTTP 409 (`CONFLICT`) with a generic concurrent-update message. Unexpected integrity failures map to 500; classified duplicates/FK/CHECK map to 409 without leaking SQL. |
 
-#### Aggregate-level follow-ups
+#### Aggregate-level concurrency
 
-- **Order / fulfillment:** order-row `FOR UPDATE` + `@Version`, package-row lock on dispatch, and cancel↔fulfillment coordination are implemented (Assignment E).
-- **Return restock / inventory adjust:** restock and adjust use the same balance `FOR UPDATE` path; return disposition aggregates are not versioned. Follow up only if concurrent restocks of the same return line are observed.
+- **Order / fulfillment:** order-row `FOR UPDATE` + `@Version`, package-row lock on dispatch, cancel↔fulfillment coordination, and concurrent confirm/cancel/fulfillment/pick-complete coverage (Assignments E/Q/Z).
+- **Returns:** return-row `FOR UPDATE` + `@Version`; concurrent inspect and complete/restock verified against persisted stock and return state (Assignment Z).
+- **List queries:** tenant/status/warehouse filters apply in JPQL before pagination; sorts use `PageSorts` with an `id` tie-breaker. Order/fulfillment list enrichment batches warehouse names and fulfillment statuses (Assignment Z).
 
 `OWNER` and `MEMBER` can perform normal inventory operations, matching product and warehouse conventions.
 
@@ -637,7 +638,7 @@ Documented in [docs/operations.md](docs/operations.md). In short:
 
 ## Testing
 
-- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity, short-pick release, fulfillment cancel, and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, role authorization, and order operations on Testcontainers MySQL through **V19**.
+- Backend unit and integration tests cover inventory consume/restock/write-off, fulfillment (including second-wave outstanding quantity, short-pick release, fulfillment cancel, and package-reference helpers), returns integrity, shipping, marketplace foundation, marketplace/shipping reliability, Myntra PPMP V4 (Mockify-contract HTTP mocks / local test server), Tag Loop workbook flows, seller-day workflow validation, role authorization, concurrency/lock-order verification, and order operations on Testcontainers MySQL through **V20**.
 - Auth tests cover concurrent refresh rotation, cookie Secure attributes, login throttling, and Angular shared refresh coordination.
 - Order/fulfillment lifecycle tests cover concurrent confirm/cancel, warehouse reassignment guards, cancel-with-open-fulfillment, and concurrent dispatch.
 - Tag Loop integrity tests cover completed-job immutability, concurrent complete, assignment conflicts, failed-reupload gating, corrected-source reimport, start/override precedence, and workbook versioning.

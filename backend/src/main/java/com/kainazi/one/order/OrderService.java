@@ -4,6 +4,7 @@ import com.kainazi.one.channel.ChannelConnectionService;
 import com.kainazi.one.channel.ChannelConnectionStatus;
 import com.kainazi.one.channel.ChannelDtos;
 import com.kainazi.one.inventory.InventoryDtos;
+import com.kainazi.one.inventory.InventoryLockKeys;
 import com.kainazi.one.inventory.InventoryService;
 import com.kainazi.one.product.ProductDtos;
 import com.kainazi.one.product.ProductService;
@@ -13,6 +14,7 @@ import com.kainazi.one.web.ApiException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -600,7 +602,9 @@ public class OrderService {
         }
         // Deterministic inventory lock order: (skuId, warehouseId).
         return aggregates.values().stream()
-                .sorted(java.util.Comparator.comparing(AggregateLine::skuId).thenComparing(AggregateLine::warehouseId))
+                .sorted(java.util.Comparator.comparing(
+                        (AggregateLine line) -> InventoryLockKeys.of(line.skuId(), line.warehouseId()),
+                        InventoryLockKeys.ORDER))
                 .toList();
     }
 
@@ -636,6 +640,35 @@ public class OrderService {
             return List.of();
         }
         return items.findByOrderIdAndTenantIdOrderByCreatedAtAsc(orderId, TenantContext.tenantId());
+    }
+
+    /**
+     * Batch first-line warehouse ids for order list enrichment (one query). Missing orders are omitted.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> firstWarehouseIdsForOrders(Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> firstWarehouse = new LinkedHashMap<>();
+        for (OrderItem line :
+                items.findByTenantIdAndOrderIdInOrderByOrderIdAscCreatedAtAsc(TenantContext.tenantId(), orderIds)) {
+            firstWarehouse.putIfAbsent(line.getOrderId(), line.getWarehouseId());
+        }
+        return firstWarehouse;
+    }
+
+    /** Batch internal order numbers for fulfillment list enrichment (one query). */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> internalNumbersForOrders(Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> numbers = new HashMap<>();
+        for (SalesOrder order : orders.findByTenantIdAndIdIn(TenantContext.tenantId(), orderIds)) {
+            numbers.put(order.getId(), order.getInternalOrderNumber());
+        }
+        return numbers;
     }
 
     @Transactional(readOnly = true)
