@@ -11,6 +11,7 @@ Seller operations application: Spring Boot modular monolith + Angular SPA + MySQ
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Versions, packages, schema (Flyway **V1–V21**), auth, module APIs, known limits |
 | [docs/stability-verification.md](docs/stability-verification.md) | Assignment AC reproducible stability evidence |
 | [docs/stability-gate-decision.md](docs/stability-gate-decision.md) | Assignment AD formal stability gate decision |
+| [docs/product-guide.md](docs/product-guide.md) | Product and workflow learning guide (Assignment AE) |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |
