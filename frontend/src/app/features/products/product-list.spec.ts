@@ -62,11 +62,20 @@ describe('ProductListPage', () => {
     fixture.detectChanges();
   });
 
-  it('shows an empty state when there are no products', async () => {
+  it('shows an empty catalog state when there are no products', async () => {
     const fixture = await render(async () => pageOf([]));
     await fixture.componentInstance.load();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No products found.');
+    expect(fixture.nativeElement.textContent).toContain('No products yet.');
+  });
+
+  it('shows a filtered-empty state after a successful search with no matches', async () => {
+    const fixture = await render(async () => pageOf([]));
+    fixture.componentInstance.query = 'NoSuchProduct';
+    await fixture.componentInstance.search();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No products match this search.');
+    expect(fixture.nativeElement.textContent).not.toContain('Create your first product');
   });
 
   it('renders products and their status', async () => {
@@ -87,12 +96,55 @@ describe('ProductListPage', () => {
     expect(list).toHaveBeenCalledWith('Black', 0, 20);
   });
 
-  it('shows an error when listing fails', async () => {
+  it('shows an error on initial load failure', async () => {
     const fixture = await render(async () => {
       throw new Error('network');
     });
     await fixture.componentInstance.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Could not load products');
+    expect(fixture.nativeElement.textContent).toContain('Retry');
+    expect(fixture.componentInstance.page()).toBeNull();
+  });
+
+  it('does not present stale products after a failed reload', async () => {
+    let failNext = false;
+    const list = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([product]);
+    });
+    const fixture = await render(list);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Black Cotton T-shirt');
+
+    failNext = true;
+    fixture.componentInstance.query = 'Black';
+    await fixture.componentInstance.search();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Black Cotton T-shirt');
+    expect(fixture.nativeElement.textContent).toContain('Could not load products');
+  });
+
+  it('retries after a failed load', async () => {
+    let failNext = true;
+    const list = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([product]);
+    });
+    const fixture = await render(list);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+
+    failNext = false;
+    await fixture.componentInstance.retry();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Black Cotton T-shirt');
   });
 });

@@ -68,3 +68,41 @@
 .order-form .item-row {
   align-items: end;
 }
+
+.summary-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 0;
+}
+
+.summary-grid dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: var(--space-1);
+}
+
+.summary-grid dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.order-summary .app-alert,
+.order-summary app-alert {
+  margin-bottom: var(--space-3);
+}
+
+.field-error {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+input.ng-invalid.ng-touched,
+select.ng-invalid.ng-touched,
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}

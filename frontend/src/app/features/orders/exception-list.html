@@ -43,6 +43,10 @@
     </div>
   </form>
 
+  @if (refreshWarning()) {
+    <app-alert tone="warning" role="status">{{ refreshWarning() }}</app-alert>
+  }
+
   @if (loading()) {
     <app-loading-block message="Loading exceptions…" />
   } @else if (error()) {
@@ -91,11 +95,21 @@
                 <td class="col-secondary">{{ item.createdAt }}</td>
                 <td>
                   @if (item.status === 'OPEN') {
+                    <label class="sr-only" [attr.for]="'resolve-note-' + item.id">
+                      Resolution note for {{ item.exceptionType }}
+                    </label>
+                    <input
+                      [id]="'resolve-note-' + item.id"
+                      [name]="'resolve-note-' + item.id"
+                      [(ngModel)]="resolveNotes[item.id]"
+                      placeholder="Resolution note"
+                      [attr.aria-label]="'Resolution note for ' + item.exceptionType"
+                    />
                     <button
                       type="button"
                       class="btn secondary"
                       [disabled]="busy()"
-                      (click)="resolve(item.id)"
+                      (click)="resolve(item.id, item.exceptionType)"
                       [attr.aria-label]="'Resolve exception ' + item.exceptionType"
                     >
                       Resolve

@@ -1,95 +1,156 @@
 <main class="page-stack">
-  <app-page-header
-    title="Order details"
-    description="Lifecycle actions reserve or release inventory through the inventory service."
-  >
-    <a class="btn secondary" routerLink="/orders">Back to orders</a>
-  </app-page-header>
+  @if (order(); as current) {
+    <app-page-header
+      [title]="current.internalOrderNumber"
+      [description]="current.channelDisplayName + ' · ' + current.orderSource"
+    >
+      <a class="btn secondary" routerLink="/orders">Back to orders</a>
+      @if (canFulfill(current)) {
+        <a class="btn" [routerLink]="['/fulfillment']" [queryParams]="{ orderId: current.id }">Open fulfillment</a>
+      }
+    </app-page-header>
+  } @else {
+    <app-page-header title="Order details" description="Lifecycle actions reserve or release inventory through the inventory service.">
+      <a class="btn secondary" routerLink="/orders">Back to orders</a>
+    </app-page-header>
+  }
 
   @if (loading()) {
     <app-loading-block message="Loading order…" />
   } @else if (error() && !order()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="reload()">Retry</button>
+    </app-alert>
   } @else if (order(); as current) {
-    <section class="card">
+    @if (message()) {
+      <app-alert tone="success" role="status">{{ message() }}</app-alert>
+    }
+    @if (refreshWarning()) {
+      <app-alert tone="warning" role="status">
+        {{ refreshWarning() }}
+        <button type="button" class="btn secondary" (click)="reload()">Reload</button>
+      </app-alert>
+    }
+    @if (error()) {
+      <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    }
+
+    <section class="card order-summary" aria-labelledby="order-summary-heading">
       <div class="toolbar">
         <div>
-          <h2>{{ current.internalOrderNumber }}</h2>
-          <div class="related-links">
+          <h2 id="order-summary-heading">{{ current.internalOrderNumber }}</h2>
+          <p class="muted">
+            {{ current.channelDisplayName }}
+            @if (current.externalOrderId) {
+              · Marketplace id {{ current.externalOrderId }}
+            }
+          </p>
+        </div>
+        <div class="actions">
+          <app-status-badge [value]="current.status" />
+          <button type="button" class="btn secondary" [disabled]="busy()" (click)="reload()">Reload</button>
+        </div>
+      </div>
+
+      @if (openExceptions().length) {
+        <app-alert tone="warning" role="status">
+          {{ openExceptions().length }} open exception(s) —
+          <a [routerLink]="['/order-ops/exceptions']" [queryParams]="{ orderId: current.id }">Review exceptions</a>
+        </app-alert>
+      }
+
+      <dl class="summary-grid">
+        <div>
+          <dt>Customer</dt>
+          <dd>
+            {{ current.customerName }}
+            @if (current.customerEmail) {
+              · {{ current.customerEmail }}
+            }
+            @if (current.customerPhone) {
+              · {{ current.customerPhone }}
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Ship to</dt>
+          <dd>
+            {{ current.shippingAddress.line1 }}, {{ current.shippingAddress.city }},
+            {{ current.shippingAddress.state }} {{ current.shippingAddress.postalCode }},
+            {{ current.shippingAddress.country }}
+          </dd>
+        </div>
+        <div>
+          <dt>Fulfillment</dt>
+          <dd>
+            @if (fulfillmentStatus()) {
+              <app-status-badge [value]="fulfillmentStatus()" />
+            } @else {
+              Not started
+            }
             @if (batchId()) {
+              ·
               <a [routerLink]="['/order-ops/batches', batchId()]">Batch {{ batchNumber() }}</a>
             }
-            @if (openExceptions().length) {
-              <a [routerLink]="['/order-ops/exceptions']" [queryParams]="{ orderId: current.id }">
-                View exceptions
-              </a>
-            }
-            @if (
-              current.status === 'CONFIRMED' ||
-              current.status === 'PROCESSING' ||
-              current.status === 'PARTIALLY_FULFILLED'
-            ) {
-              <a [routerLink]="['/fulfillment']" [queryParams]="{ orderId: current.id }">Open fulfillment</a>
-            }
-          </div>
+          </dd>
         </div>
-        @if (
-          current.status === 'CONFIRMED' ||
-          current.status === 'PROCESSING' ||
-          current.status === 'PARTIALLY_FULFILLED'
-        ) {
-          <a class="btn" [routerLink]="['/fulfillment']" [queryParams]="{ orderId: current.id }">Fulfill</a>
+        <div>
+          <dt>SLA</dt>
+          <dd>{{ current.slaDeadline || 'None set' }}</dd>
+        </div>
+        <div>
+          <dt>Total</dt>
+          <dd>
+            <strong>{{ current.currency }} {{ current.totalAmount }}</strong>
+            <span class="muted">
+              (subtotal {{ current.subtotal }}, discount {{ current.discountAmount }}, tax {{ current.taxAmount }},
+              shipping {{ current.shippingAmount }})
+            </span>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="order-actions-heading">
+      <h2 id="order-actions-heading">Actions</h2>
+      <label>
+        Reason
+        <input name="reason" [(ngModel)]="reason" [attr.aria-describedby]="current.status !== 'CANCELLED' ? 'cancel-hint' : null" />
+      </label>
+      @if (current.status !== 'CANCELLED') {
+        <p id="cancel-hint" class="muted">A reason is required before cancel. Confirm/hold/reopen may include an optional note.</p>
+      }
+      <div class="actions">
+        @if (current.status === 'NEW' || current.status === 'ON_HOLD') {
+          <button type="button" class="btn" [disabled]="busy()" (click)="confirm()">Confirm</button>
+        }
+        @if (current.status === 'NEW') {
+          <button type="button" class="btn secondary" [disabled]="busy()" (click)="hold()">Hold</button>
+        }
+        @if (current.status === 'ON_HOLD') {
+          <button type="button" class="btn secondary" [disabled]="busy()" (click)="reopen()">Reopen</button>
+        }
+        @if (canFulfill(current)) {
+          <a class="btn" [routerLink]="['/fulfillment']" [queryParams]="{ orderId: current.id }">Open fulfillment</a>
+        }
+        @if (current.status !== 'CANCELLED') {
+          <button type="button" class="btn danger" [disabled]="busy()" (click)="cancel()">Cancel order</button>
         }
       </div>
-      <p>
-        <app-status-badge [value]="current.status" />
-        <span class="muted"> · {{ current.orderSource }}</span>
-      </p>
-      <p>Channel: {{ current.channelDisplayName }}</p>
-      @if (current.externalOrderId) {
-        <p>Marketplace order id: {{ current.externalOrderId }}</p>
-      }
-      <p>
-        Fulfillment:
-        @if (fulfillmentStatus()) {
-          <app-status-badge [value]="fulfillmentStatus()" />
-        } @else {
-          —
-        }
-        · SLA: {{ current.slaDeadline || '—' }}
-      </p>
-      <p>
-        Customer: {{ current.customerName }}
-        @if (current.customerEmail) {
-          · {{ current.customerEmail }}
-        }
-        @if (current.customerPhone) {
-          · {{ current.customerPhone }}
-        }
-      </p>
-      <p>
-        Ship to: {{ current.shippingAddress.line1 }}, {{ current.shippingAddress.city }},
-        {{ current.shippingAddress.state }} {{ current.shippingAddress.postalCode }},
-        {{ current.shippingAddress.country }}
-      </p>
-      <p>
-        Totals: subtotal {{ current.subtotal }}, discount {{ current.discountAmount }}, tax {{ current.taxAmount }},
-        shipping {{ current.shippingAmount }},
-        <strong>{{ current.currency }} {{ current.totalAmount }}</strong>
-      </p>
     </section>
 
     <section class="card">
-      <h2>Items</h2>
+      <h2>Items and allocation</h2>
       <div class="table-wrap" style="border: 0; box-shadow: none">
         <table class="data-table">
           <thead>
             <tr>
               <th>Product</th>
               <th>SKU</th>
-              <th>External line</th>
+              <th class="col-secondary">External line</th>
               <th class="num">Qty</th>
-              <th class="num">Unit</th>
+              <th class="num col-tertiary">Unit</th>
               <th class="num">Line total</th>
             </tr>
           </thead>
@@ -98,15 +159,23 @@
               <tr>
                 <td>{{ item.productName }}</td>
                 <td>{{ item.sellerSkuCode }}</td>
-                <td>{{ item.externalLineId || '—' }}</td>
+                <td class="col-secondary">{{ item.externalLineId || '—' }}</td>
                 <td class="num">{{ item.quantity }}</td>
-                <td class="num">{{ item.unitPrice }}</td>
+                <td class="num col-tertiary">{{ item.unitPrice }}</td>
                 <td class="num">{{ item.lineTotal }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
+      @if (current.reservations.length) {
+        <h3>Reservations</h3>
+        <ul>
+          @for (reservation of current.reservations; track reservation.skuId + reservation.warehouseId) {
+            <li>{{ reservation.quantity }} reserved · {{ reservation.status }}</li>
+          }
+        </ul>
+      }
     </section>
 
     @if (openExceptions().length) {
@@ -136,7 +205,7 @@
               <tr>
                 <th>When</th>
                 <th>Event</th>
-                <th>Metadata</th>
+                <th class="col-secondary">Metadata</th>
               </tr>
             </thead>
             <tbody>
@@ -144,52 +213,13 @@
                 <tr>
                   <td>{{ event.createdAt }}</td>
                   <td>{{ event.eventType }}</td>
-                  <td>{{ event.metadataJson || '—' }}</td>
+                  <td class="col-secondary">{{ event.metadataJson || '—' }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
       }
-    </section>
-
-    @if (current.reservations.length) {
-      <section class="card">
-        <h2>Reservations</h2>
-        <ul>
-          @for (reservation of current.reservations; track reservation.skuId + reservation.warehouseId) {
-            <li>{{ reservation.quantity }} reserved · {{ reservation.status }}</li>
-          }
-        </ul>
-      </section>
-    }
-
-    <section class="card">
-      <h2>Lifecycle</h2>
-      <label>
-        Reason
-        <input name="reason" [(ngModel)]="reason" />
-      </label>
-      @if (error()) {
-        <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
-      }
-      @if (message()) {
-        <app-alert tone="success" role="status">{{ message() }}</app-alert>
-      }
-      <div class="actions">
-        @if (current.status === 'NEW' || current.status === 'ON_HOLD') {
-          <button type="button" class="btn" [disabled]="busy()" (click)="confirm()">Confirm</button>
-        }
-        @if (current.status === 'NEW') {
-          <button type="button" class="btn secondary" [disabled]="busy()" (click)="hold()">Hold</button>
-        }
-        @if (current.status === 'ON_HOLD') {
-          <button type="button" class="btn secondary" [disabled]="busy()" (click)="reopen()">Reopen</button>
-        }
-        @if (current.status !== 'CANCELLED') {
-          <button type="button" class="btn danger" [disabled]="busy()" (click)="cancel()">Cancel</button>
-        }
-      </div>
     </section>
 
     <section class="card">
@@ -199,7 +229,7 @@
           <thead>
             <tr>
               <th>When</th>
-              <th>From</th>
+              <th class="col-secondary">From</th>
               <th>To</th>
               <th>Reason</th>
             </tr>
@@ -208,7 +238,7 @@
             @for (entry of history(); track entry.id) {
               <tr>
                 <td>{{ entry.createdAt }}</td>
-                <td>{{ entry.previousStatus || '—' }}</td>
+                <td class="col-secondary">{{ entry.previousStatus || '—' }}</td>
                 <td><app-status-badge [value]="entry.newStatus" /></td>
                 <td>{{ entry.reason || '—' }}</td>
               </tr>

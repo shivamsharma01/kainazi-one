@@ -1,6 +1,8 @@
 import { CreateOrderItemForm } from './order.models';
 
-export function createOrderFormError(value: {
+export type OrderFormFieldErrors = Record<string, string>;
+
+export function createOrderFormErrors(value: {
   channelConnectionId: string;
   customerName: string;
   shippingLine1: string;
@@ -9,36 +11,60 @@ export function createOrderFormError(value: {
   shippingPostalCode: string;
   shippingCountry: string;
   items: CreateOrderItemForm[];
-}): string | null {
+}): OrderFormFieldErrors {
+  const errors: OrderFormFieldErrors = {};
   if (!value.channelConnectionId) {
-    return 'Choose a channel connection';
+    errors['channelConnectionId'] = 'Choose a channel connection';
   }
   if (!value.customerName.trim()) {
-    return 'Customer name is required';
+    errors['customerName'] = 'Customer name is required';
   }
-  if (!value.shippingLine1.trim() || !value.shippingCity.trim() || !value.shippingState.trim()) {
-    return 'Shipping address is incomplete';
+  if (!value.shippingLine1.trim()) {
+    errors['shippingLine1'] = 'Shipping line 1 is required';
   }
-  if (!value.shippingPostalCode.trim() || !value.shippingCountry.trim()) {
-    return 'Shipping address is incomplete';
+  if (!value.shippingCity.trim()) {
+    errors['shippingCity'] = 'City is required';
+  }
+  if (!value.shippingState.trim()) {
+    errors['shippingState'] = 'State is required';
+  }
+  if (!value.shippingPostalCode.trim()) {
+    errors['shippingPostalCode'] = 'Postal code is required';
+  }
+  if (!value.shippingCountry.trim()) {
+    errors['shippingCountry'] = 'Country is required';
   }
   if (!value.items.length) {
-    return 'Add at least one item';
+    errors['items'] = 'Add at least one item';
   }
-  for (const item of value.items) {
-    if (!item.skuId || !item.warehouseId) {
-      return 'Each item needs a SKU and warehouse';
+  value.items.forEach((item, index) => {
+    if (!item.skuId) {
+      errors[`items.${index}.skuId`] = `Item ${index + 1}: choose a SKU`;
+    }
+    if (!item.warehouseId) {
+      errors[`items.${index}.warehouseId`] = `Item ${index + 1}: choose a warehouse`;
     }
     const quantity = Number(item.quantity);
     if (!Number.isInteger(quantity) || quantity < 1) {
-      return 'Item quantities must be whole numbers of at least 1';
+      errors[`items.${index}.quantity`] = `Item ${index + 1}: quantity must be a whole number of at least 1`;
     }
     const unitPrice = Number(item.unitPrice);
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-      return 'Unit price must be zero or greater';
+      errors[`items.${index}.unitPrice`] = `Item ${index + 1}: unit price must be zero or greater`;
     }
-  }
-  return null;
+  });
+  return errors;
+}
+
+/** First field error message, for summary banners and legacy callers. */
+export function createOrderFormError(value: Parameters<typeof createOrderFormErrors>[0]): string | null {
+  const errors = createOrderFormErrors(value);
+  const first = Object.values(errors)[0];
+  return first ?? null;
+}
+
+export function firstInvalidField(errors: OrderFormFieldErrors): string | null {
+  return Object.keys(errors)[0] ?? null;
 }
 
 export function previewLineTotal(item: CreateOrderItemForm): number {

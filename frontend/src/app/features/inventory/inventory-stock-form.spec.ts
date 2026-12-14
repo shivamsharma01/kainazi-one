@@ -116,7 +116,8 @@ describe('InventoryStockFormPage', () => {
     const fixture = await render('adjust');
     await fixture.componentInstance.submit();
     fixture.detectChanges();
-    expect(fixture.componentInstance.error()).toBe('Choose a SKU');
+    expect(fixture.componentInstance.error()).toBe('Fix the highlighted fields before continuing');
+    expect(fixture.componentInstance.fieldError('skuId')).toBe('Choose a SKU');
     expect(adjust).not.toHaveBeenCalled();
   });
 
@@ -127,11 +128,11 @@ describe('InventoryStockFormPage', () => {
     fixture.componentInstance.quantity = '3';
     fixture.componentInstance.direction = 'ADJUSTMENT_OUT';
     await fixture.componentInstance.submit();
-    expect(fixture.componentInstance.error()).toBe('Adjustment reason is required');
+    expect(fixture.componentInstance.fieldError('reason')).toBe('Adjustment reason is required');
     expect(adjust).not.toHaveBeenCalled();
   });
 
-  it('submits a confirmed stock adjustment', async () => {
+  it('submits a confirmed stock adjustment with SKU and warehouse in the confirm copy', async () => {
     adjust.mockResolvedValue({ id: 'bal-1' });
     const fixture = await render('adjust');
     const router = TestBed.inject(Router);
@@ -142,7 +143,8 @@ describe('InventoryStockFormPage', () => {
     fixture.componentInstance.direction = 'ADJUSTMENT_IN';
     fixture.componentInstance.reason = 'Cycle count';
     await fixture.componentInstance.submit();
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('TEE-BLK-M'));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('DEL-MAIN'));
     expect(adjust).toHaveBeenCalledWith({
       skuId: 'sku-1',
       warehouseId: 'wh-1',

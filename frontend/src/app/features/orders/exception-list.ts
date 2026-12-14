@@ -17,10 +17,12 @@ export class ExceptionListPage implements OnInit {
   statusFilter: ExceptionStatus | '' = 'OPEN';
   typeFilter = '';
   orderId = '';
+  resolveNotes: Record<string, string> = {};
   readonly page = signal<ExceptionPage | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly refreshWarning = signal<string | null>(null);
 
   constructor(
     readonly auth: AuthService,
@@ -78,8 +80,13 @@ export class ExceptionListPage implements OnInit {
     await this.load(0);
   }
 
-  async resolve(id: string): Promise<void> {
-    if (!confirm('Resolve this exception?')) {
+  async resolve(id: string, exceptionType: string): Promise<void> {
+    const note = (this.resolveNotes[id] || '').trim();
+    if (!note) {
+      this.error.set(`Add a resolution note for ${exceptionType} before resolving`);
+      return;
+    }
+    if (!confirm(`Resolve ${exceptionType}?`)) {
       return;
     }
     if (this.busy()) {
@@ -87,9 +94,26 @@ export class ExceptionListPage implements OnInit {
     }
     this.busy.set(true);
     this.error.set(null);
+    this.refreshWarning.set(null);
+    const page = this.page()?.page ?? 0;
     try {
-      await this.orderOps.resolveException(id, 'Resolved from queue');
-      await this.load(this.page()?.page ?? 0);
+      await this.orderOps.resolveException(id, note);
+      delete this.resolveNotes[id];
+      try {
+        this.page.set(
+          await this.orderOps.listExceptions(
+            {
+              status: this.statusFilter,
+              orderId: this.orderId || undefined,
+              type: this.typeFilter || undefined,
+            },
+            page,
+            20,
+          ),
+        );
+      } catch {
+        this.refreshWarning.set('Exception resolved, but the queue could not refresh. Use Retry.');
+      }
     } catch (error) {
       this.error.set(parseApiError(error, 'Could not resolve exception').message);
     } finally {

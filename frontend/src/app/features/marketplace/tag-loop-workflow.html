@@ -27,12 +27,12 @@
 
   <section class="card">
     <h2>Recent jobs</h2>
-    @if (jobs().length === 0) {
+    @if (!loading() && jobs().length === 0) {
       <app-empty-state
         title="No Tag Loop jobs yet."
         description="Start a new job to prepare your first Tag Loop file for this connection."
       />
-    } @else {
+    } @else if (jobs().length > 0) {
       <table>
         <thead>
           <tr>

@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { Alert, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { ActivityEvent, OrderDetail, OrderException, StatusHistoryEntry } from './order.models';
@@ -27,6 +27,7 @@ export class OrderDetailPage implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
+  readonly refreshWarning = signal<string | null>(null);
 
   constructor(
     readonly auth: AuthService,
@@ -40,6 +41,14 @@ export class OrderDetailPage implements OnInit {
       await this.auth.loadMe();
     }
     await this.reload();
+  }
+
+  canFulfill(order: OrderDetail): boolean {
+    return (
+      order.status === 'CONFIRMED' ||
+      order.status === 'PROCESSING' ||
+      order.status === 'PARTIALLY_FULFILLED'
+    );
   }
 
   async reload(): Promise<void> {
@@ -64,8 +73,8 @@ export class OrderDetailPage implements OnInit {
       this.batchId.set(ops.batchId);
       this.batchNumber.set(ops.batchNumber);
       this.fulfillmentStatus.set(ops.fulfillmentStatus);
-    } catch {
-      this.error.set('Could not load that order');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load that order').message);
       this.order.set(null);
     } finally {
       this.loading.set(false);
@@ -102,14 +111,27 @@ export class OrderDetailPage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     this.message.set(null);
+    this.refreshWarning.set(null);
     try {
       this.order.set(await work());
-      this.history.set(await this.orders.history(this.order()!.id));
       this.message.set(`Order ${action}ed`);
       this.reason = '';
+      try {
+        const id = this.order()!.id;
+        const [history, ops] = await Promise.all([this.orders.history(id), this.orderOps.orderDetail(id)]);
+        this.history.set(history);
+        this.timeline.set(ops.timeline);
+        this.openExceptions.set(ops.openExceptions);
+        this.batchId.set(ops.batchId);
+        this.batchNumber.set(ops.batchNumber);
+        this.fulfillmentStatus.set(ops.fulfillmentStatus);
+      } catch {
+        this.refreshWarning.set(
+          'Action saved, but related history could not refresh. Use Reload to update the timeline.',
+        );
+      }
     } catch (error) {
-      const apiError = error as HttpErrorResponse;
-      this.error.set(apiError.error?.error || `Could not ${action} the order`);
+      this.error.set(parseApiError(error, `Could not ${action} the order`).message);
     } finally {
       this.busy.set(false);
     }

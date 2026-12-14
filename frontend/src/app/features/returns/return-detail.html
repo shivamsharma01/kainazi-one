@@ -114,7 +114,9 @@
                 <td>{{ item.id }}</td>
                 <td>{{ item.requestedQuantity }}</td>
                 <td>
-                  <label class="sr-only" [attr.for]="'receive' + item.id">Received quantity for item {{ item.id }}</label>
+                  <label class="sr-only" [attr.for]="'receive' + item.id">
+                    Received quantity for SKU {{ item.skuId }} (requested {{ item.requestedQuantity }})
+                  </label>
                   <input
                     [id]="'receive' + item.id"
                     [name]="'receive' + item.id"
@@ -122,7 +124,7 @@
                     min="0"
                     [max]="item.requestedQuantity"
                     [(ngModel)]="receiveQuantities[item.id]"
-                    [attr.aria-label]="'Received quantity for item ' + item.id"
+                    [attr.aria-label]="'Received quantity for SKU ' + item.skuId + ', requested ' + item.requestedQuantity"
                   />
                 </td>
               </tr>
@@ -141,21 +143,21 @@
         <p class="muted">Record accepted/rejected quantities and a disposition per item. Items already restocked cannot be inspected again.</p>
         @for (item of current.items; track item.id) {
           <div class="card stack">
-            <strong>{{ item.id }} · received {{ item.receivedQuantity }}</strong>
+            <strong>SKU {{ item.skuId }} · received {{ item.receivedQuantity }}</strong>
             @if (item.restockedQuantity > 0) {
               <p class="muted">Already restocked ({{ item.restockedQuantity }}); inspection is locked.</p>
             } @else if (inspectRows[item.id]; as row) {
               <div class="filters">
                 <label>
-                  Accepted for {{ item.id }}
+                  Accepted for SKU {{ item.skuId }}
                   <input [name]="'accepted' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.accepted" />
                 </label>
                 <label>
-                  Rejected for {{ item.id }}
+                  Rejected for SKU {{ item.skuId }}
                   <input [name]="'rejected' + item.id" type="number" min="0" [max]="item.receivedQuantity" [(ngModel)]="row.rejected" />
                 </label>
                 <label>
-                  Disposition for {{ item.id }}
+                  Disposition for SKU {{ item.skuId }}
                   <select [name]="'disposition' + item.id" [(ngModel)]="row.disposition" (ngModelChange)="onDispositionChange(item)">
                     @for (disposition of dispositions; track disposition) {
                       <option [value]="disposition">{{ disposition }}</option>
@@ -163,7 +165,7 @@
                   </select>
                 </label>
                 <label>
-                  Restock qty for {{ item.id }}
+                  Restock qty for SKU {{ item.skuId }}
                   <input
                     [name]="'restock' + item.id"
                     type="number"
@@ -174,7 +176,7 @@
                   />
                 </label>
                 <label>
-                  Restock warehouse id for {{ item.id }}
+                  Restock warehouse id for SKU {{ item.skuId }}
                   <input [name]="'inspectWarehouse' + item.id" [(ngModel)]="row.warehouseId" />
                 </label>
                 <label>

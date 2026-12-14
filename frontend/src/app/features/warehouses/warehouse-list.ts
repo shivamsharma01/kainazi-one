@@ -1,10 +1,11 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
+import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { WarehousePage, WarehouseStatus } from './warehouse.models';
 import { WarehouseService } from './warehouse.service';
-import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 
 @Component({
   selector: 'app-warehouse-list',
@@ -15,6 +16,8 @@ import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../
 export class WarehouseListPage implements OnInit {
   query = '';
   statusFilter: WarehouseStatus | '' = '';
+  appliedQuery = '';
+  appliedStatus: WarehouseStatus | '' = '';
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly page = signal<WarehousePage | null>(null);
@@ -28,6 +31,21 @@ export class WarehouseListPage implements OnInit {
     void this.load();
   }
 
+  hasAppliedFilter(): boolean {
+    return this.appliedQuery.trim().length > 0 || this.appliedStatus !== '';
+  }
+
+  appliedFilterLabel(): string {
+    const parts: string[] = [];
+    if (this.appliedQuery.trim()) {
+      parts.push(`search “${this.appliedQuery.trim()}”`);
+    }
+    if (this.appliedStatus) {
+      parts.push(`status ${this.appliedStatus}`);
+    }
+    return parts.length ? parts.join(' · ') : 'No filters';
+  }
+
   async load(page = 0): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
@@ -36,11 +54,18 @@ export class WarehouseListPage implements OnInit {
         await this.auth.loadMe();
       }
       this.page.set(await this.warehouses.list(this.query, this.statusFilter, page, 20));
-    } catch {
-      this.error.set('Could not load warehouses');
+      this.appliedQuery = this.query.trim();
+      this.appliedStatus = this.statusFilter;
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load warehouses').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async retry(): Promise<void> {
+    await this.load(this.page()?.page ?? 0);
   }
 
   async search(): Promise<void> {

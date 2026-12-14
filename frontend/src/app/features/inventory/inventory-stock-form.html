@@ -22,12 +22,20 @@
       </label>
       <label>
         SKU
-        <select name="skuId" [(ngModel)]="skuId">
+        <select
+          name="skuId"
+          [(ngModel)]="skuId"
+          [attr.aria-invalid]="!!fieldError('skuId')"
+          [attr.aria-describedby]="fieldError('skuId') ? 'err-skuId' : null"
+        >
           <option value="">Select SKU</option>
           @for (sku of skus(); track sku.id) {
             <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
           }
         </select>
+        @if (fieldError('skuId'); as msg) {
+          <span class="field-error" id="err-skuId" role="alert">{{ msg }}</span>
+        }
         @if (skuTotal() > skus().length) {
           <span class="muted">Showing {{ skus().length }} of {{ skuTotal() }} — refine the search</span>
         }
@@ -44,37 +52,81 @@
       </label>
       <label>
         Warehouse
-        <select name="warehouseId" [(ngModel)]="warehouseId">
+        <select
+          name="warehouseId"
+          [(ngModel)]="warehouseId"
+          [attr.aria-invalid]="!!fieldError('warehouseId')"
+          [attr.aria-describedby]="fieldError('warehouseId') ? 'err-warehouseId' : null"
+        >
           <option value="">Select warehouse</option>
           @for (warehouse of warehouses(); track warehouse.id) {
             <option [value]="warehouse.id">{{ warehouse.code }} · {{ warehouse.name }}</option>
           }
         </select>
+        @if (fieldError('warehouseId'); as msg) {
+          <span class="field-error" id="err-warehouseId" role="alert">{{ msg }}</span>
+        }
         @if (warehouseTotal() > warehouses().length) {
           <span class="muted">Showing {{ warehouses().length }} of {{ warehouseTotal() }} — refine the search</span>
         }
       </label>
       <label>
         Quantity
-        <input name="quantity" type="number" min="1" step="1" [(ngModel)]="quantity" />
+        <input
+          name="quantity"
+          type="number"
+          min="1"
+          step="1"
+          [(ngModel)]="quantity"
+          [attr.aria-invalid]="!!fieldError('quantity')"
+          [attr.aria-describedby]="fieldError('quantity') ? 'err-quantity' : null"
+        />
+        @if (fieldError('quantity'); as msg) {
+          <span class="field-error" id="err-quantity" role="alert">{{ msg }}</span>
+        }
       </label>
       @if (mode === 'adjust') {
         <label>
           Direction
-          <select name="direction" [(ngModel)]="direction">
+          <select
+            name="direction"
+            [(ngModel)]="direction"
+            [attr.aria-invalid]="!!fieldError('direction')"
+            [attr.aria-describedby]="fieldError('direction') ? 'err-direction' : null"
+          >
             <option value="">Select direction</option>
             <option value="ADJUSTMENT_IN">Increase (ADJUSTMENT_IN)</option>
             <option value="ADJUSTMENT_OUT">Decrease (ADJUSTMENT_OUT)</option>
           </select>
+          @if (fieldError('direction'); as msg) {
+            <span class="field-error" id="err-direction" role="alert">{{ msg }}</span>
+          }
         </label>
       }
       <label>
         Reason @if (mode === 'adjust') { (required) }
-        <textarea name="reason" rows="3" [(ngModel)]="reason"></textarea>
+        <textarea
+          name="reason"
+          rows="3"
+          [(ngModel)]="reason"
+          [attr.aria-invalid]="!!fieldError('reason')"
+          [attr.aria-describedby]="fieldError('reason') ? 'err-reason' : null"
+        ></textarea>
+        @if (fieldError('reason'); as msg) {
+          <span class="field-error" id="err-reason" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Reference id
-        <input name="referenceId" [(ngModel)]="referenceId" />
+        <input
+          name="referenceId"
+          [(ngModel)]="referenceId"
+          [attr.aria-invalid]="!!fieldError('referenceId')"
+          [attr.aria-describedby]="fieldError('referenceId') ? 'err-referenceId' : null"
+        />
+        @if (fieldError('referenceId'); as msg) {
+          <span class="field-error" id="err-referenceId" role="alert">{{ msg }}</span>
+        }
       </label>
       @if (error()) {
         <app-alert tone="danger" role="alert">{{ error() }}</app-alert>

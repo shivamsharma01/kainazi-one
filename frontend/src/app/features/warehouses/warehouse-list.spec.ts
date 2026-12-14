@@ -64,11 +64,20 @@ describe('WarehouseListPage', () => {
     await fixture.whenStable();
   });
 
-  it('shows an empty state when there are no warehouses', async () => {
+  it('shows an empty catalog state when there are no warehouses', async () => {
     const fixture = await render(async () => pageOf([]));
     await fixture.componentInstance.load();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No warehouses found.');
+    expect(fixture.nativeElement.textContent).toContain('No warehouses yet.');
+  });
+
+  it('shows a filtered-empty state after filters with no matches', async () => {
+    const fixture = await render(async () => pageOf([]));
+    fixture.componentInstance.query = 'Nowhere';
+    fixture.componentInstance.statusFilter = 'INACTIVE';
+    await fixture.componentInstance.search();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No warehouses match these filters.');
   });
 
   it('renders warehouses with mapping counts', async () => {
@@ -91,12 +100,55 @@ describe('WarehouseListPage', () => {
     expect(list).toHaveBeenCalledWith('Delhi', 'ACTIVE', 0, 20);
   });
 
-  it('shows an error when listing fails', async () => {
+  it('shows an error on initial load failure', async () => {
     const fixture = await render(async () => {
       throw new Error('network');
     });
     await fixture.componentInstance.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Could not load warehouses');
+    expect(fixture.nativeElement.textContent).toContain('Retry');
+    expect(fixture.componentInstance.page()).toBeNull();
+  });
+
+  it('does not present stale warehouses after a failed reload', async () => {
+    let failNext = false;
+    const list = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([warehouse]);
+    });
+    const fixture = await render(list);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Delhi Main');
+
+    failNext = true;
+    fixture.componentInstance.statusFilter = 'INACTIVE';
+    await fixture.componentInstance.search();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Delhi Main');
+    expect(fixture.nativeElement.textContent).toContain('Could not load warehouses');
+  });
+
+  it('retries after a failed load', async () => {
+    let failNext = true;
+    const list = vi.fn(async () => {
+      if (failNext) {
+        throw new Error('network');
+      }
+      return pageOf([warehouse]);
+    });
+    const fixture = await render(list);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBeNull();
+
+    failNext = false;
+    await fixture.componentInstance.retry();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Delhi Main');
   });
 });

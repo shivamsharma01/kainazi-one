@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { Alert, LoadingBlock, PageHeader } from '../../shared';
 import { ChannelConnection } from '../channels/channel.models';
@@ -10,7 +10,12 @@ import { Sku } from '../products/product.models';
 import { ProductService } from '../products/product.service';
 import { Warehouse } from '../warehouses/warehouse.models';
 import { WarehouseService } from '../warehouses/warehouse.service';
-import { createOrderFormError, previewLineTotal } from './order-validation';
+import {
+  createOrderFormErrors,
+  firstInvalidField,
+  OrderFormFieldErrors,
+  previewLineTotal,
+} from './order-validation';
 import { CreateOrderItemForm } from './order.models';
 import { OrderService } from './order.service';
 
@@ -45,6 +50,7 @@ export class OrderFormPage implements OnInit {
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly fieldErrors = signal<OrderFormFieldErrors>({});
 
   constructor(
     readonly auth: AuthService,
@@ -96,8 +102,12 @@ export class OrderFormPage implements OnInit {
     );
   }
 
+  fieldError(name: string): string | null {
+    return this.fieldErrors()[name] ?? null;
+  }
+
   async submit(): Promise<void> {
-    const validation = createOrderFormError({
+    const errors = createOrderFormErrors({
       channelConnectionId: this.channelConnectionId,
       customerName: this.customerName,
       shippingLine1: this.shippingLine1,
@@ -107,8 +117,10 @@ export class OrderFormPage implements OnInit {
       shippingCountry: this.shippingCountry,
       items: this.items,
     });
-    if (validation) {
-      this.error.set(validation);
+    this.fieldErrors.set(errors);
+    if (Object.keys(errors).length) {
+      this.error.set('Fix the highlighted fields before creating the order');
+      this.focusField(firstInvalidField(errors));
       return;
     }
     this.busy.set(true);
@@ -143,10 +155,33 @@ export class OrderFormPage implements OnInit {
       });
       await this.router.navigate(['/orders', created.id]);
     } catch (error) {
-      const apiError = error as HttpErrorResponse;
-      this.error.set(apiError.error?.error || 'Could not create the order');
+      const parsed = parseApiError(error, 'Could not create the order');
+      this.error.set(parsed.message);
+      if (parsed.fieldErrors.length) {
+        const mapped: OrderFormFieldErrors = {};
+        for (const field of parsed.fieldErrors) {
+          mapped[field.field] = field.message;
+        }
+        this.fieldErrors.set(mapped);
+        this.focusField(firstInvalidField(mapped));
+      }
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  private focusField(name: string | null): void {
+    if (!name || typeof document === 'undefined') {
+      return;
+    }
+    const itemMatch = /^items\.(\d+)\.(.+)$/.exec(name);
+    const candidates = itemMatch ? [`${itemMatch[2]}${itemMatch[1]}`, name] : [name];
+    for (const candidate of candidates) {
+      const el = document.querySelector<HTMLElement>(`[name="${candidate}"]`);
+      if (el) {
+        el.focus();
+        return;
+      }
     }
   }
 }

@@ -22,38 +22,55 @@
     <button type="submit">Search</button>
   </form>
 
+  @if (!loading() && !error() && page()) {
+    <p class="muted" role="status">Applied: {{ appliedFilterLabel() }}</p>
+  }
+
   @if (loading()) {
     <app-loading-block message="Loading warehouses…" />
-  } @else if (error() && !page()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+  } @else if (error()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="retry()">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <app-empty-state
-        title="No warehouses found."
-        description="Add a warehouse to track stock by location."
-        actionLabel="Add warehouse"
-        actionLink="/warehouses/new"
-      />
+      @if (hasAppliedFilter()) {
+        <app-empty-state
+          title="No warehouses match these filters."
+          description="Clear search or status filters to broaden the list."
+        />
+      } @else {
+        <app-empty-state
+          title="No warehouses yet."
+          description="Add a warehouse to track stock by location."
+          actionLabel="Add warehouse"
+          actionLink="/warehouses/new"
+        />
+      }
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Name</th>
               <th>Code</th>
-              <th>Location</th>
+              <th class="col-secondary">Location</th>
               <th>Status</th>
-              <th>Mappings</th>
+              <th class="col-tertiary">Mappings</th>
             </tr>
           </thead>
           <tbody>
             @for (warehouse of result.items; track warehouse.id) {
               <tr>
-                <td><a [routerLink]="['/warehouses', warehouse.id]">{{ warehouse.name }}</a></td>
+                <td>
+                  <a [routerLink]="['/warehouses', warehouse.id]">{{ warehouse.name }}</a>
+                  <div class="muted col-secondary-inline">{{ warehouse.city }}, {{ warehouse.state }}</div>
+                </td>
                 <td>{{ warehouse.code }}</td>
-                <td>{{ warehouse.city }}, {{ warehouse.state }}</td>
+                <td class="col-secondary">{{ warehouse.city }}, {{ warehouse.state }}</td>
                 <td><app-status-badge [value]="warehouse.status" /></td>
-                <td>{{ warehouse.mappingCount }}</td>
+                <td class="col-tertiary">{{ warehouse.mappingCount }}</td>
               </tr>
             }
           </tbody>

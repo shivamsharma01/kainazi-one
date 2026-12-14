@@ -109,7 +109,8 @@ describe('OrderFormPage', () => {
   it('validates before create', async () => {
     const fixture = await render();
     await fixture.componentInstance.submit();
-    expect(fixture.componentInstance.error()).toBe('Choose a channel connection');
+    expect(fixture.componentInstance.error()).toBe('Fix the highlighted fields before creating the order');
+    expect(fixture.componentInstance.fieldError('channelConnectionId')).toBe('Choose a channel connection');
     expect(create).not.toHaveBeenCalled();
   });
 

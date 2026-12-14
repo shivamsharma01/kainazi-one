@@ -13,23 +13,33 @@
       <input name="channelConnectionId" [(ngModel)]="channelConnectionId" />
     </label>
     <div class="actions">
-      <button type="button" (click)="load(0)">Apply filter</button>
+      <button type="button" (click)="applyFilter()">Apply filter</button>
     </div>
   </section>
 
-  @if (loading()) {
+  @if (loading() && !syncPage() && !eventPage()) {
     <app-loading-block message="Loading marketplace data…" />
-  } @else if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+  } @else if (error() && !syncPage() && !eventPage()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="load(0, 0)">Retry</button>
+    </app-alert>
   } @else {
+    @if (error()) {
+      <app-alert tone="danger" role="alert">
+        {{ error() }}
+        <button type="button" class="btn secondary" (click)="load(syncPageIndex, eventPageIndex)">Retry</button>
+      </app-alert>
+    }
+
     <section class="card">
       <h2>Adapters</h2>
-      <table>
+      <table class="data-table">
         <thead>
           <tr>
             <th>Code</th>
-            <th>Version</th>
-            <th>Auth</th>
+            <th class="col-secondary">Version</th>
+            <th class="col-tertiary">Auth</th>
             <th>Capabilities</th>
           </tr>
         </thead>
@@ -42,8 +52,8 @@
                   <a routerLink="/marketplace/myntra">Open</a>
                 }
               </td>
-              <td>{{ adapter.integrationVersion }}</td>
-              <td>{{ adapter.authenticationType }}</td>
+              <td class="col-secondary">{{ adapter.integrationVersion }}</td>
+              <td class="col-tertiary">{{ adapter.authenticationType }}</td>
               <td>{{ adapter.capabilities.join(', ') }}</td>
             </tr>
           }
@@ -53,67 +63,130 @@
 
     <section class="card">
       <h2>Synchronization history</h2>
-      @if (!syncPage()?.items?.length) {
-        <app-empty-state title="No sync operations yet." description="Sync runs will show up here once a marketplace connection starts exchanging data." />
+      @if (!syncPage()) {
+        <app-alert tone="danger" role="alert">Sync history could not be loaded.</app-alert>
+      } @else if (!syncPage()!.items.length) {
+        <app-empty-state title="No sync operations for this filter." description="Sync runs will show up here once a marketplace connection starts exchanging data." />
       } @else {
-        <table>
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Marketplace</th>
-              <th>Operation</th>
-              <th>Direction</th>
-              <th>Status</th>
-              <th>Summary</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (op of syncPage()!.items; track op.id) {
+        <p class="muted" role="status">
+          {{ syncPage()!.totalItems }} sync operation(s) · page {{ syncPage()!.page + 1 }} of {{ syncPage()!.totalPages || 1 }}
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td>{{ op.createdAt }}</td>
-                <td>{{ op.marketplaceCode }}</td>
-                <td>{{ op.operationType }}</td>
-                <td>{{ op.direction }}</td>
-                <td><app-status-badge [value]="op.status" /></td>
-                <td>{{ op.resultSummary || op.lastErrorMessage || '—' }}</td>
+                <th>When</th>
+                <th>Marketplace</th>
+                <th class="col-secondary">Operation</th>
+                <th class="col-tertiary">Direction</th>
+                <th>Status</th>
+                <th class="col-secondary">Summary</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (op of syncPage()!.items; track op.id) {
+                <tr>
+                  <td>{{ op.createdAt }}</td>
+                  <td>{{ op.marketplaceCode }}</td>
+                  <td class="col-secondary">{{ op.operationType }}</td>
+                  <td class="col-tertiary">{{ op.direction }}</td>
+                  <td><app-status-badge [value]="op.status" /></td>
+                  <td class="col-secondary">{{ op.resultSummary || op.lastErrorMessage || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (syncPage()!.totalPages > 1) {
+            <div class="pager">
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="syncPage()!.page === 0"
+                (click)="loadSyncPage(syncPage()!.page - 1)"
+              >
+                Previous
+              </button>
+              <span class="muted">Page {{ syncPage()!.page + 1 }} of {{ syncPage()!.totalPages }}</span>
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="syncPage()!.page + 1 >= syncPage()!.totalPages"
+                (click)="loadSyncPage(syncPage()!.page + 1)"
+              >
+                Next
+              </button>
+            </div>
+          }
+        </div>
       }
     </section>
 
     <section class="card">
       <h2>Inbound events</h2>
-      @if (!eventPage()?.items?.length) {
-        <app-empty-state title="No inbound events yet." description="Callbacks from marketplaces will be listed here when they arrive." />
+      @if (!eventPage()) {
+        <app-alert tone="danger" role="alert">Inbound events could not be loaded.</app-alert>
+      } @else if (!eventPage()!.items.length) {
+        <app-empty-state title="No inbound events for this filter." description="Callbacks from marketplaces will be listed here when they arrive." />
       } @else {
-        <table>
-          <thead>
-            <tr>
-              <th>Received</th>
-              <th>Type</th>
-              <th>External event</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (event of eventPage()!.items; track event.id) {
+        <p class="muted" role="status">
+          {{ eventPage()!.totalItems }} event(s) · page {{ eventPage()!.page + 1 }} of {{ eventPage()!.totalPages || 1 }}
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td>{{ event.receivedAt }}</td>
-                <td>{{ event.eventType }}</td>
-                <td>{{ event.externalEventId || '—' }}</td>
-                <td><app-status-badge [value]="event.processingStatus" /></td>
-                <td>
-                  @if (event.replayEligible) {
-                    <button type="button" class="secondary" (click)="replay(event.id)">Replay</button>
-                  }
-                </td>
+                <th>Received</th>
+                <th>Type</th>
+                <th class="col-secondary">External event</th>
+                <th>Status</th>
+                <th></th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (event of eventPage()!.items; track event.id) {
+                <tr>
+                  <td>{{ event.receivedAt }}</td>
+                  <td>{{ event.eventType }}</td>
+                  <td class="col-secondary">{{ event.externalEventId || '—' }}</td>
+                  <td><app-status-badge [value]="event.processingStatus" /></td>
+                  <td>
+                    @if (event.replayEligible) {
+                      <button
+                        type="button"
+                        class="secondary"
+                        (click)="replay(event.id)"
+                        [attr.aria-label]="'Replay inbound event ' + event.eventType"
+                      >
+                        Replay
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (eventPage()!.totalPages > 1) {
+            <div class="pager">
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="eventPage()!.page === 0"
+                (click)="loadEventPage(eventPage()!.page - 1)"
+              >
+                Previous
+              </button>
+              <span class="muted">Page {{ eventPage()!.page + 1 }} of {{ eventPage()!.totalPages }}</span>
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="eventPage()!.page + 1 >= eventPage()!.totalPages"
+                (click)="loadEventPage(eventPage()!.page + 1)"
+              >
+                Next
+              </button>
+            </div>
+          }
+        </div>
       }
     </section>
   }

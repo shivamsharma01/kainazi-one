@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { Alert, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '../../shared';
 import { Warehouse } from '../warehouses/warehouse.models';
@@ -16,6 +17,7 @@ import { OrderOpsService } from './order-ops.service';
 })
 export class BatchListPage implements OnInit {
   statusFilter: BatchStatus | '' = '';
+  appliedStatus: BatchStatus | '' = '';
   warehouseId = '';
   readonly warehouses = signal<Warehouse[]>([]);
   readonly page = signal<BatchPage | null>(null);
@@ -40,8 +42,8 @@ export class BatchListPage implements OnInit {
         await this.auth.loadMe();
       }
       this.warehouses.set((await this.warehousesApi.list('', 'ACTIVE', 0, 100)).items);
-    } catch {
-      this.error.set('Could not load warehouses');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load warehouses').message);
     }
     await this.load();
   }
@@ -51,11 +53,17 @@ export class BatchListPage implements OnInit {
     this.error.set(null);
     try {
       this.page.set(await this.orderOps.listBatches(this.statusFilter, page, 20));
-    } catch {
-      this.error.set('Could not load batches');
+      this.appliedStatus = this.statusFilter;
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not load batches').message);
+      this.page.set(null);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async applyStatusFilter(): Promise<void> {
+    await this.load(0);
   }
 
   async create(): Promise<void> {
@@ -64,11 +72,12 @@ export class BatchListPage implements OnInit {
       return;
     }
     this.busy.set(true);
+    this.error.set(null);
     try {
       const batch = await this.orderOps.createBatch(this.warehouseId);
       await this.router.navigateByUrl(`/order-ops/batches/${batch.id}`);
-    } catch {
-      this.error.set('Could not create batch');
+    } catch (error) {
+      this.error.set(parseApiError(error, 'Could not create batch').message);
     } finally {
       this.busy.set(false);
     }

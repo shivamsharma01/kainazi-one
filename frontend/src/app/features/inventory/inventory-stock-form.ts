@@ -1,15 +1,19 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { parseApiError } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
+import { Alert, LoadingBlock, PageHeader } from '../../shared';
 import { Sku } from '../products/product.models';
 import { ProductService } from '../products/product.service';
 import { Warehouse } from '../warehouses/warehouse.models';
 import { WarehouseService } from '../warehouses/warehouse.service';
-import { adjustFormError, stockMoveFormError } from './inventory-validation';
+import {
+  adjustFormErrors,
+  StockFieldErrors,
+  stockMoveFormErrors,
+} from './inventory-validation';
 import { InventoryService } from './inventory.service';
-import { Alert, LoadingBlock, PageHeader } from '../../shared';
 
 export type StockFormMode = 'receive' | 'issue' | 'adjust';
 
@@ -34,6 +38,7 @@ export class InventoryStockFormPage implements OnInit {
   readonly skuTotal = signal(0);
   readonly warehouseTotal = signal(0);
   readonly error = signal<string | null>(null);
+  readonly fieldErrors = signal<StockFieldErrors>({});
   readonly busy = signal(false);
   readonly loading = signal(true);
 
@@ -85,6 +90,19 @@ export class InventoryStockFormPage implements OnInit {
     return 'Adjust stock';
   }
 
+  fieldError(name: string): string | null {
+    return this.fieldErrors()[name] ?? null;
+  }
+
+  selectedSkuLabel(): string {
+    return this.skus().find((sku) => sku.id === this.skuId)?.sellerSkuCode || this.skuId || 'SKU';
+  }
+
+  selectedWarehouseLabel(): string {
+    const warehouse = this.warehouses().find((row) => row.id === this.warehouseId);
+    return warehouse ? `${warehouse.code} (${warehouse.name})` : this.warehouseId || 'warehouse';
+  }
+
   async submit(): Promise<void> {
     const formValue = {
       skuId: this.skuId,
@@ -94,20 +112,26 @@ export class InventoryStockFormPage implements OnInit {
       referenceId: this.referenceId,
       direction: this.direction,
     };
-    const validation =
-      this.mode === 'adjust' ? adjustFormError(formValue) : stockMoveFormError(formValue);
-    if (validation) {
-      this.error.set(validation);
+    const errors = this.mode === 'adjust' ? adjustFormErrors(formValue) : stockMoveFormErrors(formValue);
+    this.fieldErrors.set(errors);
+    if (Object.keys(errors).length) {
+      this.error.set('Fix the highlighted fields before continuing');
+      const first = Object.keys(errors)[0];
+      if (first && typeof document !== 'undefined') {
+        document.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
+      }
       return;
     }
 
     const quantity = Number(this.quantity);
+    const skuLabel = this.selectedSkuLabel();
+    const warehouseLabel = this.selectedWarehouseLabel();
     const confirmMessage =
       this.mode === 'receive'
-        ? `Receive ${quantity} units into inventory?`
+        ? `Receive ${quantity} units of ${skuLabel} into ${warehouseLabel}?`
         : this.mode === 'issue'
-          ? `Issue ${quantity} units from inventory?`
-          : `Apply ${this.direction === 'ADJUSTMENT_IN' ? 'increase' : 'decrease'} of ${quantity}?`;
+          ? `Issue ${quantity} units of ${skuLabel} from ${warehouseLabel}?`
+          : `Apply ${this.direction === 'ADJUSTMENT_IN' ? 'increase' : 'decrease'} of ${quantity} for ${skuLabel} at ${warehouseLabel}?`;
     if (!confirm(confirmMessage)) {
       return;
     }
@@ -139,8 +163,15 @@ export class InventoryStockFormPage implements OnInit {
         queryParams: { skuId: this.skuId, warehouseId: this.warehouseId },
       });
     } catch (error) {
-      const apiError = error as HttpErrorResponse;
-      this.error.set(apiError.error?.error || 'Could not update inventory');
+      const parsed = parseApiError(error, 'Could not update inventory');
+      this.error.set(parsed.message);
+      if (parsed.fieldErrors.length) {
+        const mapped: StockFieldErrors = {};
+        for (const field of parsed.fieldErrors) {
+          mapped[field.field] = field.message;
+        }
+        this.fieldErrors.set(mapped);
+      }
     } finally {
       this.busy.set(false);
     }

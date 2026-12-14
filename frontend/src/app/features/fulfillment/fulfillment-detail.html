@@ -84,7 +84,7 @@
                   type="number"
                   min="0"
                   [attr.max]="task.requestedQuantity"
-                  [attr.aria-label]="'Pick quantity for ' + task.id"
+                  [attr.aria-label]="'Pick quantity for SKU ' + task.skuId + ' (requested ' + task.requestedQuantity + ')'"
                 />
               </td>
               <td>{{ remainingPick(task.id) }}</td>
@@ -100,7 +100,7 @@
                   class="secondary"
                   [disabled]="busy()"
                   (click)="recordPick(task.id)"
-                  [attr.aria-label]="'Save pick quantity for task ' + task.id"
+                  [attr.aria-label]="'Save pick quantity for SKU ' + task.skuId"
                 >
                   Save qty
                 </button>
@@ -108,7 +108,7 @@
                   type="button"
                   [disabled]="busy()"
                   (click)="completePick(task.id)"
-                  [attr.aria-label]="'Complete pick for task ' + task.id + ' with quantity ' + (pickQuantities[task.id] || 0)"
+                  [attr.aria-label]="'Complete pick for SKU ' + task.skuId + ' with quantity ' + (pickQuantities[task.id] || 0)"
                 >
                   Complete ({{ pickQuantities[task.id] || 0 }})
                 </button>

@@ -6,25 +6,16 @@
     <a class="btn secondary" routerLink="/orders">Orders</a>
   </app-page-header>
 
-  <section class="card filter-panel">
+  <section class="card filter-panel" aria-label="Create batch">
+    <h2>Create batch</h2>
     <div class="filter-row">
       <label>
-        Warehouse
+        Warehouse for new batch
         <select name="warehouseId" [(ngModel)]="warehouseId">
           <option value="">Select…</option>
           @for (warehouse of warehouses(); track warehouse.id) {
-            <option [value]="warehouse.id">{{ warehouse.name }}</option>
+            <option [value]="warehouse.id">{{ warehouse.name }} ({{ warehouse.code }})</option>
           }
-        </select>
-      </label>
-      <label>
-        Status
-        <select name="statusFilter" [(ngModel)]="statusFilter" (change)="load(0)">
-          <option value="">All</option>
-          <option value="OPEN">OPEN</option>
-          <option value="PROCESSING">PROCESSING</option>
-          <option value="COMPLETED">COMPLETED</option>
-          <option value="CANCELLED">CANCELLED</option>
         </select>
       </label>
     </div>
@@ -33,15 +24,41 @@
     </div>
   </section>
 
+  <section class="card filter-panel" aria-label="Filter batches">
+    <h2>Filter queue</h2>
+    <div class="filter-row">
+      <label>
+        Status
+        <select name="statusFilter" [(ngModel)]="statusFilter" (change)="applyStatusFilter()">
+          <option value="">All</option>
+          <option value="OPEN">OPEN</option>
+          <option value="PROCESSING">PROCESSING</option>
+          <option value="COMPLETED">COMPLETED</option>
+          <option value="CANCELLED">CANCELLED</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
   @if (loading()) {
     <app-loading-block message="Loading batches…" />
   } @else if (error()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="load(0)">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
+    <p class="muted" role="status">
+      {{ result.totalItems }} batch(es)
+      @if (appliedStatus) {
+        · status {{ appliedStatus }}
+      }
+      · page {{ result.page + 1 }} of {{ result.totalPages || 1 }}
+    </p>
     @if (!result.items.length) {
       <app-empty-state
-        title="No batches yet"
-        description="Pick a warehouse and create a batch to start grouping orders."
+        title="No batches for this filter"
+        description="Create a batch for a warehouse, or clear the status filter."
       />
     } @else {
       <section class="table-wrap">
@@ -49,24 +66,43 @@
           <thead>
             <tr>
               <th>Batch</th>
-              <th>Warehouse</th>
+              <th class="col-secondary">Warehouse</th>
               <th>Status</th>
               <th class="num">Orders</th>
-              <th>Created</th>
+              <th class="col-tertiary">Created</th>
             </tr>
           </thead>
           <tbody>
             @for (batch of result.items; track batch.id) {
               <tr>
-                <td><a [routerLink]="['/order-ops/batches', batch.id]">{{ batch.batchNumber }}</a></td>
-                <td>{{ batch.warehouseName || batch.warehouseId }}</td>
+                <td>
+                  <a [routerLink]="['/order-ops/batches', batch.id]">{{ batch.batchNumber }}</a>
+                  <div class="muted col-secondary-inline">{{ batch.warehouseName || batch.warehouseId }}</div>
+                </td>
+                <td class="col-secondary">{{ batch.warehouseName || batch.warehouseId }}</td>
                 <td><app-status-badge [value]="batch.status" /></td>
                 <td class="num">{{ batch.orderCount }}</td>
-                <td>{{ batch.createdAt }}</td>
+                <td class="col-tertiary">{{ batch.createdAt }}</td>
               </tr>
             }
           </tbody>
         </table>
+        @if (result.totalPages > 1) {
+          <div class="pager">
+            <button type="button" class="btn secondary" [disabled]="result.page === 0" (click)="load(result.page - 1)">
+              Previous
+            </button>
+            <span class="muted">Page {{ result.page + 1 }} of {{ result.totalPages }}</span>
+            <button
+              type="button"
+              class="btn secondary"
+              [disabled]="result.page + 1 >= result.totalPages"
+              (click)="load(result.page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        }
       </section>
     }
   }

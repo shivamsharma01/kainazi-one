@@ -9,19 +9,35 @@
   @if (loading()) {
     <app-loading-block message="Loading form…" />
   } @else {
-    <form class="card order-form" (ngSubmit)="submit()">
+    <form class="card order-form" (ngSubmit)="submit()" novalidate>
       <label>
         Channel connection
-        <select name="channelConnectionId" [(ngModel)]="channelConnectionId">
+        <select
+          name="channelConnectionId"
+          [(ngModel)]="channelConnectionId"
+          [attr.aria-invalid]="!!fieldError('channelConnectionId')"
+          [attr.aria-describedby]="fieldError('channelConnectionId') ? 'err-channelConnectionId' : null"
+        >
           <option value="">Select channel</option>
           @for (channel of channels(); track channel.id) {
             <option [value]="channel.id">{{ channel.displayName }}</option>
           }
         </select>
+        @if (fieldError('channelConnectionId'); as msg) {
+          <span class="field-error" id="err-channelConnectionId" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Customer name
-        <input name="customerName" [(ngModel)]="customerName" />
+        <input
+          name="customerName"
+          [(ngModel)]="customerName"
+          [attr.aria-invalid]="!!fieldError('customerName')"
+          [attr.aria-describedby]="fieldError('customerName') ? 'err-customerName' : null"
+        />
+        @if (fieldError('customerName'); as msg) {
+          <span class="field-error" id="err-customerName" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Customer email
@@ -33,7 +49,15 @@
       </label>
       <label>
         Shipping line 1
-        <input name="shippingLine1" [(ngModel)]="shippingLine1" />
+        <input
+          name="shippingLine1"
+          [(ngModel)]="shippingLine1"
+          [attr.aria-invalid]="!!fieldError('shippingLine1')"
+          [attr.aria-describedby]="fieldError('shippingLine1') ? 'err-shippingLine1' : null"
+        />
+        @if (fieldError('shippingLine1'); as msg) {
+          <span class="field-error" id="err-shippingLine1" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Shipping line 2
@@ -41,19 +65,51 @@
       </label>
       <label>
         City
-        <input name="shippingCity" [(ngModel)]="shippingCity" />
+        <input
+          name="shippingCity"
+          [(ngModel)]="shippingCity"
+          [attr.aria-invalid]="!!fieldError('shippingCity')"
+          [attr.aria-describedby]="fieldError('shippingCity') ? 'err-shippingCity' : null"
+        />
+        @if (fieldError('shippingCity'); as msg) {
+          <span class="field-error" id="err-shippingCity" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         State
-        <input name="shippingState" [(ngModel)]="shippingState" />
+        <input
+          name="shippingState"
+          [(ngModel)]="shippingState"
+          [attr.aria-invalid]="!!fieldError('shippingState')"
+          [attr.aria-describedby]="fieldError('shippingState') ? 'err-shippingState' : null"
+        />
+        @if (fieldError('shippingState'); as msg) {
+          <span class="field-error" id="err-shippingState" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Postal code
-        <input name="shippingPostalCode" [(ngModel)]="shippingPostalCode" />
+        <input
+          name="shippingPostalCode"
+          [(ngModel)]="shippingPostalCode"
+          [attr.aria-invalid]="!!fieldError('shippingPostalCode')"
+          [attr.aria-describedby]="fieldError('shippingPostalCode') ? 'err-shippingPostalCode' : null"
+        />
+        @if (fieldError('shippingPostalCode'); as msg) {
+          <span class="field-error" id="err-shippingPostalCode" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Country
-        <input name="shippingCountry" [(ngModel)]="shippingCountry" />
+        <input
+          name="shippingCountry"
+          [(ngModel)]="shippingCountry"
+          [attr.aria-invalid]="!!fieldError('shippingCountry')"
+          [attr.aria-describedby]="fieldError('shippingCountry') ? 'err-shippingCountry' : null"
+        />
+        @if (fieldError('shippingCountry'); as msg) {
+          <span class="field-error" id="err-shippingCountry" role="alert">{{ msg }}</span>
+        }
       </label>
       <label>
         Currency
@@ -77,33 +133,73 @@
       </label>
 
       <h2>Items</h2>
+      @if (fieldError('items'); as msg) {
+        <span class="field-error" role="alert">{{ msg }}</span>
+      }
       @for (item of items; track $index; let i = $index) {
         <div class="item-row">
           <label>
             SKU
-            <select [name]="'skuId' + i" [(ngModel)]="item.skuId">
+            <select
+              [name]="'skuId' + i"
+              [(ngModel)]="item.skuId"
+              [attr.aria-invalid]="!!fieldError('items.' + i + '.skuId')"
+              [attr.aria-describedby]="fieldError('items.' + i + '.skuId') ? 'err-skuId' + i : null"
+            >
               <option value="">Select SKU</option>
               @for (sku of skus(); track sku.id) {
                 <option [value]="sku.id">{{ sku.sellerSkuCode }}</option>
               }
             </select>
+            @if (fieldError('items.' + i + '.skuId'); as msg) {
+              <span class="field-error" [id]="'err-skuId' + i" role="alert">{{ msg }}</span>
+            }
           </label>
           <label>
             Warehouse
-            <select [name]="'warehouseId' + i" [(ngModel)]="item.warehouseId">
+            <select
+              [name]="'warehouseId' + i"
+              [(ngModel)]="item.warehouseId"
+              [attr.aria-invalid]="!!fieldError('items.' + i + '.warehouseId')"
+              [attr.aria-describedby]="fieldError('items.' + i + '.warehouseId') ? 'err-warehouseId' + i : null"
+            >
               <option value="">Select warehouse</option>
               @for (warehouse of warehouses(); track warehouse.id) {
                 <option [value]="warehouse.id">{{ warehouse.code }}</option>
               }
             </select>
+            @if (fieldError('items.' + i + '.warehouseId'); as msg) {
+              <span class="field-error" [id]="'err-warehouseId' + i" role="alert">{{ msg }}</span>
+            }
           </label>
           <label>
             Qty
-            <input [name]="'quantity' + i" type="number" min="1" [(ngModel)]="item.quantity" />
+            <input
+              [name]="'quantity' + i"
+              type="number"
+              min="1"
+              [(ngModel)]="item.quantity"
+              [attr.aria-invalid]="!!fieldError('items.' + i + '.quantity')"
+              [attr.aria-describedby]="fieldError('items.' + i + '.quantity') ? 'err-quantity' + i : null"
+            />
+            @if (fieldError('items.' + i + '.quantity'); as msg) {
+              <span class="field-error" [id]="'err-quantity' + i" role="alert">{{ msg }}</span>
+            }
           </label>
           <label>
             Unit price
-            <input [name]="'unitPrice' + i" type="number" min="0" step="0.01" [(ngModel)]="item.unitPrice" />
+            <input
+              [name]="'unitPrice' + i"
+              type="number"
+              min="0"
+              step="0.01"
+              [(ngModel)]="item.unitPrice"
+              [attr.aria-invalid]="!!fieldError('items.' + i + '.unitPrice')"
+              [attr.aria-describedby]="fieldError('items.' + i + '.unitPrice') ? 'err-unitPrice' + i : null"
+            />
+            @if (fieldError('items.' + i + '.unitPrice'); as msg) {
+              <span class="field-error" [id]="'err-unitPrice' + i" role="alert">{{ msg }}</span>
+            }
           </label>
           <label>
             Discount
@@ -113,7 +209,15 @@
             Tax
             <input [name]="'tax' + i" type="number" min="0" step="0.01" [(ngModel)]="item.tax" />
           </label>
-          <button type="button" class="btn secondary" (click)="removeItem(i)" [disabled]="items.length === 1">Remove</button>
+          <button
+            type="button"
+            class="btn secondary"
+            (click)="removeItem(i)"
+            [disabled]="items.length === 1"
+            [attr.aria-label]="'Remove item ' + (i + 1)"
+          >
+            Remove
+          </button>
         </div>
       }
       <div class="actions">

@@ -14,33 +14,50 @@
     <button type="submit">Search</button>
   </form>
 
+  @if (!loading() && !error() && page() && hasAppliedFilter()) {
+    <p class="muted" role="status">Applied: name “{{ appliedQuery }}”</p>
+  }
+
   @if (loading()) {
     <app-loading-block message="Loading products…" />
-  } @else if (error() && !page()) {
-    <app-alert tone="danger" role="alert">{{ error() }}</app-alert>
+  } @else if (error()) {
+    <app-alert tone="danger" role="alert">
+      {{ error() }}
+      <button type="button" class="btn secondary" (click)="retry()">Retry</button>
+    </app-alert>
   } @else if (page(); as result) {
     @if (result.totalItems === 0) {
-      <app-empty-state
-        title="No products found."
-        description="Create your first product to start adding SKUs and channel mappings."
-        actionLabel="Create product"
-        actionLink="/products/new"
-      />
+      @if (hasAppliedFilter()) {
+        <app-empty-state
+          title="No products match this search."
+          description="Clear the name filter or try a different search."
+        />
+      } @else {
+        <app-empty-state
+          title="No products yet."
+          description="Create your first product to start adding SKUs and channel mappings."
+          actionLabel="Create product"
+          actionLink="/products/new"
+        />
+      }
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Name</th>
-              <th>Brand</th>
+              <th class="col-secondary">Brand</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             @for (product of result.items; track product.id) {
               <tr>
-                <td><a [routerLink]="['/products', product.id]">{{ product.name }}</a></td>
-                <td>{{ product.brand || '—' }}</td>
+                <td>
+                  <a [routerLink]="['/products', product.id]">{{ product.name }}</a>
+                  <div class="muted col-secondary-inline">{{ product.brand || '—' }}</div>
+                </td>
+                <td class="col-secondary">{{ product.brand || '—' }}</td>
                 <td><app-status-badge [value]="product.status" /></td>
               </tr>
             }
@@ -71,8 +88,8 @@
     @if (skus.totalItems === 0) {
       <app-empty-state title="No SKUs matched that code." description="Check the seller SKU code and try again." />
     } @else {
-      <section class="card">
-        <table>
+      <section class="card table-wrap">
+        <table class="data-table">
           <thead>
             <tr>
               <th>Seller SKU</th>
