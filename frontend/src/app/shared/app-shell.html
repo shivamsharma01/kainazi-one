@@ -23,6 +23,7 @@
   >
     <div class="sidebar-brand">
       <a routerLink="/home" class="brand-link">
+        <span class="brand-monogram" aria-hidden="true">K</span>
         <span class="brand-mark">Kainazi One</span>
       </a>
       <button
@@ -40,7 +41,13 @@
         (click)="toggleCollapsed()"
         [attr.aria-label]="sidebarCollapsed() ? 'Expand navigation' : 'Collapse navigation'"
       >
-        {{ sidebarCollapsed() ? '»' : '«' }}
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          @if (sidebarCollapsed()) {
+            <path d="m9 6 6 6-6 6" />
+          } @else {
+            <path d="m15 6-6 6 6 6" />
+          }
+        </svg>
       </button>
     </div>
 
@@ -51,7 +58,11 @@
         routerLinkActive="active"
         [routerLinkActiveOptions]="{ exact: true }"
         [attr.aria-current]="path() === '/home' ? 'page' : null"
+        [attr.title]="sidebarCollapsed() ? 'Home' : null"
       >
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 10.2 12 4l8 6.2V20a1 1 0 0 1-1 1h-5.5v-6h-3V21H5a1 1 0 0 1-1-1Z" />
+        </svg>
         <span class="nav-label">Home</span>
       </a>
 
@@ -64,7 +75,67 @@
               [routerLink]="item.path"
               [class.active]="isActive(item)"
               [attr.aria-current]="isActive(item) ? 'page' : null"
+              [attr.title]="sidebarCollapsed() ? item.label : null"
             >
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                @switch (item.icon) {
+                  @case ('orders') {
+                    <rect x="7" y="3" width="10" height="18" rx="1.5" />
+                    <path d="M9.5 8h5M9.5 12h5M9.5 16h3" />
+                  }
+                  @case ('batches') {
+                    <path d="m12 3 8 4.5-8 4.5L4 7.5 12 3Z" />
+                    <path d="m4 12 8 4.5 8-4.5" />
+                    <path d="m4 16.5 8 4.5 8-4.5" />
+                  }
+                  @case ('exceptions') {
+                    <circle cx="12" cy="12" r="8" />
+                    <path d="M12 8v5" />
+                    <path d="M12 16.5h.01" />
+                  }
+                  @case ('fulfillment') {
+                    <path d="M3 8 12 4l9 4-9 4L3 8Z" />
+                    <path d="M3 8v8l9 4 9-4V8" />
+                    <path d="M12 12v8" />
+                  }
+                  @case ('products') {
+                    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+                    <path d="M12 12 4.2 7.6M12 12l7.8-4.4M12 12v9" />
+                  }
+                  @case ('warehouses') {
+                    <path d="M4 20V8l8-4 8 4v12" />
+                    <path d="M4 20h16" />
+                    <path d="M9 20v-6h6v6" />
+                  }
+                  @case ('inventory') {
+                    <rect x="3" y="4" width="7" height="7" rx="1" />
+                    <rect x="14" y="4" width="7" height="7" rx="1" />
+                    <rect x="3" y="14" width="7" height="6" rx="1" />
+                    <rect x="14" y="14" width="7" height="6" rx="1" />
+                  }
+                  @case ('channels') {
+                    <circle cx="6" cy="7" r="2.25" />
+                    <circle cx="18" cy="7" r="2.25" />
+                    <circle cx="12" cy="17" r="2.25" />
+                    <path d="m8 8.5 2.6 6M16 8.5l-2.6 6" />
+                  }
+                  @case ('marketplace') {
+                    <path d="M4 10 12 4l8 6" />
+                    <path d="M6 9.5V20h12V9.5" />
+                    <path d="M10 20v-6h4v6" />
+                  }
+                  @case ('shipping') {
+                    <path d="M3 7h11v8H3z" />
+                    <path d="M14 10h4l3 3v2h-7" />
+                    <circle cx="7" cy="17.5" r="1.5" />
+                    <circle cx="17" cy="17.5" r="1.5" />
+                  }
+                  @case ('returns') {
+                    <path d="M9 8H5v4" />
+                    <path d="M5.5 12a7 7 0 1 0 2-5.5L5 8" />
+                  }
+                }
+              </svg>
               <span class="nav-label">{{ item.label }}</span>
             </a>
           }
@@ -75,9 +146,9 @@
     <div class="sidebar-footer">
       <div class="user-meta">
         <strong>{{ userLabel() }}</strong>
-        <span class="muted">{{ tenantLabel() }}</span>
+        <span class="sidebar-muted">{{ tenantLabel() }}</span>
       </div>
-      <button type="button" class="btn-secondary btn sign-out" (click)="logout()">Sign out</button>
+      <button type="button" class="btn-secondary btn sign-out sign-out-drawer" (click)="logout()">Sign out</button>
     </div>
   </aside>
 
@@ -95,6 +166,17 @@
         Menu
       </button>
       <a routerLink="/home" class="top-brand">Kainazi One</a>
+      <div class="topbar-copy">
+        <p class="topbar-greeting">{{ greeting() }}</p>
+        <p class="topbar-tenant">{{ tenantLabel() }}</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="profile-chip">
+          <span class="profile-avatar" aria-hidden="true">{{ userInitial() }}</span>
+          <span class="profile-name">{{ userLabel() }}</span>
+        </div>
+        <button type="button" class="btn-secondary btn sign-out sign-out-bar" (click)="logout()">Sign out</button>
+      </div>
     </header>
     <div
       #mainContent

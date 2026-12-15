@@ -97,7 +97,7 @@ button.danger:hover,
 a.button.danger:hover,
 a.btn.danger:hover,
 .btn.danger:hover {
-  background: #991b1b;
+  background: var(--danger-hover);
   color: var(--ink-inverse);
 }
 
@@ -328,14 +328,15 @@ main table .num {
 
 .bulk-bar {
   position: sticky;
-  top: var(--space-2);
+  top: calc(var(--shell-header) + var(--space-2));
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
   padding: var(--space-3);
-  background: var(--surface);
+  background: var(--glass-surface);
+  backdrop-filter: blur(var(--glass-blur));
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);

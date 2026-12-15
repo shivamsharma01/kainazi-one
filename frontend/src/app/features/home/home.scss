@@ -2,27 +2,110 @@
   max-width: 28rem;
 }
 
-.user-line {
-  margin: 0 0 var(--space-2);
+.workspace-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
-.work-queue-list {
+.workspace-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.section-intro p {
+  margin: 0;
+  max-width: 40rem;
+}
+
+.queue-bento {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.queue-group {
+  --group-accent: var(--accent-indigo);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--group-accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-5);
+}
+
+.queue-group[data-group='fulfillment'] {
+  --group-accent: var(--accent);
+}
+
+.queue-group[data-group='attention'] {
+  --group-accent: var(--accent-indigo);
+}
+
+.queue-group[data-group='other'] {
+  --group-accent: var(--border-strong);
+}
+
+.queue-group h3 {
+  margin: 0;
+}
+
+.queue-grid {
   list-style: none;
-  margin: var(--space-3) 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: var(--space-3);
 }
 
-.work-queue-item {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  align-items: start;
+.queue-tile {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
 }
 
-.work-queue-count {
+.queue-count {
+  font-size: var(--text-stat);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  min-width: 2rem;
-  text-align: right;
+  color: var(--ink);
+}
+
+.queue-tile a {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.queue-tile a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.queue-action {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 1280px) {
+  .queue-bento {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .queue-group[data-group='fulfillment'] {
+    grid-column: 1 / -1;
+  }
 }

@@ -16,6 +16,9 @@ Seller operations application: Spring Boot modular monolith + Angular SPA + MySQ
 | [docs/manual-test-plan.md](docs/manual-test-plan.md) | Manual test plan for Assignment AH (Assignment AG) |
 | [docs/manual-test-data.md](docs/manual-test-data.md) | Synthetic dataset for manual testing (Assignment AG) |
 | [docs/manual-test-execution-template.md](docs/manual-test-execution-template.md) | Manual run log and defect template (Assignment AG) |
+| [docs/manual-test-results.md](docs/manual-test-results.md) | AH live execution status sheet |
+| [docs/manual-test-defects.md](docs/manual-test-defects.md) | AH defect log |
+| [docs/manual-test-evidence-index.md](docs/manual-test-evidence-index.md) | AH evidence index |
 | [docs/authorization-matrix.md](docs/authorization-matrix.md) | OWNER vs MEMBER endpoint matrix |
 | [docs/roadmap.md](docs/roadmap.md) | Delivery phases and current milestone |
 | [docs/operations.md](docs/operations.md) | Production env catalog, health probes, backups, deploy/rollback, single-instance limits |

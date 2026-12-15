@@ -36,11 +36,15 @@ describe('AppShell', () => {
     const topbar = root.querySelector('.shell-topbar') as HTMLElement | null;
     const close = root.querySelector('.nav-close') as HTMLElement | null;
     const sidebar = root.querySelector('.sidebar') as HTMLElement | null;
+    const drawerSignOut = root.querySelector('.sign-out-drawer') as HTMLElement | null;
     if (topbar) {
       topbar.style.display = 'flex';
     }
     if (close) {
       close.style.display = 'inline-flex';
+    }
+    if (drawerSignOut) {
+      drawerSignOut.style.display = 'inline-flex';
     }
     if (sidebar) {
       sidebar.style.visibility = 'visible';

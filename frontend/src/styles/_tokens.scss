@@ -1,26 +1,39 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces — cool slate neutrals */
-  --bg: #f4f6f8;
+  /* Workspace — calm paper. Dense operational surfaces stay solid. */
+  --bg: #f3f5f8;
   --surface: #ffffff;
-  --surface-2: #eef1f4;
-  --border: #d5dbe3;
-  --border-strong: #8b96a5;
+  --surface-2: #eef2f6;
+  --border: #d5dde6;
+  --border-strong: #7d8b9c;
 
   /* Ink */
-  --ink: #14202b;
-  --muted: #5a6b7b;
-  --ink-inverse: #f8fafb;
+  --ink: #122033;
+  --muted: #4e5e70;
+  --ink-inverse: #f7fafc;
 
-  /* Accent + semantics */
+  /* Restrained teal + indigo. Buttons keep a darker teal so inverse text stays ≥4.5:1. */
   --accent: #0f766e;
-  /* Darker hover so white/inverse text stays ≥4.5:1 on accent buttons */
   --accent-hover: #0b5f59;
-  --accent-subtle: #ccfbf1;
+  --accent-subtle: #d3f4ee;
+  --accent-indigo: #3730a3;
+  --accent-indigo-subtle: #e6e4ff;
+
+  /* Midnight navigation */
+  --sidebar-bg: #0c1730;
+  --sidebar-ink: #f4f7fb;
+  --sidebar-muted: #d5deea;
+  --sidebar-border: rgb(255 255 255 / 14%);
+  --sidebar-hover: rgb(255 255 255 / 8%);
+  --sidebar-active: rgb(45 212 191 / 16%);
+  --sidebar-active-ink: #e7fff8;
+  --sidebar-indicator: #5eead4;
+
+  /* Semantics — unchanged roles, tuned only where a token was missing */
   --danger: #b91c1c;
+  --danger-hover: #991b1b;
   --danger-subtle: #fee2e2;
-  /* Darker warning ink on warm wash for AA on small badge text */
   --warning: #92400e;
   --warning-subtle: #ffedd5;
   --success: #047857;
@@ -28,12 +41,10 @@
   --info: #1d4ed8;
   --info-subtle: #dbeafe;
 
-  /* Legacy aliases used by older feature SCSS during migration */
   --paper: var(--bg);
   --card: var(--surface);
   --line: var(--border);
 
-  /* Type */
   --font-sans: "Source Sans 3", "Segoe UI", "Helvetica Neue", sans-serif;
   --font-brand: "Source Serif 4", Georgia, "Times New Roman", serif;
   --text-xs: 0.75rem;
@@ -41,10 +52,10 @@
   --text-md: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
+  --text-2xl: 1.875rem;
+  --text-stat: 2.375rem;
   --leading: 1.45;
 
-  /* Space */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -54,18 +65,26 @@
   --space-8: 2rem;
   --space-10: 2.5rem;
 
-  /* Shape */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --shadow-sm: 0 1px 2px rgb(20 32 43 / 6%);
-  --shadow-md: 0 4px 16px rgb(20 32 43 / 8%);
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --shadow-sm: 0 1px 2px rgb(12 23 48 / 6%);
+  --shadow-md: 0 10px 28px rgb(12 23 48 / 10%);
   --focus-ring: 0 0 0 3px rgb(15 118 110 / 45%);
   --focus-outline: 2px solid var(--accent);
 
-  /* Shell */
-  --sidebar-width: 248px;
-  --sidebar-collapsed: 72px;
-  --shell-header: 56px;
+  /* Glass is for navigation and floating controls, not for tables or forms. */
+  --glass-blur: 18px;
+  --glass-surface: color-mix(in srgb, var(--surface) 84%, transparent);
+  --glass-nav: color-mix(in srgb, var(--sidebar-bg) 92%, transparent);
+  --scrim: rgb(8 14 28 / 48%);
+  --workspace-gradient:
+    radial-gradient(1100px 420px at 100% -12%, color-mix(in srgb, var(--accent-indigo) 11%, transparent), transparent 70%),
+    radial-gradient(820px 380px at -8% -16%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%),
+    var(--bg);
+
+  --sidebar-width: 260px;
+  --sidebar-collapsed: 84px;
+  --shell-header: 68px;
 
   font-family: var(--font-sans);
   font-size: 16px;

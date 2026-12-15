@@ -2,15 +2,17 @@
   <app-page-header title="Home" description="Your company workspace, team, and work that needs attention." />
 
   @if (auth.user(); as user) {
-    <section class="card">
-      <h2>{{ user.tenantName }}</h2>
-      <p class="user-line">{{ user.displayName }} · {{ user.email }}</p>
-      <p class="user-line">Role <app-status-badge [value]="user.role" tone="info" /></p>
-    </section>
+    <p class="workspace-meta">
+      <span>{{ user.tenantName }}</span>
+      <span>{{ user.displayName }} · {{ user.email }}</span>
+      <span class="workspace-role">Role <app-status-badge [value]="user.role" tone="info" /></span>
+    </p>
 
-    <section class="card">
-      <h2>Work queues</h2>
-      <p class="muted">Counts come from current tenant data. Open a queue to act on the underlying records.</p>
+    <section class="work-queues" aria-labelledby="work-queues-heading">
+      <div class="section-intro">
+        <h2 id="work-queues-heading">Work queues</h2>
+        <p class="muted">Counts come from current tenant data. Open a queue to act on the underlying records.</p>
+      </div>
       @if (queuesLoading()) {
         <app-loading-block message="Loading work queues…" />
       } @else if (queuesError()) {
@@ -21,17 +23,22 @@
       } @else if (!queues().length) {
         <app-empty-state title="No queue definitions" description="Work queues will appear here when available." />
       } @else {
-        <ul class="work-queue-list">
-          @for (queue of queues(); track queue.key) {
-            <li class="work-queue-item">
-              <div>
-                <a [routerLink]="queuePath(queue.href)" [queryParams]="queueQueryParams(queue.href)">{{ queue.label }}</a>
-                <div class="muted">{{ queue.nextAction }}</div>
-              </div>
-              <strong class="work-queue-count" [attr.aria-label]="queue.count + ' items'">{{ queue.count }}</strong>
-            </li>
+        <div class="queue-bento">
+          @for (group of queueGroups(); track group.id) {
+            <section class="queue-group" [attr.data-group]="group.id">
+              <h3>{{ group.title }}</h3>
+              <ul class="queue-grid">
+                @for (queue of group.items; track queue.key) {
+                  <li class="queue-tile">
+                    <strong class="queue-count" [attr.aria-label]="queue.count + ' items'">{{ queue.count }}</strong>
+                    <a [routerLink]="queuePath(queue.href)" [queryParams]="queueQueryParams(queue.href)">{{ queue.label }}</a>
+                    <p class="queue-action">{{ queue.nextAction }}</p>
+                  </li>
+                }
+              </ul>
+            </section>
           }
-        </ul>
+        </div>
       }
     </section>
 

@@ -3,9 +3,7 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -20%, color-mix(in srgb, var(--accent) 12%, transparent), transparent),
-    var(--bg);
+  background: var(--workspace-gradient);
 }
 
 .auth-shell .card {

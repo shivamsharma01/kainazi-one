@@ -1,4 +1,4 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { parseApiError } from '../../core/api-error';
@@ -22,6 +22,43 @@ export class HomePage implements OnInit {
   readonly queuesLoading = signal(true);
   readonly queuesError = signal<string | null>(null);
   readonly queues = signal<WorkQueueItem[]>([]);
+
+  private readonly queueGroupDefs: { id: string; title: string; keys: string[] }[] = [
+    {
+      id: 'orders',
+      title: 'Orders',
+      keys: ['orders_awaiting_processing', 'orders_on_hold'],
+    },
+    {
+      id: 'fulfillment',
+      title: 'Fulfillment and shipping',
+      keys: ['fulfillments_in_progress', 'fulfillments_ready_dispatch', 'shipments_awaiting_booking'],
+    },
+    {
+      id: 'attention',
+      title: 'Exceptions, returns, and marketplace',
+      keys: ['open_exceptions', 'returns_awaiting', 'marketplace_ops_attention'],
+    },
+  ];
+
+  readonly queueGroups = computed(() => {
+    const queues = this.queues();
+    const used = new Set<string>();
+    const groups = this.queueGroupDefs
+      .map((group) => {
+        const items = group.keys
+          .map((key) => queues.find((queue) => queue.key === key))
+          .filter((queue): queue is WorkQueueItem => !!queue);
+        items.forEach((item) => used.add(item.key));
+        return { id: group.id, title: group.title, items };
+      })
+      .filter((group) => group.items.length > 0);
+    const rest = queues.filter((queue) => !used.has(queue.key));
+    if (rest.length) {
+      groups.push({ id: 'other', title: 'Other work', items: rest });
+    }
+    return groups;
+  });
 
   constructor(
     readonly auth: AuthService,

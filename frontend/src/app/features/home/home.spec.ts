@@ -58,6 +58,7 @@ describe('HomePage', () => {
 
   it('renders work queues with counts and next actions', async () => {
     const { fixture } = await setup();
+    expect(fixture.nativeElement.textContent).toContain('Exceptions, returns, and marketplace');
     expect(fixture.nativeElement.textContent).toContain('Open operational exceptions');
     expect(fixture.nativeElement.textContent).toContain('2');
     expect(fixture.nativeElement.textContent).toContain('Investigate and resolve');

@@ -7,6 +7,7 @@ interface NavItem {
   label: string;
   path: string;
   match?: string;
+  icon?: string;
 }
 
 interface NavGroup {
@@ -38,27 +39,27 @@ export class AppShell implements OnInit {
     {
       label: 'Work',
       items: [
-        { label: 'Orders', path: '/orders', match: '/orders' },
-        { label: 'Batches', path: '/order-ops/batches', match: '/order-ops/batches' },
-        { label: 'Exceptions', path: '/order-ops/exceptions', match: '/order-ops/exceptions' },
-        { label: 'Fulfillment', path: '/fulfillment', match: '/fulfillment' },
+        { label: 'Orders', path: '/orders', match: '/orders', icon: 'orders' },
+        { label: 'Batches', path: '/order-ops/batches', match: '/order-ops/batches', icon: 'batches' },
+        { label: 'Exceptions', path: '/order-ops/exceptions', match: '/order-ops/exceptions', icon: 'exceptions' },
+        { label: 'Fulfillment', path: '/fulfillment', match: '/fulfillment', icon: 'fulfillment' },
       ],
     },
     {
       label: 'Catalog',
       items: [
-        { label: 'Products', path: '/products', match: '/products' },
-        { label: 'Warehouses', path: '/warehouses', match: '/warehouses' },
-        { label: 'Inventory', path: '/inventory', match: '/inventory' },
+        { label: 'Products', path: '/products', match: '/products', icon: 'products' },
+        { label: 'Warehouses', path: '/warehouses', match: '/warehouses', icon: 'warehouses' },
+        { label: 'Inventory', path: '/inventory', match: '/inventory', icon: 'inventory' },
       ],
     },
     {
       label: 'Network',
       items: [
-        { label: 'Channels', path: '/channels', match: '/channels' },
-        { label: 'Marketplace', path: '/marketplace', match: '/marketplace' },
-        { label: 'Shipping', path: '/shipping', match: '/shipping' },
-        { label: 'Returns', path: '/returns', match: '/returns' },
+        { label: 'Channels', path: '/channels', match: '/channels', icon: 'channels' },
+        { label: 'Marketplace', path: '/marketplace', match: '/marketplace', icon: 'marketplace' },
+        { label: 'Shipping', path: '/shipping', match: '/shipping', icon: 'shipping' },
+        { label: 'Returns', path: '/returns', match: '/returns', icon: 'returns' },
       ],
     },
   ];
@@ -72,6 +73,18 @@ export class AppShell implements OnInit {
   });
 
   readonly tenantLabel = computed(() => this.auth.user()?.tenantName || 'Workspace');
+
+  readonly greeting = computed(() => {
+    const name = this.auth.user()?.displayName?.trim();
+    const hour = new Date().getHours();
+    const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    return name ? `${hello}, ${name}` : hello;
+  });
+
+  readonly userInitial = computed(() => {
+    const first = this.userLabel().trim().charAt(0);
+    return first ? first.toUpperCase() : 'A';
+  });
 
   /** Closed mobile drawer must not expose controls to keyboard/AT. */
   readonly sidebarInert = computed(() => this.isNarrow() && !this.sidebarOpen());

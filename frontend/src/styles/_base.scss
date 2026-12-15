@@ -18,12 +18,14 @@ h2,
 h3 {
   margin: 0 0 var(--space-2);
   font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 h1 {
   font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 h2 {
